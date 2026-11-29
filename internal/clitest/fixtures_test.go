@@ -167,9 +167,26 @@ const usageShow = `{"issue":"DEMO-0001","total_tokens":123456,"stage_count":2,"i
 	`{"id":11,"at":"2024-05-02T02:30:00Z","trigger":"manual","op":null,"client":"claude-code","excluded":true,"inconsistent":false,"delta_total":100000,` +
 	`"delta":{"main":{"input":50000,"cache_create":10000,"cache_read":30000,"output":5000},"sub":{"input":4000,"cache_create":0,"cache_read":0,"output":1000}}}]}`
 
+// usageShowBudget は入力換算と上限を返すサーバの usage show（上限を超えたイシュー）。
+const usageShowBudget = `{"issue":"DEMO-0001","total_tokens":123456,"stage_count":0,"inconsistent":0,` +
+	`"excluded_total":{"main":{"input":0,"cache_create":0,"cache_read":0,"output":0},"sub":{"input":0,"cache_create":0,"cache_read":0,"output":0}},` +
+	`"stages":[],"weighted_total":4200000,"weights":{"input":1,"output":5,"cache_create":1.25,"cache_read":0.1},"budget":3000000,"budget_key":"default"}`
+
+// verifyPostedBudget は上限を超えたイシューの verify の記録の応答（budget_notice 付き）。
+const verifyPostedBudget = `{"issue":` + `{"id":"DEMO-0001"}` + `,"seq":2,"ok":true,"passed":1,"failed":0,"message":"verify を記録: DEMO-0001（1/1 成功）",` +
+	`"budget_notice":"注意: DEMO-0001 はトークンの上限を超えています（入力換算で 4,200,000・上限 3,000,000・超過 1,200,000）。続けるかを人に諮るなら次を実行してください: looptrack issue status DEMO-0001 \"In Review\""}`
+
 const reportMD = "# トークン消費レポート（demo）\n\n期間: 2024-04-01 〜 2024-05-01\n\n| イシュー | トークン |\n| -- | --: |\n| DEMO-0001 | 123,456 |\n\n"
 const reportJSON = `{"project":"demo","from":"2024-04-01T00:00:00Z","to":"2024-05-01T00:00:00Z","data_end":"2024-04-30T12:00:00Z",` +
 	`"excluded_conversations":["c-1"],"total_tokens":123456,"request":{"id":7},"issues":[{"id":"DEMO-0001","tokens":123456}]}`
+
+// usage report --json が要素ごとの bug を数えるための一覧（期間は reportJSON の 2024-04-01 09:00 〜 data_end の 2024-04-30 21:00・日本時間）。
+// 期間内は DEMO-0007（harness:sensor）と DEMO-0008（ラベルなし）。DEMO-0006 は期間の前、DEMO-0009 は data_end の後で入らない。
+const reportBugs = `{"count":4,"items":[` +
+	`{"id":"DEMO-0006","type":"bug","created":"2024-04-01 08:59","labels":["harness:sensor"]},` +
+	`{"id":"DEMO-0007","type":"bug","created":"2024-04-01 09:00","labels":["harness:sensor","cli"]},` +
+	`{"id":"DEMO-0008","type":"bug","created":"2024-04-20 10:00","labels":[]},` +
+	`{"id":"DEMO-0009","type":"bug","created":"2024-05-01 09:00","labels":["harness:state"]}]}`
 
 const ledgerList = `{"count":2,"next_from":"2024-04-30T12:00:00Z","items":[` +
 	`{"id":2,"from":"2024-04-01T00:00:00Z","data_end":"2024-04-30T12:00:00Z","created_at":"2024-05-01T01:00:00Z","total_tokens":123456,"name":"2024-04 月次"},` +

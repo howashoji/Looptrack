@@ -83,6 +83,35 @@ The end of `summary` lists your own operations from the last 7 days that still l
 Want to make it mandatory? Set the project rule `usage.require_on_close` (see [Administration](server/admin.md)).
 Then an agent can't mark an issue Done or Canceled without token information from that conversation. The CLI attaches it and retries once.
 
+### Per-issue token budget
+
+The project rule `usage.budget` sets a token budget for each issue.
+It is compared against input-equivalent tokens. Each kind of token is priced differently, so each is multiplied by its weight in `usage.weights` before they are added up.
+
+```json
+{
+  "usage": {
+    "budget": { "default": 3000000, "bug": 1000000, "epic": 0 },
+    "weights": { "cache_read": 0.05 }
+  }
+}
+```
+
+- `budget` keys: an issue type (`requirement`, `design`, `task`, `bug`, `test`, `epic`) or `default`. A type with no key of its own falls back to `default`, and a type set to `0` has no budget
+- `weights` defaults: input 1, output 5, cache creation 1.25 and cache read 0.1, the ratios in Anthropic's published price list. A kind you leave out keeps its default
+- Checking: `budget` takes whole numbers from 0 up and `weights` takes numbers from 0 to 1000. Anything else, or an unknown key, is refused when you set the rules
+
+Once an issue is over its budget, starting it with `next`, changing its status and recording `verify` all return a line like this:
+
+```text
+Note: ABC-0123 is over its token budget (3,412,500 in input-equivalent tokens, budget 3,000,000, over by 412,500). To ask a person whether to go on, run: looptrack issue status ABC-0123 "In Review"
+```
+
+Exactly at the budget doesn't count as over. Moving an issue to In Review, Done or Canceled doesn't show the line either.
+Nothing is stopped, so the agent and whoever gave it the work decide whether to carry on or move the issue to In Review and ask a person.
+A parent issue's usage doesn't include its children's.
+`looptrack issue usage show <ID>` prints the input-equivalent total and the weights, plus the budget when there is one.
+
 ## Making a report
 
 Here's the flow. Pick a period, add up the segments closed within it, and record the result in the project's **ledger**.
@@ -124,10 +153,14 @@ A report shows the total, broken down per issue, label, issue type, stage, agent
 Unattributed segments and excluded conversations stay out of the total and are shown separately.
 The per-case breakdown groups segments by a case name taken from the issue's labels or the branch name. The regular expression in the project rule `usage.case_pattern` decides how that name is taken.
 
+The output of `usage report --json` also carries the bugs filed from the start of the period up to the data end (`data_end`), as `bugs_by_harness`. The CLI counts them per missing-element label (the 7 words such as `harness:contract`), plus the bugs with no such label.
+It reads the bugs from the server's existing issue list. If that list can't be read, the figures still come out, with the reason in place of the counts.
+
 ### The PDF
 
 `looptrack report pdf` builds the PDF from two JSON files: the figures (the output of `usage report --json`) and the prose (sections the agent writes, in the shape the skill describes).
 The tables come straight from the figures, so nobody copies a number by hand.
+When the figures carry `bugs_by_harness`, a "Bugs by missing element" table goes in as well. With zero bugs it still lists each element at 0, and when the counts couldn't be read it says so where the table would be.
 `--check` only checks the input and tells you how many sections and tables it has.
 A section whose heading contains "Data limitations" is required.
 A Japanese font is built in. To swap it, point `TOKEN_REPORT_FONT` at a TrueType font.
@@ -155,6 +188,8 @@ With `--from-report`, these are copied from the figures JSON, along with the req
 | `usage.send_prompts` | Project rule | Allows task names to be sent (off by default) |
 | `usage.require_on_close` | Project rule | Requires token information before an agent closes an issue |
 | `usage.case_pattern` | Project rule | Regular expression for the per-case breakdown |
+| `usage.budget` | Project rule | Token budget per issue, in input-equivalent tokens |
+| `usage.weights` | Project rule | Weights for the input-equivalent count |
 | `TOKEN_REPORT_DIR` | Your environment | Where the skill saves reports |
 | `TOKEN_REPORT_FONT` | Your environment | The TrueType font for the PDF |
 

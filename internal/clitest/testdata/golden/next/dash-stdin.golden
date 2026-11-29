@@ -38,4 +38,5 @@ POST /im/api/v1/projects/demo/next
       "types": []
     }
 
-#### files (0)
+#### files (1)
+home/.config/looptrack/session-scope/$PROJECTKEY/changed (0600)

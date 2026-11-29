@@ -6,6 +6,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/howashoji/looptrack/internal/i18n"
 )
@@ -32,7 +33,28 @@ type Rules struct {
 	Session *SessionRule `json:"session,omitempty"`
 	// Comment はコメントの本文の扱い（秘密の検査。DESIGN.md §9-1）。
 	Comment *CommentRule `json:"comment,omitempty"`
+	// Irreversible は取り消せないコマンドの一覧。判定はサーバでなく kit/loop の PreToolUse hook が行い、
+	// 値は summary の応答 irreversible_commands で hook に届く。
+	Irreversible []IrreversibleRule `json:"irreversible,omitempty"`
 }
+
+// IrreversibleRule は取り消せないコマンドの 1 件。Pattern は単純コマンド（語を空白 1 つでつないだもの）に
+// 錨なしで当てる正規表現で、位置は登録者が ^ で決める。Decision は "deny" か "ask"（空は deny。IrreversibleDecisionOf）。
+// Message は止めたときに理由に添える文面（任意）。
+type IrreversibleRule struct {
+	Pattern  string `json:"pattern"`
+	Decision string `json:"decision,omitempty"`
+	Message  string `json:"message,omitempty"`
+}
+
+// 取り消せないコマンドのルールの上限（件数と、pattern・message の 1 件あたりの文字数）。
+const (
+	MaxIrreversibleRules = 50
+	MaxIrreversibleLen   = 500
+)
+
+// IrreversibleDecisions は decision に書ける値（空は deny と同じ）。
+var IrreversibleDecisions = []string{"ask", "deny"}
 
 // CommentRule はコメントの本文の扱い。RejectSecret は、セッション要約でないコメント（状態の変更と同時のコメントを含む）の
 // 本文が秘密の検査（FindSecret）に当たったときに拒むか。未設定（nil）は入（拒む）で、ルールを何も設定していない
@@ -61,11 +83,19 @@ type SessionRule struct {
 //
 // RequireEvidence はエビデンスの網（CheckEvidence）の強さ。未設定（nil）は入で、ルールを何も設定していない
 // プロジェクトにも効く。false にしたプロジェクトでは拒否の代わりに注意だけを返す。RequireOnClose とは独立に効く。
+//
+// RequireRedFirst は「先に赤・後に緑」の必須化（CheckRedFirst）。true なら、型が RedFirstTypes（省略時は bug と test）の
+// イシューを Statuses にするとき、現在の節のコマンドのうち 1 行以上について、赤の記録（verify_red）が成功した verify より
+// 前にあることを求める（理由付きで上書き可）。既定は false で、RequireOnClose とは独立に効く。
 type VerifyRule struct {
 	RequireOnClose  bool     `json:"require_on_close"`
 	Statuses        []string `json:"statuses,omitempty"`
 	Message         string   `json:"message,omitempty"`
 	RequireEvidence *bool    `json:"require_evidence,omitempty"`
+	RequireRedFirst bool     `json:"require_red_first,omitempty"`
+	RedFirstTypes   []string `json:"red_first_types,omitempty"`
+	// RepeatFailThreshold は同じコマンドの連続失敗を知らせるしきい値（RepeatFailures。省略時は DefaultRepeatFailThreshold）
+	RepeatFailThreshold *int `json:"repeat_fail_threshold,omitempty"`
 }
 
 // UsageRule はトークン計測（DESIGN.md §9-5）の強さ。RequireOnClose が false（既定）なら警告だけで、
@@ -82,6 +112,10 @@ type UsageRule struct {
 	Message        string   `json:"message,omitempty"`
 	CasePattern    string   `json:"case_pattern,omitempty"`
 	SendPrompts    bool     `json:"send_prompts,omitempty"`
+	// Budget はイシュー 1 件あたりのトークンの上限（入力換算）。キーは型（requirement など）か default。
+	// 0 はその型に上限を付けない。Weights は換算の重み（書かなかった種類は既定値）。usage_budget.go
+	Budget  map[string]int64  `json:"budget,omitempty"`
+	Weights *UsageWeightsRule `json:"weights,omitempty"`
 
 	caseRe *regexp.Regexp
 }
@@ -199,6 +233,9 @@ func ParseRules(raw []byte) (*Rules, error) {
 			}
 			f.caseRe = re
 		}
+		if err := checkUsageBudget(f); err != nil {
+			return nil, err
+		}
 	}
 	if f := r.Verify; f != nil {
 		if len(f.Statuses) == 0 {
@@ -207,6 +244,20 @@ func ParseRules(raw []byte) (*Rules, error) {
 		if err := checkStatuses("verify", f.Statuses, true); err != nil {
 			return nil, err
 		}
+		for _, t := range f.RedFirstTypes {
+			if !contains(Types, t) {
+				return nil, i18n.Errorf("domain.rules.err.not_a_type", "name", "verify.red_first_types", "value", strconv.Quote(t), "types", strings.Join(Types, " / "))
+			}
+		}
+		if n := f.RepeatFailThreshold; n != nil && *n < 1 { // 整数でない値は Decode が拒む
+			return nil, i18n.Errorf("domain.rules.err.min_int", "name", "verify.repeat_fail_threshold", "min", 1, "value", *n)
+		}
+		if n := f.RepeatFailThreshold; n != nil && *n > MaxRepeatFailThreshold { // 読む記録の上限を超えると届かない
+			return nil, i18n.Errorf("domain.rules.err.max_int", "name", "verify.repeat_fail_threshold", "max", MaxRepeatFailThreshold, "value", *n)
+		}
+	}
+	if err := checkIrreversible(r.Irreversible); err != nil {
+		return nil, err
 	}
 	if f := r.Acceptance; f != nil {
 		if len(f.Statuses) == 0 { // 既定は Done だけ（Canceled は受け入れ条件を満たさずに終わらせる状態なので見ない）
@@ -217,6 +268,58 @@ func ParseRules(raw []byte) (*Rules, error) {
 		}
 	}
 	return &r, nil
+}
+
+// checkIrreversible は取り消せないコマンドのルールを検査する（照合は hook が同じ正規表現で行う）。
+// 空の文字列に当たる pattern は、すべてのコマンドを止めるので誤りにする。
+func checkIrreversible(list []IrreversibleRule) error {
+	if len(list) > MaxIrreversibleRules {
+		return i18n.Errorf("domain.rules.err.too_large", "name", "irreversible", "value", len(list), "max", MaxIrreversibleRules)
+	}
+	for i := range list {
+		f := &list[i]
+		name := "irreversible[" + strconv.Itoa(i) + "]"
+		if strings.TrimSpace(f.Pattern) == "" {
+			return i18n.Errorf("domain.rules.err.field_empty", "name", name+".pattern")
+		}
+		for _, x := range []struct{ field, v string }{{"pattern", f.Pattern}, {"message", f.Message}} {
+			if n := utf8.RuneCountInString(x.v); n > MaxIrreversibleLen {
+				return i18n.Errorf("domain.rules.err.too_large", "name", name+"."+x.field, "value", n, "max", MaxIrreversibleLen)
+			}
+		}
+		re, err := regexp.Compile(f.Pattern)
+		if err != nil {
+			return i18n.Wrapf(err, "domain.rules.err.bad_regexp", "name", name+".pattern")
+		}
+		if re.MatchString("") {
+			return i18n.Errorf("domain.rules.err.irreversible_matches_empty", "name", name+".pattern", "pattern", f.Pattern)
+		}
+		if f.Decision != "" && !contains(IrreversibleDecisions, f.Decision) {
+			return i18n.Errorf("domain.rules.err.not_a_decision", "name", name+".decision", "value", strconv.Quote(f.Decision), "decisions", strings.Join(IrreversibleDecisions, " / "))
+		}
+	}
+	return nil
+}
+
+// IrreversibleCommands は取り消せないコマンドのルール（irreversible）。未設定なら nil。
+func (r *Rules) IrreversibleCommands() []IrreversibleRule {
+	if r == nil {
+		return nil
+	}
+	return r.Irreversible
+}
+
+// EffectiveDecision は decision の既定を埋めた値（IrreversibleDecisionOf）。
+func (f IrreversibleRule) EffectiveDecision() string { return IrreversibleDecisionOf(f.Decision) }
+
+// IrreversibleDecisionOf は decision の値から実際の判定を決める（既定を決めるのはここだけ）。"ask" と明示したものだけが
+// ask で、空（既定）は deny。サーバの検査を通らない値（壊れた写しなど）も止める側の deny に倒す。
+// サーバ（summary が返す値）・hook（写しの判定）・guide（説明の文）がこれを呼ぶ。
+func IrreversibleDecisionOf(d string) string {
+	if d == "ask" {
+		return "ask"
+	}
+	return "deny"
 }
 
 // CasePattern は案件ラベルの正規表現（usage.case_pattern）。未設定なら nil。

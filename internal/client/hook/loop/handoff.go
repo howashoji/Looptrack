@@ -24,7 +24,9 @@ import (
 	"time"
 
 	"github.com/howashoji/looptrack/internal/client/agentdirs"
+	clientenv "github.com/howashoji/looptrack/internal/client/env"
 	"github.com/howashoji/looptrack/internal/client/hook/hookcmd"
+	"github.com/howashoji/looptrack/internal/client/hookstate"
 	"github.com/howashoji/looptrack/internal/hookio"
 	"github.com/howashoji/looptrack/internal/i18n"
 )
@@ -36,6 +38,9 @@ var (
 	commitSuccess = regexp.MustCompile(`\[[^\]]+ [0-9a-f]{7,}\]|files? changed`)
 	shellTools    = map[string]bool{"Bash": true, "bash": true, "run_in_terminal": true}
 )
+
+// mcpScopeChange は着手中のものか本文（変更範囲の節）を変える MCP のツール（綴りは mcpSetStatus と同じ 3 通り）。
+var mcpScopeChange = regexp.MustCompile(`^(mcp__.+__|mcp_.+_|[A-Za-z0-9_.]+-)(next|set_status|update_issue)$`)
 
 // shellKeywords は「直後がコマンドの位置になる」シェルの予約語。
 //
@@ -252,6 +257,10 @@ func PostWorkCompleteHandoffMark(ctx context.Context, ev hookio.Event) (hookio.R
 	ti := toolInput(ev)
 	resp := toolResponseText(ev)
 	tool := ev.Tool.RawName
+	if mcpScopeChange.MatchString(tool) {
+		// 着手中のものか本文が変わったかもしれない（pre-tool-scope-guard が次の編集の前に変更範囲の写しを取り直す）
+		hookstate.TouchChanged(clientenv.FromFunc(func(k string) string { return e.env(k) }))
+	}
 
 	// 完了のイベントは言語に依らないキー（kind）と引数で持つ。マーカーのファイルに残って
 	// あとから別の言語で読まれることがあるため、文面ではなくキーを書く（表示は handoffEvent が訳す）。
@@ -382,14 +391,22 @@ func PostWorkCompleteHandoffMark(ctx context.Context, ev hookio.Event) (hookio.R
 	}
 
 	pend := pendingPath(ev, state)
+	lang := e.lang()
+	// 完了の印を書けないと、引き継ぎの鮮度ガードが完了を知らないまま黙って通る。失敗は利用者に知らせる（作業は止めない）
+	recordFailed := func(err error) (hookio.Result, error) {
+		hookio.NoteFailure(ctx, "handoff: record_failed") // 知らせは出すが、次の Stop の差し戻しは起きない
+		return hookio.Result{
+			SystemMessage: i18n.T(lang, "loop.handoff.record_failed", "path", pend, "err", err.Error()),
+			Kind:          "handoff: record_failed",
+		}, nil
+	}
 	if err := os.MkdirAll(filepath.Dir(pend), 0o777); err != nil {
-		return hookio.Result{}, nil
+		return recordFailed(err)
 	}
 	f, err := os.OpenFile(pend, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o666)
 	if err != nil {
-		return hookio.Result{}, nil
+		return recordFailed(err)
 	}
-	lang := e.lang()
 	now := e.Now().Local().Format("2006-01-02 15:04:05")
 	var lines strings.Builder
 	shown := make([]string, 0, len(events))
@@ -400,7 +417,10 @@ func PostWorkCompleteHandoffMark(ctx context.Context, ev hookio.Event) (hookio.R
 	// 1 回で書く（O_APPEND なので、ほかのセッションの行と混ざらない）
 	_, werr := f.WriteString(lines.String())
 	if cerr := f.Close(); werr != nil || cerr != nil {
-		return hookio.Result{}, nil
+		if werr == nil {
+			werr = cerr
+		}
+		return recordFailed(werr)
 	}
 	msg := i18n.T(lang, "loop.handoff.detected", "event", strings.Join(shown, i18n.T(lang, "loop.handoff.event.sep")))
 	// 印で判定するときは、実物の行をここで渡す（AI は自分のセッション ID を知らないので、文面で説明するだけでは書けない）
@@ -722,6 +742,9 @@ func stopHandoffFreshness(ctx context.Context, ev hookio.Event, e *Env) (hookio.
 	pend := pendingPath(ev, state)
 	blocked := blockedPath(ev, state)
 	st, err := os.Stat(pend)
+	if err != nil && !os.IsNotExist(err) {
+		hookio.NoteFailure(ctx, "handoff: read_failed") // 完了の印を確かめられない（差し戻さずに通す）
+	}
 	if err != nil || st.Size() == 0 {
 		_ = os.Remove(blocked)
 		if backend == backendServer {
@@ -732,6 +755,8 @@ func stopHandoffFreshness(ctx context.Context, ev hookio.Event, e *Env) (hookio.
 	pendMT := st.ModTime()
 	text, err := readText(pend)
 	if err != nil {
+		// 差し戻さずに通すのは同じ。error を返すとタイムラインの確認まで飛ぶので、返さずに記録だけ失敗にする
+		hookio.NoteFailure(ctx, "handoff: read_failed")
 		return hookio.Result{}, nil
 	}
 	var events []string
@@ -768,6 +793,7 @@ func stopHandoffFreshness(ctx context.Context, ev hookio.Event, e *Env) (hookio.
 		_, rc, err := e.run(c, r, []string{"LOOPTRACK_LOOP_HANDOFF_PENDING=" + pend}, "bash", "-c", cmd)
 		cancel()
 		if err != nil || (rc != 0 && rc != 1) {
+			hookio.NoteFailure(ctx, "handoff: check_failed") // 判定のコマンドが起動できない・時間切れ・0 と 1 のほかで終わった
 			decided = false
 			break
 		}

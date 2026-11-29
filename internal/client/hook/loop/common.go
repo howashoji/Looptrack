@@ -123,11 +123,28 @@ func stateDir(ev hookio.Event, e *Env) string {
 // hookLogName は hook の判定の記録のファイル名（状態の置き場の .looptrack-freshness の下。既存の .gitignore に乗る）。
 const hookLogName = "hook-log.jsonl"
 
-// HookLogPath は hook の判定の記録（LOOPTRACK_LOOP_HOOK_LOG=1 のとき）のパス。
+// HookLogPath は hook の判定の記録のパス（記録の範囲は LOOPTRACK_LOOP_HOOK_LOG。hookio.HookLogMode）。
 // 置き場の解決は stateDir の 1 か所に寄せる（core の hook も同じ置き場に書くため、ここを呼ぶ）。
 func HookLogPath(ev hookio.Event, getenv hookio.Getenv, getwd func() string) string {
 	e := (&Env{Getenv: getenv, Getwd: getwd}).withDefaults()
 	return filepath.Join(stateDir(ev, e), ".looptrack-freshness", hookLogName)
+}
+
+// HookLogCandidates は、手元で hook の判定の記録を読むときに見る置き場（重複なし・回した .1 は含まない）。
+// hook が書く置き場と同じ解決（stateDir）を通す。どの AI の hook が書いたかは読む側には分からないので、
+// Claude Code の置き場と Codex の置き場の両方を返す（環境変数で置き場を固定していれば 1 つになる）。
+func HookLogCandidates(root string, getenv hookio.Getenv) []string {
+	getwd := func() string { return root }
+	var out []string
+	seen := map[string]bool{}
+	for _, a := range []hookio.Agent{hookio.ClaudeCode, hookio.Codex} {
+		p := HookLogPath(hookio.Event{ProjectDir: root, Agent: a}, getenv, getwd)
+		if p != "" && !seen[p] {
+			seen[p] = true
+			out = append(out, p)
+		}
+	}
+	return out
 }
 
 // abs は相対パスを作業ディレクトリ（Env.Getwd）からのパスにする（bash 版は hook のプロセスの cwd から読んだ）。

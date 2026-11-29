@@ -137,6 +137,7 @@ func checkDigests(ctx context.Context, ev hookio.Event, e *Env, r string, pendMT
 	}
 	doc, why, _ := fetchSummary(ctx, ev, e, r, sid, digestFetchTimeout)
 	if doc == nil {
+		hookio.NoteFailure(ctx, "handoff: digest_unreachable") // 要約を取れずに通す（止めずに知らせる）
 		return digestCheck{fresh: true, keep: true, notice: i18n.T(lang, "loop.handoff.digest.notice.unreachable", "why", why)}
 	}
 	return judgeDigests(lang, doc, sid, pendMT, i18n.T(lang, "loop.handoff.digest.source.backend"))
@@ -163,11 +164,13 @@ func ruleDigests(ctx context.Context, ev hookio.Event, e *Env, r string, pendMT 
 	if !ok {
 		why := i18n.T(lang, "loop.handoff.digest.why.budget", "left", left.Round(100*time.Millisecond).String(),
 			"min", digestMinBudget.String())
+		hookio.NoteFailure(ctx, "handoff: rule_unchecked") // 持ち時間が足りずにルールを確かめない
 		return digestCheck{}, false, i18n.T(lang, "loop.handoff.digest.notice.rule_unchecked", "why", why)
 	}
 	doc, why, timedOut := fetchSummary(ctx, ev, e, r, sid, limit)
 	if doc == nil {
 		if timedOut {
+			hookio.NoteFailure(ctx, "handoff: rule_unchecked")
 			return digestCheck{}, false, i18n.T(lang, "loop.handoff.digest.notice.rule_unchecked", "why", why)
 		}
 		return digestCheck{}, false, ""

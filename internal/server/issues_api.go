@@ -59,6 +59,8 @@ type issueJSON struct {
 	FeedbackPending int `json:"feedback_pending,omitempty"`
 	// LatestDigest は最新のセッション要約（summary の in_progress だけに付ける。要約が無ければ出さない・DESIGN.md §9-7）
 	LatestDigest *latestDigestJSON `json:"latest_digest,omitempty"`
+	// ChangeScope は本文の「## 変更範囲」節（summary の in_progress だけに付ける。節が無ければ出さない）
+	ChangeScope *changeScopeJSON `json:"change_scope,omitempty"`
 }
 
 // latestDigestJSON は最新のセッション要約（service.LatestDigest）の応答の形（summary と next で共通）。
@@ -475,18 +477,51 @@ func markOtherSession(ctx context.Context, lang i18n.Lang, db *sql.DB, projectID
 		if !ok {
 			continue
 		}
-		sess := service.StarterSession(me, x)
-		switch {
-		case service.ComparableSessions(me.SessionID, sess) && sess != me.SessionID:
+		switch service.StartRelation(me, x) {
+		case service.StartOther:
 			items[i].OtherSession = true
-		case service.ComparableSessions(me.SessionID, sess): // 比べられて同じ（このセッションが着手した）
+		case service.StartOwn: // 比べられて同じ（このセッションが着手した）
 			items[i].OwnSession = true
-		case service.CrossPath(me.SessionID, sess): // 比べられない（CLI と MCP）。判定できないことを示す
+		case service.StartCrossPath: // 比べられない（CLI と MCP）。判定できないことを示す
 			items[i].CrossPathSession = true
 		}
 		if !x.At.IsZero() {
 			items[i].StartedAgo = reviewAge(lang, time.Since(x.At))
 		}
+	}
+}
+
+// markInProgress は summary の in_progress の項目に、別のセッションの印・変更範囲・最新のセッション要約を付ける
+// （REST の summary と MCP の project_summary が同じ処理を通る）。
+func (s *Server) markInProgress(ctx context.Context, lang i18n.Lang, pr store.Project, me service.Actor, rows []service.Issue, items []issueJSON) error {
+	markOtherSession(ctx, lang, s.db, pr.ID, me, items)
+	s.markChangeScope(ctx, rows, items)
+	return s.markDigests(ctx, lang, pr, me, items)
+}
+
+// markChangeScope は要求のセッションが着手中の項目（own_session）に本文の変更範囲を付ける（節が無いものには付けない）。
+// hook が読むのはこのセッションの着手中の範囲だけなので、ほかの項目の本文は読まない。markOtherSession の後に呼ぶ。
+// 一覧の行は本文を持たないので、対象の項目だけ本文を読む。読めなければ付けない（summary 全体は止めない。ログに残す）。
+func (s *Server) markChangeScope(ctx context.Context, rows []service.Issue, items []issueJSON) {
+	byID := map[string]int64{}
+	for i := range rows {
+		byID[rows[i].Item.ID] = rows[i].Row.ID
+	}
+	for i := range items {
+		if !items[i].OwnSession {
+			continue
+		}
+		id, ok := byID[items[i].ID]
+		if !ok {
+			continue
+		}
+		doc, err := store.LoadDocument(ctx, s.db, id)
+		if err != nil {
+			s.cfg.Logger.Warn("change scope", "issue", items[i].ID, "err", err)
+			continue
+		}
+		sc, _ := domain.ChangeScopeOf(doc.Doc.BodyMain)
+		items[i].ChangeScope = changeScopeView(sc, nil)
 	}
 }
 
@@ -739,8 +774,7 @@ func (s *Server) apiSummary(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	inProgress := byStatus("In Progress")
-	markOtherSession(r.Context(), reqLang(r), s.db, pr.ID, actor(r), inProgress)
-	if err := s.markDigests(r.Context(), reqLang(r), pr, actor(r), inProgress); err != nil {
+	if err := s.markInProgress(r.Context(), reqLang(r), pr, actor(r), rows, inProgress); err != nil {
 		s.internalError(w, r, err)
 		return
 	}
@@ -754,7 +788,7 @@ func (s *Server) apiSummary(w http.ResponseWriter, r *http.Request) {
 		s.internalError(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{
+	res := map[string]any{
 		"leases":          leasesJSON(leases),
 		"active_sessions": presencesJSON(others),
 		"usage_missing": map[string]any{"count": missing.Missing, "issues": missing.Issues, "days": missing.Days,
@@ -782,7 +816,14 @@ func (s *Server) apiSummary(w http.ResponseWriter, r *http.Request) {
 		// session_transcripts はプロジェクト別ルール session.transcripts（既定 false）。CLI の summary が、ルールが切であることを
 		// 1 行で知らせるのに使う（会話記録は端末の設定だけでは送られない）
 		"session_transcripts": service.SessionTranscriptsEnabled(pr),
-	})
+	}
+	// irreversible_commands はプロジェクト別ルール irreversible（未設定は空の並び）。kit/loop の git ガード（PreToolUse hook）が
+	// summary の写しから読み、当たる Bash のコマンドを止めるか確かめる（判定は hook。サーバは拒まない）。
+	// ルールを読めないときは欄を返さない（CLI は欄が無ければ手元の写しに触らない）
+	if cmds, ok := service.IrreversibleCommands(pr); ok {
+		res["irreversible_commands"] = cmds
+	}
+	writeJSON(w, http.StatusOK, res)
 }
 
 // unreadMessages は summary に添える未読の連絡の件数。数えられなくても summary 全体は止めない（0 にしてログに残す）。
@@ -946,6 +987,9 @@ func (s *Server) apiStatus(w http.ResponseWriter, r *http.Request) {
 	if res.SecretNotice != "" { // 同時のコメントが秘密の検査に当たったまま保存した注記（comment.reject_secret が切）。Web は上と同じ位置に出す
 		body["secret_notice"] = res.SecretNotice
 	}
+	if res.BudgetNotice != "" { // トークンの上限（usage.budget）を超えたイシューの知らせ。Web は上と同じ位置に出す
+		body["budget_notice"] = res.BudgetNotice
+	}
 	// 下位の最後の 1 件を閉じたら要件の検証と close を促す。messages に入れるので古い CLI でも表示される
 	body["messages"] = withStartHolds(withClosable(reqLang(r), statusMessages(reqLang(r), res), body, s.closedRequirements(r.Context(), pr, res)),
 		body, s.statusHolds(r.Context(), reqLang(r), a, pr, res))
@@ -1040,6 +1084,10 @@ func statusMessages(lang i18n.Lang, res *service.StatusResult) []string {
 	// 同時のコメントが秘密の検査に当たったまま保存した注記（comment.reject_secret が切。service が判定）
 	if res.SecretNotice != "" {
 		messages = append(messages, res.SecretNotice)
+	}
+	// トークンの上限（usage.budget）を超えたイシューの知らせ（service が判定。止めない）
+	if res.BudgetNotice != "" {
+		messages = append(messages, res.BudgetNotice)
 	}
 	return messages
 }

@@ -463,28 +463,9 @@ func projectCmd(args []string) int {
 		if err != nil {
 			return fail(err)
 		}
-		rules, err := domain.ParseRules(raw)
-		if err != nil {
+		if err := projectRulesSet(ctx, db, lang, os.Stdout, p, raw); err != nil {
 			return fail(err)
 		}
-		if rules == nil {
-			return fail(i18n.Errorf("cmd.err.rules_empty", "slug", p.Slug))
-		}
-		var compact bytes.Buffer
-		if err := json.Compact(&compact, raw); err != nil {
-			return fail(err)
-		}
-		if err := store.SetRules(ctx, db, p.ID, compact.Bytes()); err != nil {
-			return fail(err)
-		}
-		var names []string
-		var m map[string]json.RawMessage
-		_ = json.Unmarshal(raw, &m)
-		for k := range m {
-			names = append(names, k)
-		}
-		sort.Strings(names)
-		fmt.Println(i18n.T(lang, "cmd.rules.set", "slug", p.Slug, "names", strings.Join(names, ", ")))
 	case "show":
 		if p.Rules == nil {
 			fmt.Println(i18n.T(lang, "cmd.rules.none"))
@@ -504,6 +485,33 @@ func projectCmd(args []string) int {
 		return usageErr(u)
 	}
 	return 0
+}
+
+// projectRulesSet は `project rules set` の本体。ParseRules が拒んだルールは DB に書かない。
+func projectRulesSet(ctx context.Context, db *sql.DB, lang i18n.Lang, out io.Writer, p store.Project, raw []byte) error {
+	rules, err := domain.ParseRules(raw)
+	if err != nil {
+		return err
+	}
+	if rules == nil {
+		return i18n.Errorf("cmd.err.rules_empty", "slug", p.Slug)
+	}
+	var compact bytes.Buffer
+	if err := json.Compact(&compact, raw); err != nil {
+		return err
+	}
+	if err := store.SetRules(ctx, db, p.ID, compact.Bytes()); err != nil {
+		return err
+	}
+	var names []string
+	var m map[string]json.RawMessage
+	_ = json.Unmarshal(raw, &m)
+	for k := range m {
+		names = append(names, k)
+	}
+	sort.Strings(names)
+	_, err = fmt.Fprintln(out, i18n.T(lang, "cmd.rules.set", "slug", p.Slug, "names", strings.Join(names, ", ")))
+	return err
 }
 
 // projectRename は project rename（表示名だけを変える。規則は service.RenameProject）。

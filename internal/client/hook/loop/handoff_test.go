@@ -3,8 +3,11 @@ package loop
 // kit/loop/verify/verify-handoff.sh の移植（69 ケース）。使い捨ての git リポジトリで、1 段目（積む）と 2 段目（鮮度）を確かめる。
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
@@ -975,4 +978,73 @@ func TestHandoffMarkWrappedCommands(t *testing.T) {
 		steps = append(steps, step{name: r.name, do: clear, mk: mark(r.cmd, r.resp), want: r.want})
 	}
 	scenario{name: "包んだ形の完了", setup: setup, steps: steps}.run(t)
+}
+
+// TestHandoffMarkRecordFailureIsReported は完了の印を書けないとき、黙らずに利用者へ知らせること。
+// 書けない状況は、権限に頼らず置き場の途中をファイルにして作る（Windows でも同じに失敗する）。
+// 対照として、書けるときは知らせず、完了を知らせる出力もこれまでどおり。
+func TestHandoffMarkRecordFailureIsReported(t *testing.T) {
+	run := func(t *testing.T, prepare func(state string)) (hookio.Result, string) {
+		t.Helper()
+		dir := t.TempDir()
+		state := filepath.Join(dir, ".claude")
+		if err := os.MkdirAll(state, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		prepare(state)
+		e := &Env{Getenv: func(k string) string {
+			switch k {
+			case "LOOPTRACK_LANG":
+				return "ja"
+			case "LOOPTRACK_LOOP_STATE_DIR":
+				return state
+			}
+			return ""
+		}, Getwd: func() string { return dir }, Run: func(context.Context, Command) ([]byte, int, error) {
+			return nil, 1, errors.New("実行しない")
+		}}
+		ev := hookio.Event{
+			Name: hookio.PostToolUse, ProjectDir: dir, CWD: dir, Raw: map[string]any{"session_id": "S1"},
+			Tool: &hookio.Tool{Kind: hookio.KindBash, RawName: "Bash", Name: "Bash",
+				Input:    map[string]any{"command": "looptrack issue status TST-0004 Done"},
+				Response: &hookio.Response{Raw: "x", Text: "x"}},
+		}
+		res, err := PostWorkCompleteHandoffMark(WithEnv(context.Background(), e), ev)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return res, filepath.Join(state, "handoff-pending.d", "S1")
+	}
+	const want = "記録できませんでした"
+
+	ok, pend := run(t, func(string) {})
+	if ok.SystemMessage != "" {
+		t.Errorf("書けるときは知らせない: %q", ok.SystemMessage)
+	}
+	if ok.Context == "" || ok.Kind != "handoff: detected" {
+		t.Errorf("書けるときの出力が変わった: %q (%s)", ok.Context, ok.Kind)
+	}
+	if b, err := os.ReadFile(pend); err != nil || !strings.Contains(string(b), "TST-0004") {
+		t.Errorf("印が積まれていない: %v %q", err, b)
+	}
+
+	// 検出する側 1: 置き場の handoff-pending.d がファイルで、ディレクトリを作れない
+	blocked, _ := run(t, func(state string) {
+		if err := os.WriteFile(filepath.Join(state, "handoff-pending.d"), []byte("x"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	})
+	if !strings.Contains(blocked.SystemMessage, want) || !strings.Contains(blocked.SystemMessage, "handoff-pending.d") {
+		t.Errorf("ディレクトリを作れないときに知らせない: %q", blocked.SystemMessage)
+	}
+
+	// 検出する側 2: 印のパスがディレクトリで、ファイルを開けない
+	unopenable, _ := run(t, func(state string) {
+		if err := os.MkdirAll(filepath.Join(state, "handoff-pending.d", "S1"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	})
+	if !strings.Contains(unopenable.SystemMessage, want) {
+		t.Errorf("開けないときに知らせない: %q", unopenable.SystemMessage)
+	}
 }

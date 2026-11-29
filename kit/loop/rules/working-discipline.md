@@ -304,7 +304,7 @@ Git Bash も含む）と、**Windows 規則**（`\` をエスケープとして�
 **前置の語を挟んだ形**（`timeout 30 ssh host bash -c '…'`・`nohup ssh host bash -c '…'`・
 `env DOCKER_HOST=x docker run img bash -c '…'`・`sudo echo bash -c '…'`・`sudo ls -l bash -c '…'`）。
 
-**実測で `deny` になる形**: `git push origin +main`・`sudo git push origin +HEAD:main`・`sudo git reset --hard`・`xargs git reset --hard`・`env git clean -fd`・
+**実測で `deny` になる形**: `ask` の形の後ろに `deny` の形を並べたもの（`git add -A && git reset --hard`・`git commit -a -m x; git push --force origin main`・`git add . && git clean -fd`）・`git push origin +main`・`sudo git push origin +HEAD:main`・`sudo git reset --hard`・`xargs git reset --hard`・`env git clean -fd`・
 `setsid git reset --hard`・`bash -c 'git reset --hard'`・`eval "git clean -fd"`・`BASH -c 'git reset --hard'`・
 `BASH.EXE -c '…'`・`/usr/bin/sudo bash -c '…'`・`sudo bash -c '…'`・`x=1 bash -c '…'`・
 `if bash -c 'git reset --hard'; then …`・`find . -exec bash -c 'git clean -fd' \;`・`echo don\'t ; bash -c 'git reset --hard'`・
@@ -382,8 +382,22 @@ hook にはどのシェルが実行するかが分からないので、これは
   手元の機械の実測（2026-10）では、300 KB のコマンドが 1 秒未満、1 MB でも 2.3 秒で判定されました。
   入れ子のシェルをほどく段が長さに対して 2 次だったころは、20〜30 KB で 4 秒に届き、末尾の危ない行を黙って通していました。
   遅い機械では、もっと短い長さで越えることがあります。
+- **型の判定が持ち時間（2.5 秒）を越えたコマンド**: git に当たらない型の `deny` も何も出さずに通ります。実測（2026-11）では型 52 件で 2.2 MB と 3.7 MB のコマンドがどちらも 2.6 秒で返り、末尾の型の行を判定しないまま通しました。git の判定は先に見るので、最初に当たる git の `deny` と `ask` は残ります。`ask` の後ろの `deny` を探すのも同じ持ち時間の中です。大きな入力では `ask` に落ちます。実測では `ask` の後ろに sh に渡す `deny` を置いた形が 10 MB で `deny`（2.1 秒）、15 MB で `ask`（2.7 秒）でした。
 - **`git` を経由しない破壊**（`rm -rf .git`・`find … -delete`）。**git ガードは git のコマンドを見る hook です**。
   任意の削除はこの hook の対象ではありません（別の問題として扱います）。
+
+### 登録した型（プロジェクト別ルール `irreversible`）
+
+git ガードはプロジェクト別ルール `irreversible` に登録した型も同じ読み方の単純コマンドに当てます。型は錨なしの正規表現で、位置は登録する側が `^` で決めます。
+`decision` を書かない型は `deny` です。bypass permissions では `ask` が確認されずに通るので、止めたいものは `deny` のままにしてください。
+型の判定を外すのは `LOOPTRACK_LOOP_IRREVERSIBLE_ALLOW` です。`LOOPTRACK_LOOP_GIT_GUARD_ALLOW` は git の判定だけを外し、型の判定は残します。
+型 `^deploy/deploy\.sh\b` で止まるとテストで確かめた形は、そのまま・`sudo`・`env FOO=1`・`nohup`・`eval "…"`・`bash -c '…'`・`sh -c "…"`・引用符なしの `bash -c`・先頭の `FOO=1`・`&&` とパイプの後ろ・`{ …; }`・`if … then`・`for … do`・`!`・`exec`・`source`・`./deploy/deploy.sh`・`bash deploy/deploy.sh`・`bash ./deploy/deploy.sh`・`sh -e ./deploy/deploy.sh`・`bash --norc deploy/deploy.sh`・`bash -O extglob ./deploy/deploy.sh` です。引用符の中・`echo` の引数・シェルに渡さないヒアドキュメントの本文では止まりません。`cat <<EOF | sh` と `bash <<EOF` の本文は止まります。
+実測で素通りする形もあります。`"$(…)"` とバッククォートの中・`sh -c "eval '…'"` と 3 段の入れ子・一覧に無いラッパの直後（`caffeinate`・`ssh host`）・値を別の語で取る選択肢を挟む前置（`env -u X`・`sudo -u u`）・`find -exec`・`.`（ドット）での読み込み・スクリプトや `make` の中・変数とエイリアスでした。`.` は 1 文字で引数の位置にも多く出るので、候補に足していません。
+絶対パス・`../`・`deploy/./deploy.sh` で起こす形と `cd` してから `./deploy.sh` で起こす形も、型が `^deploy/` なら通ります。これは型の書き方で防ぎます（`^(\S*/)?deploy\.sh\b` なら止まり、`git log deploy/deploy.sh` は通ります。実測）。
+
+### 変更範囲の確認が見ないもの（`pre-tool-scope-guard`）
+
+イシューの「## 変更範囲」節で確かめるのは Edit・Write の種類のツールだけです。Bash での書き込み（リダイレクト・`sed -i`・`cp`）は範囲の外でも確認されません。
 
 hook が捕まえるのはうっかりミスだけで規律の代わりにはなりません。
 

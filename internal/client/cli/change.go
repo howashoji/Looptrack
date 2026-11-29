@@ -12,6 +12,7 @@ import (
 
 	"github.com/howashoji/looptrack/internal/client/api"
 	"github.com/howashoji/looptrack/internal/client/dashstdin"
+	"github.com/howashoji/looptrack/internal/client/hookstate"
 	"github.com/howashoji/looptrack/internal/client/jsonorder"
 	"github.com/howashoji/looptrack/internal/client/pathhint"
 	"github.com/howashoji/looptrack/internal/client/textenc"
@@ -255,6 +256,7 @@ func (c *Ctx) changeStatus(v *Values, status string) error {
 	if err != nil {
 		return err
 	}
+	hookstate.TouchChanged(c.Env) // 着手中のものが変わった（hook が次の編集の前に変更範囲の写しを取り直す）
 	msgs, err := must(res, "messages")
 	if err != nil {
 		return err
@@ -355,6 +357,9 @@ func cmdNext(c *Ctx, v *Values) error {
 	res, err := c.send(cl, "POST", path, withAssignee(body, v.Str("assignee")))
 	if err != nil {
 		return err
+	}
+	if !v.Bool("dry_run") {
+		hookstate.TouchChanged(c.Env) // 着手中のものが変わったかもしれない（hook が次の編集の前に変更範囲の写しを取り直す）
 	}
 	if v.Bool("json") {
 		c.PrintJSON(res)

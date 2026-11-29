@@ -101,8 +101,14 @@ func UserPromptTaskMode(ctx context.Context, ev hookio.Event) (hookio.Result, er
 		mode = "investigate"
 	}
 	if mode != "" {
-		if os.MkdirAll(filepath.Dir(marker), 0o777) == nil {
-			_ = os.WriteFile(marker, []byte(mode+"\n"), 0o666)
+		// 記録できないと、確認モードの編集止めが効かないまま黙って進む。失敗は利用者に知らせる（出力は止めない）
+		err := os.MkdirAll(filepath.Dir(marker), 0o777)
+		if err == nil {
+			err = os.WriteFile(marker, []byte(mode+"\n"), 0o666)
+		}
+		if err != nil {
+			notice = joinNotices(notice, i18n.T(e.lang(), "loop.taskmode.record_failed", "mode", mode, "path", marker, "err", err.Error()))
+			hookio.NoteFailure(ctx, "task-mode: record_failed") // 知らせは出すが、確認モードの編集止めは効かない
 		}
 	}
 
@@ -169,10 +175,14 @@ func PreEditTaskModeGuard(ctx context.Context, ev hookio.Event) (hookio.Result, 
 	marker := taskMarker(ev, state)
 	st, err := os.Stat(marker)
 	if err != nil {
+		if !os.IsNotExist(err) {
+			hookio.NoteFailure(ctx, "task-mode-guard: read_failed") // 記録はあるのに確かめられない（確認モードでも止めない）
+		}
 		return hookio.Result{}, nil
 	}
 	t, err := os.ReadFile(marker)
 	if err != nil {
+		hookio.NoteFailure(ctx, "task-mode-guard: read_failed")
 		return hookio.Result{}, nil
 	}
 	if trimSpace(firstLine(string(t))) != "investigate" || e.Now().Sub(st.ModTime()) > 24*time.Hour {
@@ -200,6 +210,22 @@ func PreEditTaskModeGuard(ctx context.Context, ev hookio.Event) (hookio.Result, 
 	return res, nil
 }
 
+// projectBase は、ファイル p（絶対パス）がプロジェクトの中にあるときの基準のディレクトリ。p がルート r の下なら r、
+// r と同じリポジトリの別の作業ツリーにあればその作業ツリーの最上位（求められなければ r）。プロジェクトの外なら ok が false。
+// p と r は realpath を済ませたものを渡す（確認モードの編集の確認と変更範囲の確認が同じ規則で求める）。
+func projectBase(r, p string) (base string, ok bool) {
+	if under(p, r) {
+		return r, true
+	}
+	if mine := gitCommonDir(r); mine != "" && gitCommonDir(filepath.Dir(p)) == mine {
+		if top := gitTop(filepath.Dir(p)); top != "" {
+			return realpath(top), true
+		}
+		return r, true
+	}
+	return "", false
+}
+
 // editGuardDeny は確認モード中に p の編集を止めるなら拒否の Result と true を返す（プロジェクトの外・例外のディレクトリ・
 // 自セッションの記録なら false）。
 func editGuardDeny(e *Env, r, marker, p string) (hookio.Result, bool) {
@@ -209,17 +235,8 @@ func editGuardDeny(e *Env, r, marker, p string) (hookio.Result, bool) {
 	p = realpath(p)
 	r = realpath(r)
 
-	base := ""
-	if under(p, r) {
-		base = r
-	} else if mine := gitCommonDir(r); mine != "" && gitCommonDir(filepath.Dir(p)) == mine {
-		if top := gitTop(filepath.Dir(p)); top != "" {
-			base = realpath(top)
-		} else {
-			base = r
-		}
-	}
-	if base == "" {
+	base, ok := projectBase(r, p)
+	if !ok {
 		return hookio.Result{}, false // プロジェクトの外
 	}
 	if realpath(marker) == p {

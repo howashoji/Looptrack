@@ -159,11 +159,13 @@ func runCombined(ctx context.Context, ev hookio.Event, keepBlock bool) (hookio.R
 		ch := make(chan ret, 1)
 		chans[i] = ch
 		go func(p part) {
-			defer hookio.Recover(nil, nil)
+			// 部分の panic・エラー・時間切れはその部分を飛ばす。ほかの部分の文脈は出すので、記録だけ失敗にする（hookio の failure.go）
+			defer hookio.Recover(nil, func(any, []byte) { hookio.NoteFailure(ctx, "combined: part_failed") })
 			c, cancel := context.WithTimeout(ctx, p.timeout)
 			defer cancel()
 			r, err := p.run(c)
 			if err != nil || c.Err() != nil {
+				hookio.NoteFailure(ctx, "combined: part_failed")
 				ch <- ret{}
 				return
 			}
@@ -200,6 +202,7 @@ func runCombined(ctx context.Context, ev hookio.Event, keepBlock bool) (hookio.R
 				}
 			}
 		case <-t.C:
+			hookio.NoteFailure(ctx, "combined: part_failed") // 部分が打ち切りまでに返らなかった
 		case <-ctx.Done():
 		}
 		t.Stop()

@@ -21,13 +21,53 @@ $ issue usage report --since-last --json
       "id": "DEMO-0001",
       "tokens": 123456
     }
-  ]
+  ],
+  "bugs_by_harness": {
+    "from": "2024-04-01 09:00",
+    "to": "2024-04-30 21:00",
+    "count": 2,
+    "labels": [
+      {
+        "label": "harness:contract",
+        "count": 0
+      },
+      {
+        "label": "harness:map",
+        "count": 0
+      },
+      {
+        "label": "harness:tool",
+        "count": 0
+      },
+      {
+        "label": "harness:state",
+        "count": 0
+      },
+      {
+        "label": "harness:sensor",
+        "count": 1
+      },
+      {
+        "label": "harness:exit",
+        "count": 0
+      },
+      {
+        "label": "harness:wall",
+        "count": 0
+      }
+    ],
+    "unlabeled": 1
+  }
 }
 
 #### stderr
 
-#### requests (1)
+#### requests (2)
 GET /im/api/v1/projects/demo/usage/report?since_last=1
+  Authorization: Bearer imp_golden_token
+  X-Looptrack-Client: cli
+  X-Looptrack-Lang: ja
+GET /im/api/v1/projects/demo/issues?all=1&type=bug
   Authorization: Bearer imp_golden_token
   X-Looptrack-Client: cli
   X-Looptrack-Lang: ja

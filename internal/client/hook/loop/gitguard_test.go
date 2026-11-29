@@ -1,6 +1,9 @@
 package loop
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestPreToolGitGuard(t *testing.T) {
 	run := func(cmd string, env map[string]string) func(*sandbox) call {
@@ -130,6 +133,24 @@ func TestPreToolGitGuard(t *testing.T) {
 				mk: bp(func(s *sandbox) string {
 					return "git -C " + s.p("proj", ".claude", "worktrees", "other") + " add -A"
 				}), want: deny},
+			// 自分で作った作業ツリーへ書く AI が止まったまま進めないので、deny の理由に通し方（cd してから -C なし）を出す。
+			// 通す側は広げない（作った人を区別しない）。対照として reset --hard の deny と、いまの作業ツリーの絶対パスが通ることを置く。
+			{name: "git -C <ほかの作業ツリー> commit の deny の理由に cd してからの書き方が出る",
+				mk: bp(func(s *sandbox) string {
+					return "git -C " + s.p("proj", ".claude", "worktrees", "other") + ` commit -m "x"`
+				}), want: func(t *testing.T, s *sandbox, g got) {
+					t.Helper()
+					wantDeny(t, s, g)
+					if !strings.Contains(g.res.Deny, "`cd`") || !strings.Contains(g.res.Deny, "`-C` を付けずに") {
+						t.Errorf("deny の理由に cd してから -C を付けずに実行する書き方が無い: %q", g.res.Deny)
+					}
+				}},
+			{name: "git -C <ほかの作業ツリー> reset --hard は deny のまま", mk: bp(func(s *sandbox) string {
+				return "git -C " + s.p("proj", ".claude", "worktrees", "other") + " reset --hard"
+			}), want: deny},
+			{name: "git -C <いまの作業ツリーの絶対パス> commit は通す", mk: bp(func(s *sandbox) string {
+				return "git -C " + s.p("proj") + ` commit -m "x"`
+			}), want: quiet},
 			{name: "git -C <プロジェクトの外> add -A", mk: bp(func(s *sandbox) string {
 				return "git -C " + s.p("outside") + " add -A"
 			}), want: deny},

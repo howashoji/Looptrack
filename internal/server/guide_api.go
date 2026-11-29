@@ -125,8 +125,36 @@ type nextJSON struct {
 	AcceptanceNotice string `json:"acceptance_notice,omitempty"`
 	// SecretNotice は started のとき、同時のコメントが秘密の検査に当たったまま保存した注記（service.StatusResult と同じ文面）
 	SecretNotice string `json:"secret_notice,omitempty"`
+	// BudgetNotice は started・resumed のとき、トークンの上限（usage.budget）を超えていれば載る知らせ（service.NextResult と同じ文面）
+	BudgetNotice string `json:"budget_notice,omitempty"`
 	// LatestDigest は返すイシューの最新のセッション要約（無ければ出さない。文面には別のセッションのものだけを出す・DESIGN.md §9-7）
 	LatestDigest *latestDigestJSON `json:"latest_digest,omitempty"`
+	// ChangeScope は返すイシューの本文の「## 変更範囲」節（節が無ければ出さない。pre-tool-scope-guard が範囲の外の編集を確認する）
+	ChangeScope *changeScopeJSON `json:"change_scope,omitempty"`
+	// ChangeScopeNotice は返すイシューに節が無く、自分のほかの着手中のイシューに節があるときの知らせ（文面にも出す）
+	ChangeScopeNotice string `json:"change_scope_notice,omitempty"`
+}
+
+// changeScopeJSON は変更範囲の応答の形（next と summary で共通。problems は読めなかった語の理由で、next だけが付ける）。
+type changeScopeJSON struct {
+	Touch    []string `json:"touch"`
+	Avoid    []string `json:"avoid"`
+	Problems []string `json:"problems,omitempty"`
+}
+
+// changeScopeView は変更範囲を応答の形にする（nil なら nil）。
+func changeScopeView(sc *domain.ChangeScope, problems []string) *changeScopeJSON {
+	if sc == nil {
+		return nil
+	}
+	out := &changeScopeJSON{Touch: sc.Touch, Avoid: sc.Avoid, Problems: problems}
+	if out.Touch == nil {
+		out.Touch = []string{}
+	}
+	if out.Avoid == nil {
+		out.Avoid = []string{}
+	}
+	return out
 }
 
 func refOf(set *domain.Set, id string) relatedRefJSON {
@@ -196,6 +224,7 @@ func nextView(lang i18n.Lang, res *service.NextResult) nextJSON {
 	out.Issue = &d
 	out.Acceptance = service.AcceptanceCriteria(it.Row.Doc.BodyMain)
 	out.Verify = nextVerifyOf(res.Verify)
+	out.ChangeScope = changeScopeView(res.ChangeScope, res.ChangeScopeProblems)
 	out.Related = relatedOf(res.Set, it.Item)
 	id := it.Item.ID
 	switch res.Action {
@@ -227,6 +256,10 @@ func nextView(lang i18n.Lang, res *service.NextResult) nextJSON {
 	if res.SecretNotice != "" { // 同じ位置に出す（comment.reject_secret を切にしたプロジェクトだけ）
 		out.SecretNotice = res.SecretNotice
 		b.WriteString(res.SecretNotice + "\n")
+	}
+	if res.BudgetNotice != "" { // 同じ位置に出す（usage.budget を設定したプロジェクトで上限を超えたイシューだけ）
+		out.BudgetNotice = res.BudgetNotice
+		b.WriteString(res.BudgetNotice + "\n")
 	}
 	if len(out.Others) > 0 {
 		b.WriteString(i18n.T(lang, "server.api.next.others", "ids", strings.Join(out.Others, ", ")) + "\n")
@@ -278,6 +311,11 @@ func nextView(lang i18n.Lang, res *service.NextResult) nextJSON {
 			b.WriteString(res.Verify.LastLine + "\n")
 		}
 	}
+	writeChangeScope(lang, &b, res.ChangeScope, res.ChangeScopeProblems)
+	if res.ChangeScopeNotice != "" {
+		out.ChangeScopeNotice = res.ChangeScopeNotice
+		b.WriteString("\n" + res.ChangeScopeNotice + "\n")
+	}
 	fmt.Fprintf(&b, "\n%s\n%s\n\n%s\n", i18n.T(lang, "server.api.next.body_heading", "version", it.Row.Version),
 		strings.TrimRight(it.Markdown, "\n"), i18n.T(lang, "server.api.next.steps_heading"))
 	for _, n := range out.Next {
@@ -285,6 +323,28 @@ func nextView(lang i18n.Lang, res *service.NextResult) nextJSON {
 	}
 	out.Text = strings.TrimRight(b.String(), "\n")
 	return out
+}
+
+// writeChangeScope は変更範囲の節を見出しと 2 行（触る・触らない）で書く。節が無くても読めなかった語があれば理由を書く。
+func writeChangeScope(lang i18n.Lang, b *strings.Builder, sc *domain.ChangeScope, problems []string) {
+	if sc == nil && len(problems) == 0 {
+		return
+	}
+	b.WriteString("\n" + i18n.T(lang, "server.api.next.change_scope_heading") + "\n")
+	if sc != nil {
+		list := func(ps []string) string {
+			if len(ps) == 0 {
+				return "-"
+			}
+			return strings.Join(ps, ", ")
+		}
+		b.WriteString(i18n.T(lang, "server.api.next.change_scope_touch", "patterns", list(sc.Touch)) + "\n")
+		b.WriteString(i18n.T(lang, "server.api.next.change_scope_avoid", "patterns", list(sc.Avoid)) + "\n")
+		b.WriteString(i18n.T(lang, "server.api.next.change_scope_note") + "\n")
+	}
+	for _, p := range problems {
+		b.WriteString(p + "\n")
+	}
 }
 
 // writeHeld は着手中として扱わなかった自分の In Progress を 1 行ずつ書く。

@@ -29,9 +29,9 @@ type RunOptions struct {
 	// Debug なら、読めなかった入力・本体のエラー・panic を stderr に書く（終了コードは 0 のまま）。
 	// 既定は何も書かない（VS Code などは stderr を利用者に見せることがある）。LOOPTRACK_HOOK_DEBUG=1 で有効にする想定。
 	Debug bool
-	// HookLog なら、判定を LogPath の返すファイルに 1 行ずつ追記する（LOOPTRACK_LOOP_HOOK_LOG=1。ParseArgs が読む）。
+	// HookLog は記録の範囲。範囲の中の判定を LogPath の返すファイルに 1 行ずつ追記する（LOOPTRACK_LOOP_HOOK_LOG。ParseArgs が読む）。
 	// 判定・エラー・時間切れ・panic のすべてが Run を通るので、記録はここ 1 か所で書く（hook ごとに散らさない）。
-	HookLog bool
+	HookLog HookLogMode
 	// HookName は記録に書く hook の名前（呼び出し側の登録表の名前）。
 	HookName string
 	// LogPath は記録のファイルのパス（イベントから決める。状態の置き場はプロジェクトのルートと AI で変わるため）。
@@ -95,6 +95,8 @@ func Run(stdin io.Reader, stdout, stderr io.Writer, opts RunOptions, h Handler) 
 	if rec.decision == DecisionPass {
 		rec.kind = "" // 何も出さないときは理由も無い
 	}
+	// 本体が内部の失敗で通した回は、出力をそのまま出し、記録だけ error にする（failure.go）
+	rec.decision, rec.kind = failedDecision(rec.decision, rec.kind, res.Failure)
 	return Render(ev, res, opts.Render).Write(stdout, stderr)
 }
 
@@ -160,7 +162,7 @@ func Recover(code *int, onPanic func(p any, stack []byte)) {
 //	--no-block                          差し戻さずに知らせるだけ（manifest の block: false）
 //
 // 環境変数 LOOPTRACK_LOOP_NO_BLOCK=1 も --no-block と同じ（今の bash の hook の配線との互換）。LOOPTRACK_HOOK_DEBUG=1 で Debug。
-// LOOPTRACK_LOOP_HOOK_LOG=1 で HookLog（置き場と名前は呼び出し側が LogPath・HookName に入れる）。
+// LOOPTRACK_LOOP_HOOK_LOG で HookLog の範囲（既定は止めた判定と失敗だけ・1 ですべて・0 で切。置き場と名前は呼び出し側が LogPath・HookName に入れる）。
 // 知らない引数は rest に順に残す（hook ごとの引数）。--agent の値が知らないものなら error（呼び出し側は exit 0 にする）。
 func ParseArgs(args []string, getenv Getenv) (opts RunOptions, rest []string, err error) {
 	if getenv == nil {
@@ -170,7 +172,7 @@ func ParseArgs(args []string, getenv Getenv) (opts RunOptions, rest []string, er
 	lang := i18n.FromEnv(getenv)
 	opts.Render.NoBlock = getenv("LOOPTRACK_LOOP_NO_BLOCK") == "1"
 	opts.Debug = getenv("LOOPTRACK_HOOK_DEBUG") == "1"
-	opts.HookLog = getenv(HookLogEnv) == "1"
+	opts.HookLog = hookLogModeOf(getenv(HookLogEnv))
 	for i := 0; i < len(args); i++ {
 		a := args[i]
 		name, v, hasEq := strings.Cut(a, "=")

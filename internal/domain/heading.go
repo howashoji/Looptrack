@@ -19,6 +19,17 @@ var AcceptanceHeading = headingRe("受け入れ条件", "acceptance criteria")
 // VerifyHeading は検証コマンドの節の見出し。
 var VerifyHeading = headingRe("検証コマンド", "verify commands")
 
+// ScopeHeading は変更範囲の節の見出し（changescope.go）。
+var ScopeHeading = headingRe("変更範囲", "change scope")
+
+// 変更範囲の節の行のラベル（本文に書く綴りそのもの。英語の別名 touch: / do not touch: は changescope.go の scopeLine が足す）。
+const (
+	scopeTouchLabel = "触る"
+	scopeAvoidLabel = "触らない"
+	// scopeNoneLabel は「指定なし」の綴り（英語の none と同じく空の指定として読む）
+	scopeNoneLabel = "なし"
+)
+
 // headingRe は「## 日本語」または「## 英語の別名」の 1 行に一致する正規表現を作る。
 // 英語の語の間の空白は 1 つ以上の空白・タブを許す。
 func headingRe(ja, en string) *regexp.Regexp {

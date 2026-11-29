@@ -312,7 +312,7 @@ mode, so stopping a form that runs nothing would stop the very work of writing a
 **the same with a prefix word in front** (`timeout 30 ssh host bash -c '…'`, `nohup ssh host bash -c '…'`,
 `env DOCKER_HOST=x docker run img bash -c '…'`, `sudo echo bash -c '…'`, `sudo ls -l bash -c '…'`).
 
-**Forms measured as `deny`**: `git push origin +main`, `sudo git push origin +HEAD:main`, `sudo git reset --hard`, `xargs git reset --hard`, `env git clean -fd`,
+**Forms measured as `deny`**: an `ask` form followed by a `deny` form (`git add -A && git reset --hard`, `git commit -a -m x; git push --force origin main`, `git add . && git clean -fd`), `git push origin +main`, `sudo git push origin +HEAD:main`, `sudo git reset --hard`, `xargs git reset --hard`, `env git clean -fd`,
 `setsid git reset --hard`, `bash -c 'git reset --hard'`, `eval "git clean -fd"`, `BASH -c 'git reset --hard'`,
 `BASH.EXE -c '…'`, `/usr/bin/sudo bash -c '…'`, `sudo bash -c '…'`, `x=1 bash -c '…'`,
 `if bash -c 'git reset --hard'; then …`, `find . -exec bash -c 'git clean -fd' \;`, `echo don\'t ; bash -c 'git reset --hard'`,
@@ -390,8 +390,22 @@ The secrets, wait-loop and scope guards carry the same reading.
   the deadline is now far off: measured on a local machine (2026-10), a 300 KB command is judged in under a second and a 1 MB one in 2.3 seconds.
   While the stage that unwraps nested shells was quadratic in the length, 20–30 KB reached the 4 seconds and a dangerous last line went through in silence.
   A slower machine can cross the deadline at a shorter length.
+- **A command whose pattern check runs past its budget (2.5 seconds)**: a pattern `deny` on a command that is not a git command goes through without printing anything. Measured (2026-11) with 52 patterns, commands of 2.2 MB and 3.7 MB both returned in 2.6 seconds and let the last pattern line through unjudged. The git checks run first, so the first git `deny` or `ask` that matches stays. The search for a `deny` behind an `ask` runs within the same budget, so on a large input it falls back to `ask`: measured with a `deny` handed to sh behind an `ask`, 10 MB gave `deny` (2.1 seconds) and 15 MB gave `ask` (2.7 seconds).
 - **Destruction that does not go through `git`** (`rm -rf .git`, `find … -delete`). **The git guard is a hook that looks
   at git commands**; an arbitrary deletion is not what this hook is for (it is a separate problem).
+
+### Registered patterns (the project rule `irreversible`)
+
+The git guard also matches the patterns registered in the project rule `irreversible` against the same simple commands, read the same way. A pattern is an unanchored regular expression; whoever registers it fixes the position with `^`.
+A pattern with no `decision` is `deny`. In bypass permissions mode `ask` goes through unconfirmed, so keep what you want stopped at `deny`.
+`LOOPTRACK_LOOP_IRREVERSIBLE_ALLOW` turns the pattern check off. `LOOPTRACK_LOOP_GIT_GUARD_ALLOW` turns off the git check alone and leaves the pattern check in place.
+Forms a test shows are stopped (pattern `^deploy/deploy\.sh\b`): as is, `sudo`, `env FOO=1`, `nohup`, `eval "…"`, `bash -c '…'`, `sh -c "…"`, an unquoted `bash -c`, a leading `FOO=1`, after `&&` or a pipe, `{ …; }`, `if … then`, `for … do`, `!`, `exec`, `source`, `./deploy/deploy.sh`, `bash deploy/deploy.sh`, `bash ./deploy/deploy.sh`, `sh -e ./deploy/deploy.sh`, `bash --norc deploy/deploy.sh` and `bash -O extglob ./deploy/deploy.sh`. Inside quotes, as an argument of `echo` and in the body of a heredoc not handed to a shell it does not fire. The body of `cat <<EOF | sh` and of `bash <<EOF` is stopped.
+Forms measured to go through: inside `"$(…)"` or backquotes, `sh -c "eval '…'"` and three levels of nesting, right after a wrapper not on the list (`caffeinate`, `ssh host`), a prefix with an option that takes its value as a separate word (`env -u X`, `sudo -u u`), `find -exec`, loading with `.` (dot), inside a script or `make`, and variables and aliases. `.` is a single character that often turns up in argument position, so it is not added as a candidate.
+Starting the script by an absolute path, through `../` or as `deploy/./deploy.sh`, or with `cd` and then `./deploy.sh`, also goes through when the pattern is `^deploy/`. Guard against that in the pattern itself (`^(\S*/)?deploy\.sh\b` stops them while `git log deploy/deploy.sh` goes through; measured).
+
+### What the change-scope check does not look at (`pre-tool-scope-guard`)
+
+The "## Change scope" section of an issue is checked only for tools of the Edit and Write kinds. A write through Bash (a redirection, `sed -i`, `cp`) is not confirmed even outside the scope.
 
 The hook catches nothing but slips, and is no substitute for the discipline.
 

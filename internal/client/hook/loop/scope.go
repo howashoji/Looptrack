@@ -35,7 +35,7 @@ func SessionScopeGuard(ctx context.Context, ev hookio.Event) (hookio.Result, err
 	if prompt == "" || notificationRe.MatchString(prompt) {
 		return hookio.Result{}, nil
 	}
-	scopeDir := filepath.Join(stateDir(ev, e), "session-scope")
+	scopeDir := sessionScopeDir(ev, e)
 	warnAt := 250000
 	if v := trimSpace(e.env("LOOPTRACK_LOOP_SCOPE_WARN")); v != "" {
 		if n, err := strconv.Atoi(v); err == nil {
@@ -44,7 +44,10 @@ func SessionScopeGuard(ctx context.Context, ev hookio.Event) (hookio.Result, err
 	}
 
 	// 直近の応答のコンテキスト（末尾 5MB だけ読む）
-	cx := transcriptContext(rawTranscript(ev))
+	cx, readFailed := transcriptContext(rawTranscript(ev))
+	if readFailed {
+		hookio.NoteFailure(ctx, "session-scope: read_failed") // 会話記録はあるのに読めない（大きさを測れず警告しない）
+	}
 	// 日本語は「万」、英語は「k（千）」で数える。単位が言語で違うので両方渡し、対訳表がどちらかを使う。
 	man, kilo := cx/10000, cx/1000
 
@@ -100,30 +103,30 @@ func rawTranscript(ev hookio.Event) string {
 }
 
 // transcriptContext は会話記録の末尾 5MB から、サブエージェントでない最後の応答のコンテキスト
-// （cache_read + input + cache_creation）を返す（読めなければ 0）。
-func transcriptContext(tp string) int {
+// （cache_read + input + cache_creation）を返す（読めなければ 0）。failed は、ファイルがあるのに読めなかったか。
+func transcriptContext(tp string) (tokens int, failed bool) {
 	if tp == "" || !isFile(tp) {
-		return 0
+		return 0, false
 	}
 	f, err := os.Open(tp)
 	if err != nil {
-		return 0
+		return 0, true
 	}
 	defer f.Close()
 	st, err := f.Stat()
 	if err != nil {
-		return 0
+		return 0, true
 	}
 	off := st.Size() - 5000000
 	if off < 0 {
 		off = 0
 	}
 	if _, err := f.Seek(off, io.SeekStart); err != nil {
-		return 0
+		return 0, true
 	}
 	buf, err := io.ReadAll(f)
 	if err != nil {
-		return 0
+		return 0, true
 	}
 	ctxTokens := 0.0
 	for _, line := range splitlines(decodeReplace(buf)) {
@@ -145,7 +148,7 @@ func transcriptContext(tp string) int {
 			ctxTokens = c
 		}
 	}
-	return int(ctxTokens)
+	return int(ctxTokens), false
 }
 
 func numPy(v any) float64 {
@@ -172,4 +175,9 @@ func truthy(v any) bool {
 		return len(x) > 0
 	}
 	return true
+}
+
+// sessionScopeDir は文脈の大きさの警告の状態の置き場（<状態>/session-scope）。
+func sessionScopeDir(ev hookio.Event, e *Env) string {
+	return filepath.Join(stateDir(ev, e), "session-scope")
 }

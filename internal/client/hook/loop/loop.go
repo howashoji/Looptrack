@@ -54,8 +54,10 @@ func init() {
 		{"session-start-memories", hookio.SessionStart, 4 * time.Second, SessionStartMemories},
 		{"session-start-messages", hookio.SessionStart, 4 * time.Second, MessagesHook},
 		{"session-start-iteration", hookio.SessionStart, 9 * time.Second, SessionStartIteration},
+		{"session-start-compact", hookio.SessionStart, 9 * time.Second, SessionStartCompact},
 		{"session-start-worktrees", hookio.SessionStart, 9 * time.Second, SessionStartWorktrees},
 		{"session-start-remote-sync", hookio.SessionStart, 9 * time.Second, SessionStartRemoteSync},
+		{"pre-compact-instructions", hookio.PreCompact, 9 * time.Second, PreCompactInstructions},
 		{"user-prompt-rules", hookio.UserPromptSubmit, 4 * time.Second, UserPromptRules},
 		{"user-prompt-task-mode", hookio.UserPromptSubmit, 4 * time.Second, UserPromptTaskMode},
 		{"session-scope-guard", hookio.UserPromptSubmit, 9 * time.Second, SessionScopeGuard},
@@ -149,9 +151,11 @@ func mainWith(ctx context.Context, name string, args []string, stdin io.Reader, 
 	}
 	return hookio.Run(stdin, stdout, stderr, opts, func(ev hookio.Event) (hookio.Result, error) {
 		// Codex・Copilot で環境に接続先が無ければ導入先の設定から補う（installconn.go。core の hook は通らない）
-		c, cancel := context.WithTimeout(WithEnv(ctx, withInstallConnection(e, ev)), entry.Timeout)
+		fctx, failure := hookio.WithFailureNote(WithEnv(ctx, withInstallConnection(e, ev)))
+		c, cancel := context.WithTimeout(fctx, entry.Timeout)
 		defer cancel()
 		r, err := entry.Hook(c, ev)
+		r = r.Failed(failure()) // 内部の失敗で通した回は記録だけ error にする（出力は変えない。hookio の failure.go）
 		// 打ち切りの ctx を受けて本体が途中の結果を返しても出さない（hookio.Run の時間切れと同じ扱い）。
 		// hookio.Run のタイマーと本体の ctx は同じ長さなので、どちらが先に届くかで出力が変わっていた（CI で実際に起きた）。
 		if errors.Is(c.Err(), context.DeadlineExceeded) {

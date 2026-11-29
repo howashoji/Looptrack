@@ -96,7 +96,7 @@ func TimelineCommand(lang i18n.Lang) *Command {
 				{Name: "--until", Metavar: "SHA", Help: i18n.T(lang, "cli.arg.timeline.until")},
 				{Name: "--branch", Metavar: "NAME", Help: i18n.T(lang, "cli.arg.timeline.branch")},
 				{Name: "--dir", Metavar: "DIR", Help: i18n.T(lang, "cli.arg.timeline.dir")},
-				{Name: "--pending", Metavar: "FILE", Help: i18n.T(lang, "cli.arg.timeline.pending")},
+				{Name: "--pending", Metavar: "FILE", Help: i18n.T(lang, "cli.arg.timeline.commit_pending")},
 			}},
 		},
 	}

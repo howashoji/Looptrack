@@ -69,6 +69,9 @@ func allAutoContent(t *testing.T) map[string]any {
 	c := loadJSON(t, "content").(map[string]any)
 	secs := []any{}
 	for _, a := range report.AutoTables {
+		if a == report.BugsTable {
+			continue // 記録（以前の実装の出力）はこの表を知らない。表は report の bugs_test.go が確かめる
+		}
 		secs = append(secs, map[string]any{"auto": a})
 	}
 	all := c["sections"].([]any)

@@ -28,6 +28,7 @@ import (
 	"github.com/howashoji/looptrack/internal/client/api"
 	"github.com/howashoji/looptrack/internal/client/env"
 	"github.com/howashoji/looptrack/internal/client/hook/hookcmd"
+	"github.com/howashoji/looptrack/internal/client/hook/loop"
 	"github.com/howashoji/looptrack/internal/client/jsonorder"
 	"github.com/howashoji/looptrack/internal/hookio"
 	"github.com/howashoji/looptrack/internal/i18n"
@@ -50,8 +51,10 @@ type guard struct {
 	scope    string // いま扱っている器
 }
 
-func newGuard(c *Call) *guard {
-	root := c.root()
+func newGuard(c *Call) *guard { return newGuardAt(c, c.root()) }
+
+// newGuardAt は root を根にした鮮度ガード。
+func newGuardAt(c *Call, root string) *guard {
 	g := &guard{c: c, root: root, issues: filepath.Join(root, ".claude", "issues"), state: filepath.Join(root, ".claude", ".looptrack-freshness")}
 	g.sessions = filepath.Join(g.state, "sessions")
 	g.scope = filepath.Join(g.sessions, noSession)
@@ -79,11 +82,25 @@ func scopeKey(sid string) string {
 func (g *guard) useScope(sid string) { g.scope = filepath.Join(g.sessions, scopeKey(sid)) }
 
 // cliScope はフック入力の無い CLI（ack・reset・show）が扱う器を選ぶ（CLAUDE_CODE_SESSION_ID の器、無ければ最後に記録された器）。
+//
+// CLAUDE_CODE_SESSION_ID の器は、根の下に無ければ本体の作業ツリーの下も探す。git worktree add で作った作業ツリーで
+// 開いたセッションでは、hook は CLAUDE_PROJECT_DIR（本体の作業ツリー）を根に器を作るが、Bash ツールから実行する CLI には
+// CLAUDE_PROJECT_DIR が無く作業ツリーを根にする。探さないと、作業ツリーに残った別のセッションの器へ黙って落ち、
+// 逃げ道の ack が hook の見る器に届かない。
 func (g *guard) cliScope() {
 	sid := g.c.getenv("CLAUDE_CODE_SESSION_ID")
-	if sid != "" && isDir(filepath.Join(g.sessions, scopeKey(sid))) {
-		g.useScope(sid)
-		return
+	if sid != "" {
+		if isDir(filepath.Join(g.sessions, scopeKey(sid))) {
+			g.useScope(sid)
+			return
+		}
+		if m := loop.MainWorktreeRoot(g.root); m != "" {
+			if mg := newGuardAt(g.c, m); isDir(filepath.Join(mg.sessions, scopeKey(sid))) {
+				*g = *mg
+				g.useScope(sid)
+				return
+			}
+		}
 	}
 	latest, best := "", -1.0
 	if ents, err := os.ReadDir(g.sessions); err == nil {
@@ -805,11 +822,13 @@ func FreshnessMark(ctx context.Context, c *Call, ev hookio.Event) (hookio.Result
 type staleIssue struct{ id, status, title string }
 
 // staleIssues は参照したのに、このセッション中に一度も更新されていないもの（stale_issues。サーバの更新イベントで見る）。
-// サーバに聞けないときは空（止めない）。応答の形がおかしいときは error（以前の CLI はここで異常終了した）。
-func (g *guard) staleIssues(started float64) ([]staleIssue, error) {
+// サーバに聞けないときは空（止めない）で、answered を false にする。聞けて古いものが無かったときの空と区別するためで、
+// 呼び手は聞けていないのに参照の記録を畳んではいけない（サーバが戻ったあとの検査で、更新していないイシューを見逃す）。
+// 応答の形がおかしいときは error（以前の CLI はここで異常終了した）。
+func (g *guard) staleIssues(started float64) (stale []staleIssue, answered bool, err error) {
 	ids := g.engagedIDs()
 	if len(ids) == 0 {
-		return nil, nil
+		return nil, true, nil
 	}
 	q := make([]string, len(ids))
 	for i, id := range ids {
@@ -818,34 +837,33 @@ func (g *guard) staleIssues(started float64) ([]staleIssue, error) {
 	v, err := g.c.get("/activity?ids="+strings.Join(q, ",")+"&since="+jsonorder.FormatFloat(started), freshnessTimeout)
 	if err != nil {
 		if abortish(err) {
-			return nil, err
+			return nil, false, err
 		}
-		return nil, nil // サーバに聞けないときは止めない（fail-open）
+		return nil, false, nil // サーバに聞けないときは止めない（fail-open）
 	}
 	res, ok := v.(*jsonorder.Object)
 	if !ok {
-		return nil, errAbort // res.get が無い（AttributeError）
+		return nil, false, errAbort // res.get が無い（AttributeError）
 	}
 	found := map[string]*jsonorder.Object{}
 	if items, ok := res.Get("items"); ok {
 		list, ok := items.([]any)
 		if !ok {
-			return nil, errAbort
+			return nil, false, errAbort
 		}
 		for _, it := range list {
 			a, ok := it.(*jsonorder.Object)
 			if !ok {
-				return nil, errAbort
+				return nil, false, errAbort
 			}
 			id, ok := a.Get("id")
 			s, isStr := id.(string)
 			if !ok || !isStr {
-				return nil, errAbort
+				return nil, false, errAbort
 			}
 			found[strings.ToUpper(s)] = a
 		}
 	}
-	var stale []staleIssue
 	for _, iid := range ids {
 		a := found[strings.ToUpper(iid)]
 		if a == nil {
@@ -860,7 +878,7 @@ func (g *guard) staleIssues(started float64) ([]staleIssue, error) {
 		}
 		f, ok := jsonorder.Float(n)
 		if !ok {
-			return nil, errAbort // 数でないものとの比較（以前の CLI はここで異常終了した）
+			return nil, false, errAbort // 数でないものとの比較（以前の CLI はここで異常終了した）
 		}
 		if f > 0 {
 			continue // 更新済み
@@ -878,7 +896,7 @@ func (g *guard) staleIssues(started float64) ([]staleIssue, error) {
 		}
 		stale = append(stale, staleIssue{jsonorder.Str(id), st, tt})
 	}
-	return stale, nil
+	return stale, true, nil
 }
 
 // FreshnessCheck は `looptrack hook issue-freshness-check`（以前の hook の check）。
@@ -900,12 +918,16 @@ func FreshnessCheck(ctx context.Context, c *Call, ev hookio.Event) (hookio.Resul
 	if len(events) == 0 {
 		return hookio.Result{}, nil // 閲覧・相談だけのセッションでは何も言わない
 	}
-	stale, err := g.staleIssues(started)
+	stale, answered, err := g.staleIssues(started)
 	if err != nil {
 		return hookio.Result{}, err
 	}
 	if len(stale) == 0 {
-		g.reset()
+		if answered {
+			g.reset() // 聞けて古いものが無かったときだけ畳む。聞けなかったときは記録を残して通す
+		} else {
+			hookio.NoteFailure(ctx, "issue-freshness: unreachable") // サーバに聞けずに差し戻さない
+		}
 		return hookio.Result{}, nil
 	}
 	cli, ack := escapeCommands(c.root())
@@ -1101,7 +1123,7 @@ func (g *guard) show(w io.Writer) error {
 		var st []staleIssue
 		if g.c.ready() {
 			var err error
-			if st, err = g.staleIssues(started); err != nil {
+			if st, _, err = g.staleIssues(started); err != nil {
 				return err
 			}
 		}

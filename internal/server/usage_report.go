@@ -467,22 +467,7 @@ func (s *Server) local(v string) string { return loc3(v, s.svc.Loc) }
 
 // ---- 表示用の文（MCP のツール結果と ?format=md）
 
-func num(n int64) string {
-	s := fmt.Sprint(n)
-	neg := strings.HasPrefix(s, "-")
-	s = strings.TrimPrefix(s, "-")
-	var b strings.Builder
-	for i, r := range s {
-		if i > 0 && (len(s)-i)%3 == 0 {
-			b.WriteByte(',')
-		}
-		b.WriteRune(r)
-	}
-	if neg {
-		return "-" + b.String()
-	}
-	return b.String()
-}
+func num(n int64) string { return domain.Comma(n) }
 
 func orNone(lang i18n.Lang, s string) string {
 	if s == "" {

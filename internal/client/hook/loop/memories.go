@@ -221,7 +221,10 @@ func SessionStartMemories(ctx context.Context, ev hookio.Event) (hookio.Result, 
 		footer:  i18n.T(lang, "loop.memories.footer"),
 		trimmed: func(total string) string { return i18n.T(lang, "loop.memories.trimmed", "total", total) }}
 	if st, err := os.Stat(handoff); err == nil && st.Mode().IsRegular() {
-		t, _ := readText(handoff)
+		t, err := readText(handoff)
+		if err != nil {
+			hookio.NoteFailure(ctx, "memories: read_failed") // 引き継ぎはあるのに読めない（空の本文のまま注入は続ける）
+		}
 		v.body, v.hasBody = trimSpaceRight(t), true
 		v.after = []string{"", i18n.T(lang, "loop.memories.mtime", "time", st.ModTime().Local().Format("2006-01-02 15:04"))}
 	} else {
@@ -234,6 +237,7 @@ func SessionStartMemories(ctx context.Context, ev hookio.Event) (hookio.Result, 
 		}
 		t, err := readText(p)
 		if err != nil {
+			hookio.NoteFailure(ctx, "memories: read_failed") // 一覧に出た記憶を読めない（その要約の行を欠いて続ける）
 			continue
 		}
 		summary, _ := cli.MemoryFileSummary(t)

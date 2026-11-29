@@ -551,3 +551,27 @@ func TestFreshnessWrappedCommands(t *testing.T) {
 		sc.run(t)
 	}
 }
+
+// TestFreshnessUnansweredKeepsRecords は、サーバに聞けなかったとき（止めない）に参照の記録を消さないこと。
+// 聞けて古いものが無かったときだけ記録を畳む。消すと、サーバが戻ったあとの Stop で、更新していないイシューを見逃す。
+func TestFreshnessUnansweredKeepsRecords(t *testing.T) {
+	sid := "s1"
+	engaged := func(s *sandbox) bool { return exists(filepath.Join(s.scope(sid), "engaged")) }
+	scenario{name: "聞けなかったときは記録を残し、聞けて更新済みなら畳む", setup: freshSetup, steps: []step{
+		engage("TST-0001", sid), doWork(sid),
+		{name: "サーバが答えられない", do: func(s *sandbox) { s.api.activityStatus = 500 }},
+		stopStep("聞けなくても止めない", sid, false, wantQuiet),
+		{name: "聞けなかったので参照の記録が残る", do: func(s *sandbox) {
+			if !engaged(s) {
+				t.Error("聞けなかったのに参照の記録（engaged）が消えた")
+			}
+		}},
+		{name: "サーバが戻り、イシューも更新された", do: func(s *sandbox) { s.api.activityStatus = 0; s.api.setUpdated("TST-0001", now()+1) }},
+		stopStep("聞けて古いものが無ければ通る", sid, false, wantQuiet),
+		{name: "聞けて古いものが無かったので記録を畳む", do: func(s *sandbox) {
+			if engaged(s) {
+				t.Error("聞けて古いものが無かったのに参照の記録が残っている")
+			}
+		}},
+	}}.run(t)
+}
