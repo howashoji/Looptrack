@@ -158,7 +158,12 @@ looptrack project rules clear demo
 | -- | -- |
 | `verify.require_on_close` | 「## 検証コマンド」節のあるイシューは、今の本文に対する直近の `verify` が全件成功でないと Done にできません |
 | `usage.require_on_close` | AI が Done / Canceled にするとき、その会話のトークン情報が無いと拒否します。CLI は拒否されると自動で付けてやり直します |
+| `usage.budget` | イシュー 1 件あたりのトークンの上限です。値は入力に換算したトークン数で、キーは型（`task` など）か `default` です。上限を超えたイシューでは、着手や状態の変更の応答に超えた量と In Review に回すコマンドが出ます。拒否はしません（[トークンレポート](../token-report.md#イシューごとの上限)） |
+| `usage.weights` | 入力に換算するときの重みです。既定は入力 1・出力 5・キャッシュ作成 1.25・キャッシュ読取 0.1 で、書かなかった種類は既定のままです |
 | `verify.require_evidence` | 既定で入。「## 検証コマンド」節のあるイシューは、今の本文に対する直近の `verify` の記録に添付が無いと Done にできません。`false` にすると拒否の代わりに注意だけになる（[日々の使い方](../daily-use.md#添付エビデンス)） |
+| `verify.require_red_first` | 既定は切。入にすると、型が `verify.red_first_types` のイシューは、「## 検証コマンド」節のコマンドのうち 1 行以上で、着手時の赤（`looptrack issue verify <ID> --expect-fail` の失敗の記録）の後に成功した `verify` が無いと Done にできません。赤と緑はコマンドの文字列で結びます。理由付きの `--override` で通せます |
+| `verify.red_first_types` | `require_red_first` の対象の型の配列。省略すると `["bug","test"]`。存在しない型は `looptrack project rules set` が拒否します |
+| `verify.repeat_fail_threshold` | 既定は 3 で、ルールを何も設定していないプロジェクトにも効きます。同じコマンドが通常の `verify` で続けてこの回数だけ失敗すると、verify の応答に In Review にして人に諮るよう知らせを付けます。拒否はしません。1 未満と 200 を超える値と整数でない値は `looptrack project rules set` が拒否します（[日々の使い方](../daily-use.md#検証コマンド節)） |
 | `session.digest_required` | 既定は切。入にすると、ループ kit の Stop hook が、引き継ぎの backend に関わらず、このセッションが着手中のイシューに完了より新しいセッション要約（`looptrack session digest <ID> -` で送る）が無いと、セッションを終わらせません。サーバ自体はこのルールで何も拒否しません。値は summary の応答の `session_digest_required` で hook に届きます |
 | `session.transcripts` | 既定は切。入にすると、利用者が AI との会話記録をこのプロジェクトのサーバに置けます（`looptrack session transcript push`）。切のときは記録の登録と追記を拒否します（送った記録の読み出しと消去はできます）。hook が自動で送るには、利用者の端末ごとの `LOOPTRACK_SESSION_TRANSCRIPTS=1` も要ります。置いた記録を読めるのは持ち主だけです。値は、会話記録の登録とチャンクの追記の応答の `transcripts_enabled` でクライアントに届きます |
 | `comment.reject_secret` | 既定で入。コメント（状態の変更と同時のコメントを含む）の本文に秘密らしい文字列（`token=…`・`Bearer …` など）があると拒否します。示すのは行番号と規則の語だけで、値は出しません。`false` にすると拒否の代わりに、保存して注記を返します。セッション要約はこのルールに関わらず拒否します |
@@ -174,6 +179,36 @@ looptrack project rules clear demo
 ```bash
 looptrack features    # 既定で切の機能ごとに入のプロジェクトの数を出す（終了コードはいつも 0）
 ```
+
+### irreversible（取り消せないコマンド）
+
+`irreversible` には AI に実行させたくない取り返しのつかないコマンドの型を正規表現で登録します。本番への配置のスクリプトや DB のマイグレーションが例です。
+判定するのはサーバではありません。ループ kit の git ガード（PreToolUse の hook）が、型に当たる Bash のコマンドを止めるか確認を求めます。
+
+```json
+{
+  "irreversible": [
+    { "pattern": "^deploy/deploy\\.sh\\b", "message": "本番への配置は利用者が自分で実行します。" },
+    { "pattern": "^gh release create\\b", "decision": "ask" }
+  ]
+}
+```
+
+```bash
+looptrack project rules set demo ./demo-rules.json
+```
+
+| 欄 | 働き |
+| -- | -- |
+| `pattern` | 必須。Go の正規表現（RE2）です。コマンドを単純コマンドに分けて錨なしで当てるので、先頭に限るなら `^` を付けます |
+| `decision` | `deny` か `ask`。省略すると `deny` です。bypass permissions のセッションでは `ask` が確認されずに通ります |
+| `message` | 任意。止めたときの理由に添える文面です |
+
+登録できるのは 50 件までで、`pattern` と `message` は 1 件 500 文字までです。
+不正な正規表現と、空の文字列に一致する型（`a*` など）は `looptrack project rules set` が拒否します。すべてのコマンドを止めてしまうからです。
+`.` や `\w` のように何にでも当たる型は登録できてしまい、登録するとすべてのコマンドが止まります。
+AI の端末が読むのは summary の応答から手元に写した型です。ルールを変えても AI のセッションが次に summary を取るまでは前の型で判定します。
+動きと既知の穴は [AI ごとの手引き](../ai-agents.md#取り消せないコマンドを止めるloop) にあります。
 
 ## 添付の上限と消去
 

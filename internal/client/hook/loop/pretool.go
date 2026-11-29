@@ -207,7 +207,11 @@ func preToolScopeGuard(ctx context.Context, ev hookio.Event) (hookio.Result, err
 		if v, ok := cache[d]; ok {
 			return v
 		}
-		v := gitCommonDir(d)
+		v, unreadable := gitCommonDirChecked(d)
+		if unreadable {
+			// .git を読めないと「別のリポジトリではない」扱いで確認せずに通す。通すのは同じで、記録だけ失敗にする
+			hookio.NoteFailure(ctx, "scope: git_unreadable")
+		}
 		cache[d] = v
 		return v
 	}
@@ -258,8 +262,13 @@ func preToolScopeGuard(ctx context.Context, ev hookio.Event) (hookio.Result, err
 			p = ev.Tool.FilePath()
 		}
 		if p != "" {
-			if top := otherRepo(resolve(p, cwd0)); top != "" {
+			abs := resolve(p, cwd0)
+			if top := otherRepo(abs); top != "" {
 				return ask("other_repo_file", i18n.T(lang, "loop.pretool.other_repo_file", "root", r, "repo", top, "path", p))
+			}
+			// 着手中のイシューの変更範囲の外（pretool_changescope.go）
+			if res, ok := changeScopeVerdict(ctx, ev, e, r, abs); ok {
+				return res, nil
 			}
 		}
 		return hookio.Result{}, nil

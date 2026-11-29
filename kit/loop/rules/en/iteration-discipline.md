@@ -35,6 +35,7 @@ A "problem" is a failing gate, a failing test, a discrepancy against the design,
 
 - File it with `--type bug` **the moment you find it**. Add `--traces` to the issue for the requirement in question, and write
   **the steps to reproduce / expected (the relevant part of the requirement or the design) / actual (quoted from the real log) / the stage that caught it** in the body.
+- When you file it, also add a label for the missing element with `--labels`. There are seven: `harness:contract`, `harness:map`, `harness:tool`, `harness:state`, `harness:sensor`, `harness:exit` and `harness:wall`. `looptrack issue failures` counts them by period.
 - Never move on carrying a problem in the conversation, in a TODO comment, or in your head. A problem that is not filed ends up treated as one
   that does not exist, and once the conversation is over nobody finds it again (it lasts only as long as someone remembers it).
 - When it is a discrepancy against the design, it is not a bug but a design question to send back (put it to the user with a record of the decision). If you are unsure, file it as a bug and write "design needs confirming" in the body.

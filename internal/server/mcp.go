@@ -37,6 +37,8 @@ setup の結果がループエンジニアリング一式（loop）を入れる�
 ツール結果に、導入が未完了（導入済み通知が届いていない）か配布物が古いことを知らせる注記（ツールの結果とは別の行で付き、setup ツールか更新のコマンドを示す。文面は利用者の言語で変わる）が付いている間は、作業の区切りで利用者にその対応（setup の手順）を提案する。
 作業はイシューから始める。ループ運用の 1 周は next（着手: 自分が着手中のもの、無ければ着手可能な最上位を In Progress にして本文・受け入れ条件・関連を返す）→ 作業 → 原因・判断が分かった時点で add_comment → 受け入れ条件を検証 → set_status で Done（comment に検証結果）→ 次の next。set_status の結果の末尾に、要件の検証と close を促す行（looptrack issue show <要件ID> と close のコマンドを含む。文面ではなくこのコマンドで判断する）が付いたら、次の next の前にその要件の受け入れ条件を検証して Done にする。定型は prompt「loop」（導入は prompt「setup」）。
 エビデンス: 受け入れ条件を検証したら、テストの出力の全文・画面のスクリーンショット・生成物を CLI の looptrack issue attach <ID> <ファイル> で添付し、返った ID を report_verify の attachments に渡す（MCP のツールはファイルを受け取らない）。検証コマンドのあるイシューは、最新の verify の記録に添付が無いと Done を拒否される（プロジェクト別ルール verify.require_evidence。既定は入で、切ったプロジェクトでは注意だけ）。規則の全文は guide の共通規則の「エビデンス」にある。
+着手時の赤: 直す前の失敗は report_verify の expect_fail（CLI は looptrack issue verify <ID> --expect-fail）で記録する。プロジェクト別ルール verify.require_red_first のプロジェクトでは、対象の型のイシューに先に赤・後に緑のコマンドが 1 行も無いと Done を拒否される。
+同じ失敗の繰り返し: report_verify（CLI は looptrack issue verify）の結果に repeat_notice（同じコマンドが続けて失敗した知らせ）が付いたら、直しを続けずに、知らせの looptrack issue status <ID> "In Review" --comment "…" で In Review にして人に判断を仰ぐ（拒否ではなく、記録と Done の判定は変わらない）。
 In Review（人の判断待ち）や未応答のフィードバック（コメント先頭が「フィードバック:」）があれば、次の next の前に利用者に示し、返答を先頭「判断:」「差し戻し:」のコメントに残して Done か Todo へ動かす（prompt「review」）。利用者から聞いた参加者・テスターの反応は先頭「フィードバック:」でコメントに残す。
 コメントは追記のみ（書き換え・削除はできない）。クローズ済み（Done / Canceled）の本文・項目は編集できない（蒸し返しは新規起票して参照）。
 状態は set_status で変える（プロジェクト別ルールで拒否されたらメッセージの指示に従う）。本文の編集は get_issue で version と全文を取り、update_issue に version と直した全文を渡す。
@@ -52,6 +54,8 @@ Then **call the guide tool once** and read the common rules, this project's rule
 While a tool result carries a note that the installation is incomplete (the installed-notification has not arrived) or that the files are out of date (it comes on a line of its own, separate from the tool's result, and names the setup tool or an update command; the wording changes with the user's language), offer the user the steps to deal with it (the setup procedure) at a break in the work.
 Work starts from an issue. One round of the loop is: next (start: the issue you already have in progress, or else the highest-ranked issue that is ready to start, moved to In Progress and returned with its body, acceptance criteria and related issues) → work → add_comment as soon as you know the cause or the decision → verify the acceptance criteria → set_status to Done (with the verification result in comment) → the next next. When the result of set_status ends with a line urging you to verify and close a requirement (it holds looptrack issue show <requirement-ID> and the close command; decide from that command, not from the wording), verify that requirement's acceptance criteria and set it to Done before the next next. The prompt "loop" carries the routine (the prompt "setup" carries the installation).
 Evidence: once you have verified the acceptance criteria, attach the full test output, screenshots of the screens and the generated files with the CLI (looptrack issue attach <ID> <file>) and pass the IDs that come back in attachments of report_verify (the MCP tools do not take files). On an issue with verify commands, Done is rejected when the latest verify record carries no attachment (the per-project rule verify.require_evidence, on by default; a project that turns it off only gets a note). The full rule is under "Evidence" in the common rules of guide.
+Red before the change: record a failure from before the change with expect_fail of report_verify (looptrack issue verify <ID> --expect-fail in the CLI). On a project with the per-project rule verify.require_red_first, Done is rejected on an issue of a target type unless at least one command was red first and green after.
+The same failure again and again: when the result of report_verify (looptrack issue verify in the CLI) carries repeat_notice (a notice that the same command keeps failing), stop adding fixes, move the issue to In Review with the looptrack issue status <ID> "In Review" --comment "…" from the notice, and ask a person to decide (it rejects nothing; the record and the Done check do not change).
 When there are issues In Review (waiting on a human decision) or unanswered feedback (a comment starting with "Feedback:"), put them to the user before the next next, record the answer as a comment starting with "Decision:" or "Changes requested:", and move the issue to Done or Todo (the prompt "review"). Reactions you hear from participants or testers go into a comment starting with "Feedback:".
 Comments are append-only (they cannot be rewritten or deleted). The body and the fields of a closed issue (Done / Canceled) cannot be edited (to reopen the subject, file a new issue and refer to it).
 Change the status with set_status (when a per-project rule rejects it, do what the message tells you). To edit a body, take the version and the full text with get_issue and send the version and the corrected full text to update_issue.
@@ -747,6 +751,9 @@ func (s *Server) addMCPTools(srv *mcp.Server, lang i18n.Lang) {
 			if res.SecretNotice != "" { // 本文の行は statusMessages が足す（REST の messages と同じ）
 				data["secret_notice"] = res.SecretNotice
 			}
+			if res.BudgetNotice != "" { // 本文の行は statusMessages が足す
+				data["budget_notice"] = res.BudgetNotice
+			}
 			// 下位の最後の 1 件を閉じたら要件の検証と close を促す（REST の messages と同じ行）
 			text := strings.Join(withStartHolds(withClosable(c.lang, statusMessages(c.lang, res), data, s.closedRequirements(ctx, pr, res)),
 				data, s.statusHolds(ctx, c.lang, c.actor, pr, res)), "\n")
@@ -862,8 +869,8 @@ func (s *Server) addMCPTools(srv *mcp.Server, lang i18n.Lang) {
 				return itemsJSON(pr, rows, set.List(domain.Filter{Status: st}, "priority", false))
 			}
 			inProgress, top := byStatus("In Progress"), itemsJSON(pr, rows, ready[:min(limit, len(ready))])
-			markOtherSession(ctx, c.lang, s.db, pr.ID, c.actor, inProgress)             // 別のセッションが着手したものに印
-			if err := s.markDigests(ctx, c.lang, pr, c.actor, inProgress); err != nil { // 最新のセッション要約
+			// 別のセッションの印・変更範囲・最新のセッション要約（REST の summary と同じ処理）
+			if err := s.markInProgress(ctx, c.lang, pr, c.actor, rows, inProgress); err != nil {
 				return nil, nil, s.toolError(c.lang, "project_summary", err)
 			}
 			// 3 層の見出し（DESIGN.md §9-3-7。② ③ の行は以前の CLI の summary と同じ文言）

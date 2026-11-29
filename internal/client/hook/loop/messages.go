@@ -47,9 +47,14 @@ func MessagesHook(ctx context.Context, ev hookio.Event) (hookio.Result, error) {
 		}
 		reqCtx, cancel := context.WithDeadline(ctx, deadline)
 		m.WithContext(reqCtx)
-		if box, err := m.Inbox(messageHookLimit); err == nil && len(box.Messages) > 0 {
+		box, err := m.Inbox(messageHookLimit)
+		switch {
+		case err == nil && len(box.Messages) > 0:
 			parts = append(parts, renderMessages(e.lang(), box))
 			unread = box.UnreadIDs
+		case cli.IsMemoryUnreachable(err):
+			// 設定はあるのに届かない（4xx の古いサーバ・プロジェクトが無いのは該当なし）。タイムラインの場面は続けて見る
+			hookio.NoteFailure(ctx, "messages: unreachable")
 		}
 		scene := scenePrompt
 		if ev.Name == hookio.SessionStart {
@@ -57,6 +62,7 @@ func MessagesHook(ctx context.Context, ev hookio.Event) (hookio.Result, error) {
 		}
 		tl, ok := timelineSceneText(ctx, ev, e, scene)
 		if !ok { // 締切に間に合わない。連絡も既読にせず、何も出さない
+			hookio.NoteFailure(ctx, "messages: deadline")
 			cancel()
 			return hookio.Result{}, nil
 		}

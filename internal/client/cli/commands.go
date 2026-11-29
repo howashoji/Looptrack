@@ -118,6 +118,13 @@ func IssueCommand(lang i18n.Lang) *Command {
 					jsonArg(lang),
 				}},
 			}},
+			{Name: "failures", Help: i18n.T(lang, "cli.cmd.failures"), Run: cmdFailures, Args: []*Arg{
+				{Name: "--from", Dest: "date_from", Help: i18n.T(lang, "cli.arg.failures.from")},
+				{Name: "--to", Dest: "date_to", Help: i18n.T(lang, "cli.arg.failures.to")},
+				{Name: "--days", Kind: Int, Help: i18n.T(lang, "cli.arg.failures.days")},
+				{Name: "--log", Append: true, Metavar: "FILE", Help: i18n.T(lang, "cli.arg.failures.log")},
+				jsonArg(lang),
+			}},
 			{Name: "show", Help: i18n.T(lang, "cli.cmd.show"), Run: cmdShow, Args: []*Arg{{Name: "id"}, jsonArg(lang)}},
 			{Name: "comment", Help: i18n.T(lang, "cli.cmd.comment"), Run: cmdComment, Args: []*Arg{
 				{Name: "id"},
@@ -180,6 +187,7 @@ func IssueCommand(lang i18n.Lang) *Command {
 				{Name: "--last", Kind: Bool, Help: i18n.T(lang, "cli.arg.verify.last")},
 				attachArg(lang),
 				{Name: "--attach-output", Dest: "attach_output", Kind: Bool, Help: i18n.T(lang, "cli.arg.verify.attach_output")},
+				{Name: "--expect-fail", Dest: "expect_fail", Kind: Bool, Help: i18n.T(lang, "cli.arg.verify.expect_fail")},
 				jsonArg(lang),
 			}},
 			{Name: "summary", Help: i18n.T(lang, "cli.cmd.summary"), Run: cmdSummary, Args: []*Arg{

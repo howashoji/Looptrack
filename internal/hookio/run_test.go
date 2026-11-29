@@ -324,3 +324,25 @@ func TestNameOf(t *testing.T) {
 		}
 	}
 }
+
+// PreCompact は JSON ではなく文そのものを標準出力に出す（要約への指示）。Codex・Copilot では出さない。
+func TestRenderPreCompactPlainText(t *testing.T) {
+	ev := Event{Agent: ClaudeCode, Name: NameOf("PreCompact"), RawName: "PreCompact"}
+	if ev.Name != PreCompact {
+		t.Fatalf("PreCompact を読めない: %q", ev.Name)
+	}
+	o := Render(ev, Result{Context: "要約に残す文", SystemMessage: "捨てられる知らせ"}, RenderOptions{})
+	if o.Stdout != "要約に残す文\n" || o.ExitCode != 0 {
+		t.Errorf("文そのものが出るはず: %+v", o)
+	}
+	if o := Render(ev, Result{Block: "止める"}, RenderOptions{}); o.Stdout != "" || o.ExitCode != 0 {
+		t.Errorf("コンパクションは止めない（何も出さない）はず: %+v", o)
+	}
+	ev.Agent = Codex
+	if o := Render(ev, Result{Context: "x"}, RenderOptions{}); o.Stdout != "" {
+		t.Errorf("Codex では出さないはず: %+v", o)
+	}
+	if got := ParseOutput(ClaudeCode, PreCompact, Output{Stdout: "指示\n"}); got.Context != "指示" {
+		t.Errorf("往復で読めるはず: %+v", got)
+	}
+}

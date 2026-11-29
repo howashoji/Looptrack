@@ -3,8 +3,10 @@ package loop
 // kit/loop/verify/verify-task-mode.sh の移植（42 ケース）。同じフォルダで 2 つのセッションが動いている状況を、session_id 付きの入力で再現する。
 
 import (
+	"context"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -384,4 +386,63 @@ func TestTaskMode(t *testing.T) {
 				}},
 			}}.run(t)
 	})
+}
+
+// TestTaskModeRecordFailureIsReported はモードの記録に失敗したとき、黙らずに利用者へ知らせること。
+// 記録を作れない状況は、権限に頼らず置き場の途中をファイルにして作る（Windows でも同じに失敗する）。
+// 対照として、書けるときは知らせず、出力も変わらない。
+func TestTaskModeRecordFailureIsReported(t *testing.T) {
+	run := func(t *testing.T, prepare func(state string)) hookio.Result {
+		t.Helper()
+		dir := t.TempDir()
+		state := filepath.Join(dir, ".claude")
+		if err := os.MkdirAll(state, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		prepare(state)
+		e := &Env{Getenv: func(k string) string {
+			if k == "LOOPTRACK_LANG" {
+				return "ja"
+			}
+			return ""
+		}, Getwd: func() string { return dir }}
+		res, err := UserPromptTaskMode(WithEnv(context.Background(), e),
+			hookio.Event{Name: hookio.UserPromptSubmit, Raw: map[string]any{"session_id": "S1"}, ProjectDir: dir, Prompt: "記憶を確認して"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return res
+	}
+	const want = "記録できませんでした"
+
+	ok := run(t, func(string) {})
+	if ok.SystemMessage != "" {
+		t.Errorf("書けるときは知らせない: %q", ok.SystemMessage)
+	}
+	if !strings.Contains(ok.Context, "確認モードに設定") {
+		t.Errorf("書けるときの出力が変わった: %q", ok.Context)
+	}
+
+	// 検出する側 1: 置き場の task-mode.d がファイルで、ディレクトリを作れない
+	blocked := run(t, func(state string) {
+		if err := os.WriteFile(filepath.Join(state, "task-mode.d"), []byte("x"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	})
+	if !strings.Contains(blocked.SystemMessage, want) || !strings.Contains(blocked.SystemMessage, "task-mode.d") {
+		t.Errorf("ディレクトリを作れないときに知らせない: %q", blocked.SystemMessage)
+	}
+	if !strings.Contains(blocked.Context, "確認モードに設定") {
+		t.Errorf("失敗しても出力は止めない: %q", blocked.Context)
+	}
+
+	// 検出する側 2: 記録のパスがディレクトリで、ファイルを書けない
+	unwritable := run(t, func(state string) {
+		if err := os.MkdirAll(filepath.Join(state, "task-mode.d", "S1"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	})
+	if !strings.Contains(unwritable.SystemMessage, want) {
+		t.Errorf("書けないときに知らせない: %q", unwritable.SystemMessage)
+	}
 }

@@ -35,7 +35,7 @@ func StopToolMarkupGuard(ctx context.Context, ev hookio.Event) (hookio.Result, e
 	}
 	b, err := os.ReadFile(path)
 	if err != nil {
-		return hookio.Result{}, nil
+		return hookio.Result{}, err // 何も出さないのは同じ。記録で pass と見分けられるよう error にする
 	}
 	var last map[string]any
 	for _, line := range textLines(decodeReplace(b)) {

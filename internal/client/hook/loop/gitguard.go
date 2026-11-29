@@ -21,7 +21,8 @@ package loop
 //	**取り返しのつくもの（stage の巻き込み。unstage・amend で戻せる）は ask** にする。
 //	deny の理由には、利用者に確かめる道と例外の指定のしかたを書く。
 //
-// 例外は LOOPTRACK_LOOP_GIT_GUARD_ALLOW（空白区切り。コマンドの文字列に含まれれば通す）。
+// 例外は LOOPTRACK_LOOP_GIT_GUARD_ALLOW（空白区切り。コマンドの文字列に含まれれば通す）。外すのは git の判定だけで、
+// 同じ hook に載せた取り消せないコマンドの判定（irreversible.go）は LOOPTRACK_LOOP_IRREVERSIBLE_ALLOW で外す。
 //
 // 判定は hookcmd.CommandWords で単純コマンドごとの語に分けてから行うので、引用符やヒアドキュメントの中に
 // 同じ語があっても反応しない（`echo 'git add -A は禁止'`・コミットメッセージの本文など）。
@@ -44,6 +45,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/howashoji/looptrack/internal/client/hook/hookcmd"
 	"github.com/howashoji/looptrack/internal/hookio"
@@ -448,19 +450,183 @@ func PreToolGitGuard(ctx context.Context, ev hookio.Event) (hookio.Result, error
 	if cmd == "" {
 		return hookio.Result{}, nil
 	}
+	gitAllowed := false
 	for _, w := range strings.Fields(e.env("LOOPTRACK_LOOP_GIT_GUARD_ALLOW")) {
 		if strings.Contains(cmd, w) {
-			return hookio.Result{}, nil
+			gitAllowed = true
+			break
 		}
 	}
-	// 判定に掛ける文字列は hookcmd の共通の段で作る（秘密のガードと同じものを呼ぶ）。
-	// リダイレクト（`2>&1`・`>/dev/null`）は語から外す（記述子の `2` をパス指定の引数と数えない）。
-	normalized := hookcmd.Normalize(cmd, hookcmd.HeadOnly)
+	// 取り消せないコマンドのルール（プロジェクト別ルール irreversible の写し。irreversible.go）。
+	irr := irreversibleRules(e, cmd)
+	if gitAllowed && len(irr) == 0 {
+		return hookio.Result{}, nil
+	}
+	start := time.Now()
+	// 持ち時間と差し込みの口は最初に 1 回だけ読む（取り残された判定の goroutine がテストの書き戻しと競合しないように）
+	budget, fallback, onRest := irreversibleBudget, askFallback, gitGuardRestHook
 	cwd := ev.CWD
 	if cwd == "" {
 		cwd = e.Getwd()
 	}
 	lang := e.lang()
+	readings := commandReadings(cmd)
+	// 読み方ごとの単純コマンドは 1 回だけ分ける（git の判定と型の判定で使い回す）
+	type split struct {
+		cmds      [][]string
+		ok, ready bool
+	}
+	splits := make([]split, len(readings))
+	words := func(i int) ([][]string, bool) {
+		if !splits[i].ready {
+			splits[i].cmds, splits[i].ok = readings[i].split(readings[i].text())
+			splits[i].ready = true
+		}
+		return splits[i].cmds, splits[i].ok
+	}
+	// 1 段目: git の判定を以前と同じ順で前から見る。deny に当たればそこで返す。最初に当たったのが ask なら、
+	// それを控えに持って残りの単純コマンドから git の deny を探す（ask の後ろに deny があれば deny にする。
+	// bypass permissions では ask が確認されずに通るので、`git add -A && git reset --hard` を ask で返すと
+	// `git reset --hard` が確認なしで走る）。型の判定はその後に回すので、型の判定が遅くても git の deny は失われない。
+	var gitAsk *hookio.Result
+	askAt := [2]int{-1, -1}
+	if !gitAllowed {
+	git:
+		for i := range readings {
+			cmds, ok := words(i)
+			if !ok {
+				continue
+			}
+			for n, w := range cmds {
+				if kind, reason, deny := gitGuardReason(lang, cwd, w); reason != "" {
+					if deny {
+						return hookio.Result{Deny: i18n.T(lang, "loop.gitguard.deny", "reason", reason), Kind: "git-guard: " + kind}, nil
+					}
+					r := hookio.Result{Ask: i18n.T(lang, "loop.gitguard.ask", "reason", reason), Kind: "git-guard: " + kind}
+					gitAsk, askAt = &r, [2]int{i, n}
+					break git
+				}
+			}
+		}
+	}
+	if gitAsk == nil && len(irr) == 0 {
+		return hookio.Result{}, nil
+	}
+	over := func() bool { return time.Since(start) > budget }
+	// rest は残りの判定（ask の後ろの git の deny・型の判定）。持ち時間（irreversibleBudget）を越えたら残りを見ずに、
+	// それまでの結果で返す（打ち切りで何も出さずに通るより、分かっている ask を残す。持ち時間に届いた型では止めない）。
+	rest := func() hookio.Result {
+		if onRest != nil {
+			onRest()
+		}
+		if gitAsk != nil {
+		deny:
+			for i := askAt[0]; i < len(readings); i++ {
+				if over() {
+					break
+				}
+				cmds, ok := words(i)
+				if !ok {
+					continue
+				}
+				from := 0
+				if i == askAt[0] {
+					from = askAt[1] + 1
+				}
+				for n := from; n < len(cmds); n++ {
+					if n%256 == 255 && over() {
+						break deny
+					}
+					if kind, reason, deny := gitGuardReason(lang, cwd, cmds[n]); deny {
+						return hookio.Result{Deny: i18n.T(lang, "loop.gitguard.deny", "reason", reason), Kind: "git-guard: " + kind}
+					}
+				}
+			}
+		}
+		// 2 段目: 型の判定。型の deny は git の ask より先にする。同じ単純コマンドは 1 回だけ当てる。
+		var irrAsk *hookio.Result
+		seen := map[string]bool{}
+	scan:
+		for i := range readings {
+			if len(irr) == 0 || over() {
+				break
+			}
+			cmds, ok := words(i)
+			if !ok {
+				continue
+			}
+			for n, w := range cmds {
+				if n%256 == 255 && over() {
+					break scan
+				}
+				key := strings.Join(w, "\x00")
+				if seen[key] {
+					continue
+				}
+				seen[key] = true
+				if r, deny, ok := irreversibleMatch(lang, irr, w); ok {
+					if deny {
+						return r
+					}
+					if irrAsk == nil {
+						irrAsk = &r
+					}
+				}
+			}
+		}
+		if gitAsk != nil {
+			return *gitAsk
+		}
+		if irrAsk != nil {
+			return *irrAsk
+		}
+		return hookio.Result{}
+	}
+	if gitAsk == nil {
+		return rest(), nil
+	}
+	// ask を控えに持ったまま残りを別の goroutine で見る。追加の読み方が重くて askFallback までに終わらなければ、
+	// hook の打ち切り（4 秒）で何も出さずに通る前に ask を返す（以前 ask で止まっていた入力を素通りにしない）。
+	ch := make(chan hookio.Result, 1)
+	// hookio.call の Recover は本体の goroutine しか守らないので、ここで守る（remotesync.go・sessionstart.go と同じ
+	// hookio.Recover）。残りの判定で panic したら控えの ask を返す（プロセスを落とすと PreToolUse ではツールを止める意味になる）
+	go func() {
+		r := *gitAsk
+		defer func() { ch <- r }()
+		defer hookio.Recover(nil, nil)
+		r = rest()
+	}()
+	timer := time.NewTimer(time.Until(start.Add(fallback)))
+	defer timer.Stop()
+	select {
+	case r := <-ch:
+		return r, nil
+	case <-timer.C:
+		return *gitAsk, nil
+	}
+}
+
+// irreversibleBudget は、git の ask の後ろの deny 探しと型の判定に使ってよい持ち時間（hook の打ち切り 4 秒より前に返すため）。
+var irreversibleBudget = 2500 * time.Millisecond
+
+// askFallback は、git の ask を控えに持って残りを見ている間に、見終わらなくても ask を返す時刻（判定の開始から）。
+var askFallback = 3200 * time.Millisecond
+
+// gitGuardRestHook はテストが残りの判定の始めに差し込む処理（panic させて守りを確かめる。本番では nil）。
+var gitGuardRestHook func()
+
+// cmdReading は判定に掛ける読み方の 1 つ（判定する文字列と、それを単純コマンドの語に分ける方法）。
+type cmdReading struct {
+	text  func() string
+	split func(string) ([][]string, bool)
+}
+
+// commandReadings は cmd を判定に掛ける読み方の並び（git ガードと取り消せないコマンドの判定で共有する）。
+//
+// 判定に掛ける文字列は hookcmd の共通の段で作る（秘密のガードと同じものを呼ぶ）。
+// リダイレクト（`2>&1`・`>/dev/null`）は語から外す（記述子の `2` をパス指定の引数と数えない）。
+func commandReadings(cmd string) []cmdReading {
+	normalized := hookcmd.Normalize(cmd, hookcmd.HeadOnly)
 	// posix の分け方（Git Bash も含む）と、Windows 規則の第 2 の分け方（PowerShell / cmd。`\` を
 	// エスケープとして扱わないので、引用符で囲まない `C:\tools\git.exe` が区切りを失わず 1 語のまま読める）
 	// の両方に掛け、どちらかが当たれば発火する（利用者・監督の決定「案 1」）。posix 側の結果は
@@ -484,29 +650,10 @@ func PreToolGitGuard(ctx context.Context, ev hookio.Event) (hookio.Result, error
 	friendlyFirst := sync.OnceValue(func() string {
 		return hookcmd.NormalizeLines(hookcmd.ShlexFriendly(strict(cmd)), hookcmd.HeadOnly)
 	})
-	type reading struct {
-		text  func() string
-		split func(string) ([][]string, bool)
-	}
-	readings := []reading{
+	return []cmdReading{
 		{norm, hookcmd.CommandWords}, {norm, hookcmd.CommandWordsWin},
 		{norm, hookcmd.CommandWordsNarrow}, {norm, hookcmd.CommandWordsWinNarrow},
 		{norm, strictWords}, {norm, strictWordsWin}, {norm, friendlyWords},
 		{friendlyFirst, strictWords}, {friendlyFirst, friendlyWords},
 	}
-	for _, rd := range readings {
-		cmds, ok := rd.split(rd.text())
-		if !ok {
-			continue
-		}
-		for _, words := range cmds {
-			if kind, reason, deny := gitGuardReason(lang, cwd, words); reason != "" {
-				if deny {
-					return hookio.Result{Deny: i18n.T(lang, "loop.gitguard.deny", "reason", reason), Kind: "git-guard: " + kind}, nil
-				}
-				return hookio.Result{Ask: i18n.T(lang, "loop.gitguard.ask", "reason", reason), Kind: "git-guard: " + kind}, nil
-			}
-		}
-	}
-	return hookio.Result{}, nil
 }

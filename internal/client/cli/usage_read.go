@@ -69,6 +69,15 @@ func cmdUsageShow(c *Ctx, v *Values) error {
 	c.Println(i18n.T(c.Lang, "cli.usage.show.total", "issue", getStr(res, "issue", ""),
 		"total", comma(get(res, "total_tokens", nil)), "stages", intOf(get(res, "stage_count", nil)),
 		"excluded", comma(excluded), "inconsistent", intOf(get(res, "inconsistent", nil))))
+	if _, ok := res.Get("weighted_total"); ok { // 入力換算を返すサーバだけ（古いサーバの出力はこれまでと同じ）
+		w := asObject(get(res, "weights", nil))
+		c.Println(i18n.T(c.Lang, "cli.usage.show.weighted", "weighted", comma(get(res, "weighted_total", nil)),
+			"input", weightStr(get(w, "input", nil)), "output", weightStr(get(w, "output", nil)),
+			"cache_create", weightStr(get(w, "cache_create", nil)), "cache_read", weightStr(get(w, "cache_read", nil))))
+	}
+	if b := intOf(get(res, "budget", nil)); b > 0 {
+		c.Println(i18n.T(c.Lang, "cli.usage.show.budget", "budget", comma(b), "key", "usage.budget."+getStr(res, "budget_key", "")))
+	}
 	if len(stages) == 0 {
 		return nil
 	}
@@ -160,7 +169,8 @@ func reportQuery(v *Values) (string, error) {
 	return q.encode(), nil
 }
 
-// cmdUsageReport は usage report（レポート用の集計。表示用の文・JSON・xlsx はどれもサーバが作る）。
+// cmdUsageReport は usage report（レポート用の集計。表示用の文・JSON・xlsx はどれもサーバが作る。
+// JSON にだけ、手元で数えた要素ごとの bug の件数（bugs_by_harness）を足す）。
 func cmdUsageReport(c *Ctx, v *Values) error {
 	cl, err := c.usageAPI()
 	if err != nil {
@@ -191,6 +201,7 @@ func cmdUsageReport(c *Ctx, v *Values) error {
 		if err != nil {
 			return err
 		}
+		c.addReportBugs(res) // トークンレポートの「欠けていた要素ごとの bug」の表の材料（手元で数える）
 		c.PrintJSON(res)
 		return nil
 	}
@@ -405,4 +416,12 @@ func cmdUsageRequests(c *Ctx, v *Values) error {
 		c.Println("\n" + i18n.T(c.Lang, "cli.next_command", "command", getStr(pending[len(pending)-1], "command", "")))
 	}
 	return nil
+}
+
+// weightStr は重み（JSON の数）をそのままの綴りで出す（1・5・1.25・0.1）。
+func weightStr(v any) string {
+	if n, ok := v.(jsonorder.Number); ok {
+		return string(n)
+	}
+	return fmt.Sprint(v)
 }

@@ -60,7 +60,7 @@ API モードの詳細:
 | 出力を固定するもの | list / ready / show / comment / status / close と、入力の誤り・見つからない場合のエラー（stdout・stderr・終了コード）です。ゴールデンテストで全件を比べます（入力は合成フィクスチャ `internal/testdata/fixtures`） |
 | 出力の決まり | `new` は `作成: <ID> <タイトル>` を出します（存在しないパスは出しません）。`index` / `matrix` はファイルを書かず、生成した Markdown を標準出力へ出します。`--labels "a, b,"` のように空白や空の要素を含む入力は、正規化して保存します（`[a, b]`） |
 | 担当者（§9-2） | 担当が付いたイシューは出力が増えます。`show` の frontmatter の `assignee:` 行、`list` / `ready` / `summary` の `ASSIGNEE` 列（担当が 1 件でもある表だけ）、`status` の `担当: <ID>: <旧> → <新>` 行です。最後の行は明示の変更と引き継ぎのときだけ出し、In Progress で本人が担当になる R1 では出しません。担当の無いイシューだけの表には列を出しません |
-| サブコマンド | `list` / `ready` / `show`（`--json`）、`edit` / `push [--rebase]`、`activity <ID…> [--since] [--json]`、`summary [--limit] [--json]`、`config [--json]`（利用者名も出す）、`login [--url] [--browser]`、`guide` / `next` / `init`（§5-2） |
+| サブコマンド | `list` / `ready` / `show`（`--json`）、`edit` / `push [--rebase]`、`activity <ID…> [--since] [--json]`、`summary [--limit] [--json]`、`failures [--from] [--to] [--days] [--log] [--json]`（§5-1 の判定の記録）、`config [--json]`（利用者名も出す）、`login [--url] [--browser]`、`guide` / `next` / `init`（§5-2） |
 | 鮮度ガード | Stop のときに `/activity`（`since` = セッション開始時刻）を 1 回呼びます。`events_since` が 0 のイシューは「参照したのに更新していない」とみなします。クローズ済みと存在しない ID は対象外です。ID の見分けに使う prefix / width は `.claude/.looptrack-freshness/project.json` に控えます（mark は毎回のツール実行で走るので、そこでは HTTP を出しません）。サーバに聞けないときは黙って通します（fail-open） |
 | MCP | `/looptrack/mcp` です。公式 Go SDK の streamable HTTP を **Stateless・JSON 応答**で使い、セッションを持たないので常駐メモリが増えません。GET は 405 です。認証は Bearer のアクセストークンだけで、Cookie のセッションは使えません（401 には `WWW-Authenticate: Bearer`）。ツールは `list_projects` `create_project`（プロジェクトの作成。管理者だけ。「setup の直後にブラウザだけで起票できるようにする」の (c) と同じ `service.CreateProject`）`list_issues` `ready_issues` `get_issue` `create_issue` `add_comment` `set_status` `update_issue` `get_matrix` `project_summary` `issue_activity` `guide` `next`（guide / next は §5-2）`assign_issue`（担当者・§9-2・`create_issue` / `set_status` / `update_issue` / `next` にも `assignee` 引数）、トークンの `issue_usage` `usage_missing` `usage_report` `list_usage_ledger` `add_usage_ledger`（§9-5）`list_usage_requests`、プロジェクト記憶の `list_memories` `get_memory` `write_memory`、連絡の `send_message` `read_inbox`、占有の `list_leases` `acquire_lease` `extend_lease` `release_lease` `break_lease`（§9-9）です。REST と同じ internal/service を呼ぶので、ルール・楽観ロック・権限・記録も同じです（`via=mcp`）。project は引数 → ヘッダ `X-Looptrack-Project` → 利用できるプロジェクトが 1 つならそれ、の順に決めます。エラーはツールの実行エラー（isError）で、文言は REST と同じです。`.mcp.json` の例: `{"mcpServers": {"looptrack": {"type": "http", "url": "https://example.com/looptrack/mcp", "headers": {"Authorization": "Bearer ${LOOPTRACK_TOKEN}", "X-Looptrack-Project": "<slug>"}}}}`。実際の Claude Code での確認は `deploy/dev/mcp-e2e.sh` で行います |
 | edit / push | `edit` は `.claude/.looptrack-work/`（中に `.gitignore`）へ `<ID>.md`・`<ID>.base.md`・版番号を書きます。反映していない変更があれば、`--force` なしでは取り直しません。`push` は変更が無ければ何もせず、作業コピーを消します。409 のときは edit した時点からサーバの最新への差分を stderr に出し、最新版を `<ID>.server.md` に保存して exit 1 で終わります。差分を取り込んだら `push --rebase` で最新版に対して反映します。**作業コピーを取った後に付いたコメントはサーバ側が保持します**（全文更新のコメント節は、現在のコメントの先頭部分であればかまいません） |
@@ -731,7 +731,7 @@ setup の直後はプロジェクトが 0 件です。プロジェクトを作�
 | `POST /issues/{id}/status` | `{"status", "comment"}` です。`messages` は CLI の出力行です（`<ID>: <旧> → <新>` と、コメントを作ったときだけ `コメント追記: <ID>`）。空白だけのコメントは作らず、状態の変更だけ通します（`コメント追記` の行も出しません。MCP の `set_status` も同じ）。セッション要約を `comment` に入れると 422（`digest_on_status`）で、状態も変えません（要約は `/comments` だけで受ける・§9-7）。`comment` には `/comments` と同じ秘密の検査を当てます（`comment.reject_secret`・§9-1）。入なら 422（`comment_secret`）で状態も変えず、切なら保存して `messages` の最後の行と `secret_notice` に注記を載せます（Web は状態の変更フォームの下・MCP の `set_status` は本文の行） |
 | 一覧 | `list` / `ready` は `{"items": [...], "count"}` を返します。項目は frontmatter の値と `closed` `version` `file_name`、未知のキー（`extra`）です。**In Progress の項目には `other_session`（要求のセッション ID と最後に着手したイベントのセッション ID が比べられて違う）・`own_session`（比べられて同じ＝要求のセッションが着手した）・`cross_path_session`（経路が違って比べられない）と `started_ago`（着手からの経過）が付きます**（どれも当たらなければキーごと出しません）。判定は summary と同じで、CLI と MCP は「別のセッションが着手しています」の 1 行を出します。セッション ID が分からない経路では付きません。`all` / `reverse` は `1` / `true` です。`has_feedback=1` は未応答のフィードバックを持つものだけに絞り、**既定でクローズ済みも含めます**（`all` と同じ）。項目には `feedback_pending`（未応答の件数）が付きます（§9-3-6） |
 | `GET /projects/{slug}/matrix` | JSON（rows / untested / orphans）を返します。`?format=md` は matrix.md と同じ文字列です |
-| `GET /projects/{slug}/summary` | counts（open / in_progress / in_review / ready / open_bugs / by_status）・進行中・In Review・ready 上位（`?limit=`、既定 5）を返します。`usage_missing` は呼び出した利用者の AI 操作のうち、直近 7 日でトークン情報が付いていないものです（count・issues・command・message・§9-5）。`usage_requests` は未完了のトークンレポート作成依頼です（§9-5）。3 層の追加キー（§9-3-7・既存のキーは変えない）は、`in_review[]` の各項目の `review_since`・`review_hours`・`review_stale`（48 時間超）・`review_age`・`verify_self_reported`、`feedback`（`count`・`issue_count`・`issues[]`: id・title・status・pending・first_at・excerpt）、`counts` の `in_review_stale`・`feedback_pending` です。`in_progress[]` の各項目には一覧と同じ `other_session`・`own_session`・`cross_path_session`・`started_ago` が付きます。**`in_progress[]` の各項目には、最新のセッション要約があれば `latest_digest`（`excerpt`・`machine_label`・`created_at`・`age`・`session_id`・`other_session`）が付きます**（無ければキーごと出しません・§9-7）。CLI の `summary`（SessionStart の注入文）と MCP の `project_summary` は、`other_session` が `true` のものだけを出します。`session_digest_required` はプロジェクト別ルール `session.digest_required` の値（既定 `false`・§9-1）で、引き継ぎの鮮度ガードがこの応答 1 本で読みます（CLI の `summary --json` も素通しで出します）。`session_transcripts` はプロジェクト別ルール `session.transcripts` の値（既定 `false`・§9-8）で、CLI の `summary` がルールの切を知らせるのに使います |
+| `GET /projects/{slug}/summary` | counts（open / in_progress / in_review / ready / open_bugs / by_status）・進行中・In Review・ready 上位（`?limit=`、既定 5）を返します。`usage_missing` は呼び出した利用者の AI 操作のうち、直近 7 日でトークン情報が付いていないものです（count・issues・command・message・§9-5）。`usage_requests` は未完了のトークンレポート作成依頼です（§9-5）。3 層の追加キー（§9-3-7・既存のキーは変えない）は、`in_review[]` の各項目の `review_since`・`review_hours`・`review_stale`（48 時間超）・`review_age`・`verify_self_reported`、`feedback`（`count`・`issue_count`・`issues[]`: id・title・status・pending・first_at・excerpt）、`counts` の `in_review_stale`・`feedback_pending` です。`in_progress[]` の各項目には一覧と同じ `other_session`・`own_session`・`cross_path_session`・`started_ago` が付きます。**`in_progress[]` の各項目には、最新のセッション要約があれば `latest_digest`（`excerpt`・`machine_label`・`created_at`・`age`・`session_id`・`other_session`）が付きます**（無ければキーごと出しません・§9-7）。CLI の `summary`（SessionStart の注入文）と MCP の `project_summary` は、`other_session` が `true` のものだけを出します。`session_digest_required` はプロジェクト別ルール `session.digest_required` の値（既定 `false`・§9-1）で、引き継ぎの鮮度ガードがこの応答 1 本で読みます（CLI の `summary --json` も素通しで出します）。`session_transcripts` はプロジェクト別ルール `session.transcripts` の値（既定 `false`・§9-8）で、CLI の `summary` がルールの切を知らせるのに使います。`irreversible_commands` はプロジェクト別ルール `irreversible` の並び（既定は空の並び・§9-1）で、各項目は `pattern`・`decision`（既定を埋めた `deny` か `ask`）・`message` です。CLI の `summary` は会話のセッションが分かるときだけ、この並びを手元の写しに置きます（§8「取り消せないコマンドの判定」）。`in_progress[]` のうち要求のセッションが着手中の項目（`own_session`）には、本文に「## 変更範囲」節があれば `change_scope`（`touch`・`avoid`）が付きます。節が無ければキーごと出しません（§8「変更範囲の確認」） |
 | 変更の応答 | 起票・コメント・状態変更・更新の応答には、AI からの操作なら `usage_notice` が付きます（トークン情報の付与の指示・§9-5 の経路 ③） |
 | `GET /activity` | `?ids=A,B&since=<UNIX 秒・小数可>` で、`items[]`（id・project・last_at（RFC 3339）・last_epoch・last_kind・last_via・events_since）を返します。見つからない ID や権限の無い ID は含めません。`now_epoch` も返します |
 
@@ -796,6 +796,18 @@ setup の直後はプロジェクトが 0 件です。プロジェクトを作�
   Event は Agent・Name・SessionID・TranscriptPath・CWD・Tool などを持ちます。hook の本体は Event だけを見ます。
   結果は共通の Result（Block・Deny・Context・SystemMessage）から AI ごとの出力の形と終了コードに直します。
 - どの AI から呼ばれたかは**配線で `--agent` を必ず渡します**。入力からの推測は予備にとどめます（誤判定すると出力の形を間違えるためです）。
+- 判定の記録: 既定で入です。deny・ask・block・error・timeout と panic の判定を 1 回 1 行の JSONL で `hook-log.jsonl` に追記し、記録は手元に置きます。
+  `LOOPTRACK_LOOP_HOOK_LOG=1` なら pass を含むすべての判定を記録し、`0` なら何も記録しません。ほかの値は未設定と同じに読みます。
+  項目は時刻・hook・イベント・判定・セッション・サブエージェント・理由の種類の語の 7 欄だけで、コマンド・プロンプト・理由の文面・パスは入れません。
+  error には hook の本体が内部の失敗で通した回も入ります。本体は判定をそのまま続けて `hookio.NoteFailure` で失敗の語を控え、hook の枠がそれを Result の Failure に写します。
+  `hookio.Run` は止める判定（deny・block・ask）が出なかった回だけ記録を error にし、kind に控えの語を書きます。出力と終了コードは変えず、サーバや git の設定が無いことは控えません。
+  別の経路で知らせる失敗は控えません。タイムラインの「届かない」の知らせ・usage と会話記録の送信の退避・compact と iteration の読み直しの案内がそれに当たります。
+  サーバの失敗の数え方は hook ごとに違います。messages と issue-session-bind は接続の失敗と 5xx だけを数え、4xx はサーバが答えたものとして数えません。
+  summary はサーバの URL とプロジェクトがあるのに要約が空なら数えます。401・未ログイン・404 も入ります。issue-freshness-check はサーバに聞けなかった回を 4xx も含めて数えます。
+  デスクトップ版は手元のサーバの URL を設定に持つので、アプリが止まっていると summary は error を残します（実測）。messages は残しません。
+  トークンを持たない構成ではトークンが無い誤りとして返り、届かない失敗と見分けられないからです。
+  `looptrack issue failures` はこの記録を hook ごと・判定ごとに期間で数えます。サーバのイシューの一覧からは期間内に起票した bug を読み、`harness:` のラベルごとの件数を同じ出力に並べます。
+  集計は手元だけで行い、サーバへ新しく送るものはありません。サーバに届かないときは hook の集計だけを出します。出力に載るのは件数だけです。
 - fail-open: panic・タイムアウト・想定外の入力でも exit 0 で終わり、作業を止めません。送信の切り離しには POSIX で setsid を、Windows で DETACHED_PROCESS を使います。
 - runaway の検知では OS ごとにプロセスの木を作ります（/proc・sysctl・ToolHelp32）。verify の打ち切りには POSIX でプロセスグループを、Windows で Job Object を使います。
 - kit の manifest は `runner: looptrack` で、AI ごとの欄は codex と copilot です（§8）。Windows の欄はありません。hook のケースは Go の表駆動テストで確かめます。
@@ -989,11 +1001,12 @@ guide が返す Markdown の中身:
 
 応答は次の形です。
 
-`{action, message, issue（全文つき）, from, acceptance（「## 受け入れ条件」節）, verify（「## 検証コマンド」節。無ければ null。§9-3-1）, related {parent, blocked_by[], traces[], children[]}（各 id・title・type・status。無い ID は missing）, others[], containers[], outside_types[], skipped[], next_steps[], text}`
+`{action, message, issue（全文つき）, from, acceptance（「## 受け入れ条件」節）, verify（「## 検証コマンド」節。無ければ null。§9-3-1）, change_scope（「## 変更範囲」節。無ければキーごと出さない。§8「変更範囲の確認」）, related {parent, blocked_by[], traces[], children[]}（各 id・title・type・status。無い ID は missing）, others[], containers[], outside_types[], skipped[], next_steps[], text}`
 
 返すイシューに最新のセッション要約があれば `latest_digest`（summary の項目と同じ形・§9-7）が付きます。`text` には、それが別のセッションの要約（`other_session: true`）のときだけ、メッセージの直後に端末のラベル・経過・抜粋を出します。
 
 - `text` には受け入れ条件の後に「検証コマンド（`looptrack issue verify <ID>` で実行して記録する）」の一覧が出ます（節があるときだけ）。
+- 変更範囲の節があれば、`text` の検証コマンドの後に見出しと「触る」「触らない」の 2 行が出ます。`change_scope` の `problems` は読めなかった語の理由です。
 - `text` は人と AI が読む形です。CLI はこれをそのまま出します。MCP のツール結果の本文も同じです。
 - 候補が無ければ `action: none` になります。`ready` / `summary` を見て利用者に相談するよう返します。
 - 着手（started）したら CLI はトークンのスナップショットを送ります（§9-5 の経路 ①。op は status）。
@@ -1783,6 +1796,45 @@ init（§5-2）と setup（§6）が各プロジェクトへ入れるものを 2
   - プロジェクトが決まらないときや見えないときは最小ループです。0・0'（guide と人の判断待ち）は両方に同じ文を置きます。
   - 正本として扱う導入（`self_repo` が立ち、loop が未選択か辞退。§6 の「自分自身」の `selfRepoLoop`）では、Claude Code に `/iterate` の手順（`loopIteratePromptText`）を返します。正本の `.claude/` は skill `/iterate` と loop の rules を kit/loop に手で配線してあるからです。Codex・Copilot は `AGENTS.md` が無いので最小ループのままです（判定は `guide.SelfRepoSkill` の 1 か所で、guide の回し方と共有します）。AI を判定できないときは正本として扱いません。
 
+### 取り消せないコマンドの判定（`pre-tool-git-guard`）
+
+git ガードはプロジェクト別ルール `irreversible`（§9-1）の型も見ます。新しい hook は足していません。
+
+- 写し: `looptrack issue summary` が応答の `irreversible_commands` を `internal/client/hookstate` で手元に写します。置き場は looptrack の状態の置き場（資格情報と同じディレクトリ）の `project-rules/<鍵>.json` です。鍵は API の URL とプロジェクトの組から作るので、作業ツリーをまたいでも同じ写しを読みます。会話のセッションが分からない summary（人が手で打ったもの）では書きません。
+- 読み方: hook は写しだけを読み、サーバに問い合わせません。ルールを変えても次に summary を取る（SessionStart など）までは古い写しで判定します。サーバに届かないときは前の写しで判定し、写しも無ければ通します。
+- 知らせ: 写しが無いまま SessionStart の要約を取れなかったときは、要約の代わりに「何も止めない」の 1 行を出します（`irreversibleUnknown`）。出すのはこの作業場所に loop の kit が入っていて、API の URL・プロジェクト・トークンの設定があるときだけです（ローカルモードのサーバはトークンなしで数えます）。
+- 当て方: git ガードと同じ読み方（`commandReadings`）で単純コマンドの語に分け、語を空白 1 つでつないだ文字列に錨なしで当てます。位置は登録者が `^` で決めます。先頭の変数の指定・複合コマンドの語・`exec`・`source` を落とした形と、先頭の `./` を落とした形も候補です（`irreversibleTargets`）。引用符の無い `bash -c <語>` の後ろと `bash <スクリプト>` の後ろも当てます。シェルの長い選択肢（`--norc` など）は飛ばし、後ろの語の先頭の `./` も落とします。`.`（ドット）での読み込みは候補にしません。
+- 順序: 先に git の判定を確定させます。読み方と単純コマンドを前から見て、git の `deny` に当たればそこで止めます。先に `ask` に当たったときはそれを控えに持ち、残りの単純コマンドから git の `deny` を探します。見つかれば `deny` で止めて理由も `deny` の文面にするので、`git add -A && git reset --hard` は `deny` です。
+  `deny` を探す間に持ち時間 2.5 秒を越えたら探すのをやめ、判定の開始から 3.2 秒たっても終わらなければ控えの `ask` を返します。`ask` の後ろを見ている間に打ち切りの 4 秒を越えて `ask` が消えることはありません。最初の `ask` を見つけるまでの読み方そのものが重い入力は、打ち切りで何も出さずに通ります。基点と同じです。どれにも当たらない 10 MB のコマンドは、基点も今回も約 4.1 秒で何も出さずに通りました（実測）。
+  次に型を当てます。型の `deny` に当たれば git の `ask` より先に止めます。型の `deny` が無ければ git の `ask`・型の `ask` の順に返します。
+  型は同じ単純コマンドに 1 回だけ当てます。型の判定は持ち時間 2.5 秒を越えると残りを見ずに、それまでの結果で返します。git の打ち切りと同じく届かなかった型では止めません。
+- 例外: `LOOPTRACK_LOOP_IRREVERSIBLE_ALLOW` の語がコマンドに含まれれば型の判定を外します。`LOOPTRACK_LOOP_GIT_GUARD_ALLOW` が外すのは git の判定だけです。
+- 効く AI: Codex は git ガードを配線していないので効きません。Copilot は配線していますが、型の判定は実物で確かめていません。
+
+### 変更範囲の確認（`pre-tool-scope-guard`）
+
+着手中のイシューの本文に「## 変更範囲」節があると、範囲の外のファイルの編集を `ask` で利用者に確認します。新しい hook は足していません。
+
+- 書式: 節の中の「触る:」と「触らない:」の行に、作業ツリーの最上位からのパスを並べます。英語の別名は見出しの `## Change scope` と行の `touch:`・`do not touch:` です。区切りは「,」と「、」で、語を囲むバッククォートは外します。コロンは全角も読み、行頭の箇条の印は任意です。コードブロックの中の行は読みません。「なし」と `none` は空の指定として読みます。空白か全角の括弧を含む語は行の後ろの注記とみなし、型にせずに読めなかった語として next の `problems` に出します。型に続けて書いた「（相談）」もこれに当たります。空白の無い半角の括弧はパスとして読みます（`app/(admin)/**`）。`**` は段まるごとのときだけ使えます。ほかの文字と混ざる語（`**(相談)`・`a**`）は誤りとして `problems` に出し、型にしません。読める語が 1 つも無い節は、節が無いのと同じに扱います。読み手は `domain.ChangeScopeOf` の 1 か所です。
+  ```
+  ## 変更範囲
+  - 触る: `internal/domain/**`, internal/service/date*.go
+  - 触らない: internal/store/migrations/**
+  ```
+- 照合: 段が字面のまま同じなら当たります。型の段が最後まで字面のまま同じなら、ワイルドカードの無い語と同じく配下にも当たります。だから `app/[id]` は `app/[id]/page.tsx` にも当たります。`[…]` は文字の集合でもあるので、`app/[id]` は `app/i` にも当たります。その配下には当たりません。`**` は 0 段以上に当たります。`*`・`?`・`[…]` は 1 段の中だけに当たります。ワイルドカードの無い語と `/` で終わる語は、そのパスと配下に段の単位で当たります。語の先頭の `./` と `/` は外し、`..` を含む語は誤りとして使いません。基準はファイルが入っている作業ツリーの最上位で、ルートの下に置いた別の作業ツリーでもその作業ツリーから数えます。darwin と windows では英字の大小を区別しません（`domain.MatchScope`）。
+- 届け方: next の応答と summary の `in_progress[]` に `change_scope` が載ります。summary が `change_scope` を付けるのは要求のセッションが着手中の項目（`own_session`）だけです。REST の summary と MCP の `project_summary` は同じ処理（`markInProgress`）を通ります。CLI の summary は会話のセッションが分かるときだけ、その範囲を `internal/client/hookstate` で手元に写します。置き場は `session-scope/<鍵>/<セッション>.json` です。CLI の next・status・close・push と、MCP の next・set_status・update_issue の後には「変わった」印（`session-scope/<鍵>/changed`）を打ちます。印はプロジェクト単位でセッションを問いません。
+- 判定の流れ: 見るのは Edit・Write の種類のツール（NotebookEdit・MultiEdit を含む）だけです。
+  1. 確認から外すファイルなら通します。外すのは引き継ぎのファイル（`handoffTargets`・`handoffFile`）・記憶の置き場（`memoriesDir` の下）・looptrack の状態の置き場です。状態の置き場は完了のマーカー・差し戻しの記録・タスクモードの記録・文脈の警告の状態・`.looptrack-freshness`・本文の作業コピー（`cli.WorkDir`）と、明示した `LOOPTRACK_LOOP_STATE_DIR` の下です。それ以外の `.claude/` と `.codex/` の下は確認します（`changeScopeExempt` の 1 か所）。
+  2. 写しが無いか印より古いか、書いてから 10 分（`hookstate.ScopeMaxAge`）を過ぎていれば summary を取り直します（打ち切りは 2.5 秒）。失敗したら時刻を残し、60 秒は取り直さずに古い写しで判定します。写しも無くサーバにも届かなければ何も出さずに通します。
+  3. 着手中が 0 件か節の無いイシューが 1 件でもあれば通します。
+  4. どれか 1 件の「触らない」に当たれば `ask` にします。別のイシューの「触る」に当たっていても変わりません。
+  5. どれかの「触る」に当たるか、「触る」が空のイシューがあれば通します。どれにも当たらなければ `ask` にし、理由に着手中の ID と範囲を書きます。
+- 範囲を直した後: 本文を `looptrack issue push` か MCP の update_issue で反映すると印が打たれ、次の編集から新しい範囲で判定します。Web の画面や別の端末で本文や状態を変えたときは、写しの期限の 10 分が過ぎるまで古い範囲で判定します。
+- 待ち時間: 印はこの端末の looptrack の置き場（資格情報と同じディレクトリ）に、プロジェクトごとに 1 つ置きます。この端末で next・status などを実行すると、節の無いプロジェクトでも次の編集の前に summary を 1 回呼びます。ほかの利用者やほかの端末の操作では印は打たれません。写しの期限があるので、節の無いプロジェクトでも 10 分に 1 回は次の編集の前に summary を呼びます。着手中のイシューが無いセッションでも同じです。呼ばないのは API の URL かプロジェクトの設定が無いとき・hook の入力にセッション ID が無いとき・プロジェクトの外か確認から外すファイルの編集です。サーバが落ちている間は 60 秒ごとに 1 回の編集が最大 2.5 秒待ちます。
+- next の知らせ: 返すイシューに節が無く、自分のほかの着手中のイシューに節があれば、着手中の間はほかの範囲も確認されないことを `change_scope_notice` と `text` に出します。対象は同じ会話の着手だけです。判定は summary の `own_session` と同じ `service.StartRelation` を通ります。MCP で合鍵なしに next すると、接続 ID のセッションは CLI の着手と比べられません。そのため hook の側でほかの範囲が効かなくなっていても知らせは出ません。
+- サブエージェント: hook の入力の session_id が親と同じなので、親の着手中の範囲で判定します。根拠は fixture（`internal/hookio/testdata/claude-code/PostToolUse/subagent-write.json`）で、実機では確かめていません。
+- 効く AI: Codex と Copilot は `pre-tool-scope-guard` を配線していないので効きません。
+
 ### Codex
 
 hook は `kit/loop/manifest.json` の `codex` に従って `.codex/hooks.json` へ同じイベントで配線します。**Stop でブロックできるかは実物で確かめていません**。確認できるまで Stop 系（引き継ぎ鮮度・runaway）は `codex.block: false` で「注入のみ」にします。manifest で切り替える設定です。
@@ -1837,11 +1889,12 @@ hook は `kit/loop/manifest.json` の `copilot` に従って `.github/hooks/loop
 | `require_comment_before` | 例 | Done / In Progress へ進めるとき、既存コメント 0 件かつ同時コメント無しなら拒否 |
 | `done_requires_keyword` | 例 | Done には既存または同時コメントに指定の語（例「動作確認」）を含むこと |
 | `forbid_checkbox_pattern` | 例 | 受け入れ条件のチェックボックス行に反映・マージ依頼（ENV × ACTION × ASK − EXEMPT）を書かせない |
-| `usage` | 任意 | `{"require_on_close": true}` で、AI からの操作で Done / Canceled（`statuses` で変更可）にするとき、その会話のトークン情報がイシューに 1 件以上あることを求める（§9-5。理由付きで上書き可）。無い・`false` なら警告だけ（既定）。`case_pattern`（正規表現）はトークンレポートの案件別の規則（§9-5「案件ラベル別」）で、判定には使わない。例は `CASE-\d+`。`send_prompts: true`で指示文の作業名を送れるようにする（§9-5「指示文」。既定 false。Web のプロジェクト管理画面でも切り替えられる） |
-| `verify` | 任意（§9-3-4） | `{"require_on_close": true}` で、「## 検証コマンド」節を持つイシューを Done（`statuses` で変更可。既定は Done だけ）にするとき、**現在の本文**に対する直近の `verify` の記録が全件成功であることを求める（記録なし・本文が変わった・失敗の 3 通りの文言で `looptrack issue verify <ID>` を案内。理由付きで上書き可）。節の無いイシューには効かない。AI の操作に限らず全ての経路に効く。`require_evidence`（既定は入。ルールを何も設定していないプロジェクトにも効く）は `require_on_close` と独立に、検証コマンドを 1 つ以上持つイシューを Done にするとき、現在の本文に対する直近の記録に添付（エビデンス）があることを求める（§9-3-4「エビデンスの網」。理由付きで上書き可）。`false` にすると拒否の代わりに注意だけを返す |
+| `usage` | 任意 | `{"require_on_close": true}` で、AI からの操作で Done / Canceled（`statuses` で変更可）にするとき、その会話のトークン情報がイシューに 1 件以上あることを求める（§9-5。理由付きで上書き可）。無い・`false` なら警告だけ（既定）。`case_pattern`（正規表現）はトークンレポートの案件別の規則（§9-5「案件ラベル別」）で、判定には使わない。例は `CASE-\d+`。`send_prompts: true`で指示文の作業名を送れるようにする（§9-5「指示文」。既定 false。Web のプロジェクト管理画面でも切り替えられる）。`budget` はイシュー 1 件あたりのトークンの上限（入力換算）で、キーは型（`requirement`・`design`・`task`・`bug`・`test`・`epic`）か `default`。`weights` は換算の重み（`input`・`output`・`cache_create`・`cache_read`）。上限を超えたイシューの応答に知らせを載せるだけで、拒否はしない（§9-5「入力換算と上限」） |
+| `verify` | 任意（§9-3-4） | `{"require_on_close": true}` で、「## 検証コマンド」節を持つイシューを Done（`statuses` で変更可。既定は Done だけ）にするとき、**現在の本文**に対する直近の `verify` の記録が全件成功であることを求める（記録なし・本文が変わった・失敗の 3 通りの文言で `looptrack issue verify <ID>` を案内。理由付きで上書き可）。節の無いイシューには効かない。AI の操作に限らず全ての経路に効く。`require_evidence`（既定は入。ルールを何も設定していないプロジェクトにも効く）は `require_on_close` と独立に、検証コマンドを 1 つ以上持つイシューを Done にするとき、現在の本文に対する直近の記録に添付（エビデンス）があることを求める（§9-3-4「エビデンスの網」。理由付きで上書き可）。`false` にすると拒否の代わりに注意だけを返す。`require_red_first`（既定 false）は、型が `red_first_types`（省略時は `["bug","test"]`。存在しない型は拒否）のイシューを `statuses` の状態にするとき、現在の節のコマンドのうち 1 行以上について、着手時の赤（`issue_events` kind `verify_red`）が成功した `verify` の記録より前にあることを求める（§9-3-4「着手時の赤」。理由付きで上書き可）。`repeat_fail_threshold`（既定 3・上限 200。ルールを何も設定していないプロジェクトにも効く。1 未満・200 を超える値・整数でない値は拒否）は、同じコマンドが通常の `verify` の記録で続けて失敗した回数がこの値以上になったとき、verify の応答に知らせ（`repeat_notice`）を付けるしきい値（§9-3-4「同じ失敗の繰り返し」。拒否はしない） |
 | `acceptance` | 任意 | `{"require_on_close": true}` で、「## 受け入れ条件」節を持つイシューを Done（`statuses` で変更可。既定は Done だけ。Canceled は既定で対象外）にするとき、節に**中身のある行が 1 行以上**あることを求める（起票の雛形のまま・空のチェックボックス・「（未記入）」だけなら拒否。`looptrack issue edit <ID>` を案内。理由付きで上書き可）。節の無いイシューには効かない。AI の操作に限らず全ての経路に効く。有効なプロジェクトでは、**着手（In Progress 以外から In Progress への遷移。`next` を含む）の時点で節が雛形のままなら、止めずに注意を応答に載せる**（`service` の `setStatus` で判定。REST の `messages` と `acceptance_notice`・`next` の `text` と `acceptance_notice`・MCP の本文・Web の状態の変更フォームの下。close の直前に初めて気づいて実装の後追いで条件を書くのを防ぐ。拒否しないのは、調査・記録のように条件を先に書きにくいイシューで上書きの常用を招かないため） |
 | `comment` | 任意（既定は入） | `reject_secret`（既定 `true`。ルールを何も設定していないプロジェクトにも効く）は、セッション要約でないコメント（`POST /issues/{id}/comments`・MCP `add_comment`・CLI `issue comment`・Web のコメントのフォーム・状態の変更と同時の `comment`（`next` を含む））の本文が秘密の検査（`domain.FindSecret`。verify の出力のマスク・添付の検査と同じ規則）に当たるときの扱い。`true` なら 422（`comment_secret`。行番号と規則の語だけを示し値は出さない。値を `***` に置き換えて送り直す案内）で、コメントも状態の変更も残さない（`next` は候補を見送らずにこの理由で返し、何も着手しない）。`false` なら保存して、応答に注記（行番号と規則の語。REST の `secret_notice`・状態の変更は `messages` の行も・`next` は `text` の行も・MCP の本文の行・CLI の出力・Web のフォームの下）を付ける。判定は `internal/service` の `prepareComment`（要約の検査と同じ関数）の 1 か所。**セッション要約はこのルールに関わらず拒む**（要約は AI が書くもので値を要しない・§9-7）。上書きはできない。既定を入にしたのは、コメントが追記専用で消せず（`comments` は SELECT・INSERT のみ）、入った値は失効させるしか無いため。散文にも当たる（`bearer[ \t]+\S+`・`token:` の形）ので、誤検知が多いプロジェクトは切にして注記だけにできる |
 | `session` | 任意（§9-7） | `{"digest_required": true}` で、セッション要約を必須にする。**サーバは状態の変更を拒まない**。値は `summary` の応答の `session_digest_required`（既定 `false`）で kit/loop の Stop hook `stop-handoff-freshness` に届き、hook が引き継ぎの backend（`LOOPTRACK_LOOP_HANDOFF_BACKEND`）に関わらず、backend `issue` と同じ判定（このセッションが着手中のイシューに、作業の完了より新しい自分の要約があるか）も行う。backend の判定と両方が通ったときだけ通す（§9-7「引き継ぎの鮮度ガード」）。`false`・未設定なら backend の判定だけ。`guide` の「このプロジェクトのルール」には文で出す（`false` は設定の JSON のまま）。`{"transcripts": true}` で、利用者が会話記録をこのプロジェクトから送れるようにする（§9-8。既定 `false`。切なら登録を 422 `transcript_rule_off` で拒む。hook の自動送信には、利用者の `LOOPTRACK_SESSION_TRANSCRIPTS=1` も要る） |
+| `irreversible` | 任意（既定は空） | 取り消せない操作のコマンドの型の並び。要素は `pattern`（必須。Go の正規表現）・`decision`（`deny` か `ask`。省略すると `deny`）・`message`（任意。止めた理由に添える文面）で、未知の欄は拒否する。上限は 50 件で、`pattern` と `message` は 1 件 500 文字まで。空の `pattern`・不正な正規表現・空の文字列に一致する `pattern`（すべてのコマンドを止めるため）・`deny` / `ask` 以外の `decision` は `rules set` が拒否する（`checkIrreversible`）。**サーバは何も拒まない**。値は `summary` の応答の `irreversible_commands` で kit/loop の PreToolUse hook `pre-tool-git-guard` に届き、hook が AI の Bash のコマンドを `deny` か `ask` にする（§8「取り消せないコマンドの判定」）。既定を `deny` にしたのは、bypass permissions では `ask` が確認されずに通るため。既定を決めるのは `domain.IrreversibleDecisionOf` の 1 か所 |
 | 共通 | 全体 | 採番アトミック、列挙値、コメント append-only、クローズ済みの本文・項目は編集不可 |
 
 実装の取り決め:
@@ -1851,11 +1904,11 @@ hook は `kit/loop/manifest.json` の `copilot` に従って `.github/hooks/loop
 | 置き場所 | 判定は `internal/domain/rules.go`（DB に依存しない純粋関数）、呼び出しは `internal/service`（REST・MCP・Web 共通）。**コードにプロジェクト固有の分岐を入れない**。各プロジェクトの設定は `deploy/rules/<slug>.json`（hook の文言をそのまま移した） |
 | 設定 | `looptrack project rules set <slug> <file\|->` / `show` / `clear`。保存前に検査し、**未知のキー・存在しない状態や型・不正な正規表現は拒否**（綴り間違いでルールが黙って無効になるのを防ぐ）。取り込み（import）はルールを変えない。DB 上の設定が壊れていたら変更を 500 で失敗させる（黙って素通りさせない） |
 | 適用箇所 | 起票（状態・本文）、状態変更（状態・同時コメント）、コメント（本文）、全文更新（本文）。項目の部分更新は状態を変えないため対象外。`comment.reject_secret` はコメント（本文）と状態変更の同時コメントだけ（起票・全文更新の本文には当てない） |
-| 判定順 | hook と同じ: `forbid_status` → `done_requires_keyword` → `require_comment_before`。最初の 1 件で拒否。その後に `acceptance` → `verify` → `usage`（いずれも `internal/service` の `checkStatus` で判定し、状態変更のときだけ。`acceptance` は本文だけを見るので DB を引く 2 つより先。§9-3-4） |
+| 判定順 | hook と同じ: `forbid_status` → `done_requires_keyword` → `require_comment_before`。最初の 1 件で拒否。その後に `acceptance` → `verify` → `verify.require_red_first` → `usage`（いずれも `internal/service` の `checkStatus` で判定し、状態変更のときだけ。`acceptance` は本文だけを見るので DB を引く 2 つより先。§9-3-4） |
 | コメントの数え方 | 件数は `### 日時` のコメントだけ（前置きは数えない。hook と同じ）。空のコメントも 1 件。キーワードは前置き・既存コメント・同時コメントから探す |
 | チェックボックス | 区間はチェックボックスの出現位置から次の改行または次のチェックボックスまで（hook と同じ。`--body` が 1 行で渡る場合に対応）。**変更前の本文に既にある区間は対象外**（過去の記述を理由に無関係な編集を止めない）。hook の実装と 15 例で判定が一致することをテストで確認 |
 | メッセージ | ルールごとの `message`（起票時は `create_message`）で上書き。`{id}` `{status}` `{keyword}` `{hit}`（`usage` は `{command}`、`verify` は `{command}` `{state}` `{failed}`、`acceptance` は `{command}`）を置き換える。起票時の `{id}` は「新しいイシュー」 |
-| 上書き | `usage`（`usage_required_on_close`）・`verify`（`verify_required_on_close`）・`acceptance`（`acceptance_required_on_close`）が上書き可能。API は `override_reason`、CLI は `--override "理由"`（new / status / close）。通した場合は `issue_events` に `rule_override`（rule・reason・セッション）を上書きした規則ごとに残す。違反が無ければ理由は無視して記録しない |
+| 上書き | `usage`（`usage_required_on_close`）・`verify`（`verify_required_on_close`・`verify_red_first_required`）・`acceptance`（`acceptance_required_on_close`）が上書き可能。API は `override_reason`、CLI は `--override "理由"`（new / status / close）。通した場合は `issue_events` に `rule_override`（rule・reason・セッション）を上書きした規則ごとに残す。違反が無ければ理由は無視して記録しない |
 | 応答 | 422・`code: rule_violation`・`rule`・`overridable`。CLI は `エラー: <メッセージ>`・exit 1 |
 
 #### ゼロバグゲート（撤去済み・2026-09-20）
@@ -2053,7 +2106,7 @@ Andrew Ng の 3 層の入れ子ループ（① AI の作業ループ・② 人�
 
 #### 2. verify の実行（CLI・手元）
 
-形は `looptrack issue verify <ID> [--timeout 秒] [--total-timeout 秒] [--list] [--last] [--json]` で、`--total-timeout` は全体の上限を決めます。
+形は `looptrack issue verify <ID> [--timeout 秒] [--total-timeout 秒] [--list] [--last] [--expect-fail] [--json]` で、`--total-timeout` は全体の上限を決めます。`--expect-fail` は §9-3-4「着手時の赤」です。
 
 | 項目 | 決定 | 採らなかった案と理由 |
 | -- | -- | -- |
@@ -2065,7 +2118,7 @@ Andrew Ng の 3 層の入れ子ループ（① AI の作業ループ・② 人�
 | 出力 | 標準出力と標準エラーを合わせ、**末尾 4,000 バイト**（UTF-8 の文字境界で切る）を保つ。手元の表示は失敗したコマンドの末尾 20 行 | 全文を送る: DB と会話を圧迫する。先頭を送る: 失敗の理由は末尾に出る |
 | 結果キャッシュの注記 | 出力に `go test` の結果キャッシュの行（`^ok\s+<パッケージ>\s+\(cached\)`）があれば、その結果に `cached: true` を付けて送る（切る前の末尾 64KiB で見る）。**失敗にはしない**（注記として記録とコメントに残す） | 失敗にする: `\| grep -v cached` で回避でき、出力に偶然その語が混ざると誤検知する。語がどこかにあるだけで印にする: 同じ理由で誤検知する（行の形で見る）。`make` / turbo など印を出さない実行系は捕まえられない（この注記は `go test` の書式だけを見る） |
 | 秘密のマスク | 送る前に次を置換する（既存のマスク規則は無いので新設。Go 側も同じ規則で再度かける。例は両方のテストで共有）: `imp_[A-Za-z0-9_-]+`（本システムの PAT）→ `imp_***`・`(?i)bearer[ \t]+\S+` → `Bearer ***`・`(?i)(password\|passwd\|secret\|token\|api[_-]?key)([ \t]*[=:][ \t]*)\S+` → `\1\2***`・`sk-[A-Za-z0-9_-]{20,}`（OpenAI と Anthropic の API キーもこれに当たる）・`(AKIA\|ASIA)[0-9A-Z]{16}`・`-----BEGIN [A-Z ]*PRIVATE KEY-----` 以降（同じブロックの END まで）。足した規則: MySQL のクライアント（`mysql`・`mysqldump`・`mysqladmin` など）の `-p` に値をつなげた形・`-p'…'`・`--password=…` と `MYSQL_PWD=…`。`-p` の後に空白がある語は DB 名なので伏せず、値の無い `--password` と大文字の `-P`（ポート）も伏せない。ほかに `Authorization: Basic …`・大文字の変数名の `*_KEY=…`・DSN の `user:…@tcp(`・URL の `scheme://user:…@`（利用者名は残す）・GitHub の `ghp_` などと `github_pat_`・Slack の `xox?-`。鍵の語と値は同じ行の中だけで探す（間の空白は `[ \t]`。改行を含む `\s` にすると、行末の鍵の語と次の行の `=` や値がつながって誤検知する）。規則は `internal/domain/verify.go` の `secretMasks` の 1 か所にあり、会話記録（§9-8）・添付の検査・コメントの検査（`comment.reject_secret`）も同じ並びを使う | マスクしない: テストの失敗出力に接続文字列やトークンが出ることがある |
-| 終了コード | 全成功 0・失敗あり 1・節なし 2（何も記録しない）・記録の送信に失敗 1（手元の結果は表示する） | |
+| 終了コード | 全成功 0・失敗あり 1・節なし 2（何も記録しない）・記録の送信に失敗 1（手元の結果は表示する）。`--expect-fail` では赤を記録して 0・失敗（fail か timeout）したコマンドが 1 行も無くて記録しなかったら 3 | `--expect-fail` の失敗 0 行を 1 にする: 送信の失敗と見分けられない。2 にする: 節なしと見分けられない |
 | `--list` | 実行せずにコマンドを表示する。`--last` はサーバの直近の記録（出力の末尾つき）を表示する | |
 
 **MCP の `verify_issue` は実行も記録もしません。** 入力は `{id}` です。返すのはコマンドの一覧・直近の記録（現在の本文に対するものか）・
@@ -2077,7 +2130,7 @@ MCP の `report_verify`: CLI を置けない・使えない環境のためのも
 
 | 項目 | 決定 |
 | -- | -- |
-| 入力 | `{id, project?, body_sha256, results: [{command, status, exit_code?, duration_ms?, output_tail?}], host?, workspace?}`（`POST /issues/{id}/verify` の要求と同じ形） |
+| 入力 | `{id, project?, body_sha256, results: [{command, status, exit_code?, duration_ms?, output_tail?}], host?, workspace?, expect_fail?}`（`POST /issues/{id}/verify` の要求と同じ形。`expect_fail: true` は着手時の赤として `service.RecordVerifyRed` で記録する。§9-3-4「着手時の赤」） |
 | 検査 | `POST /issues/{id}/verify` と**同じ関数**（`service.RecordVerify`）を通す: 本文の版の不一致 `body_changed`（409 相当）・コマンドの順・件数の不一致 `verify_commands_mismatch`（400 相当）・節なし `no_verify_commands`・viewer は「閲覧のみ」（403 相当）・出力のマスクと切り詰め。拒否の文言は REST と同じ（テストで一致）。拒否したときは何も記録しない |
 | 自己申告の印 | 経路（`issue_events.via`・コメントの `via`）が `mcp`。detail に `self_reported: true`。コメントの見出しは `検証コマンド（MCP の自己申告）: 2/2 成功（…）`（CLI の記録は従来どおり `検証コマンド: …`・印なし）。「直近の verify」の 1 行（`next` の text・`verify_issue`・`GET …/verify` の text）に `（現在の本文に対する記録・MCP の自己申告）`、JSON の `last.self_reported`。`summary` の ②（In Review）で直近の記録が自己申告のものは行末に `  （直近の verify は MCP の自己申告）`、JSON `in_review[].verify_self_reported`（CLI の `review_layer` と MCP の本文で同じ文言。古いサーバはキーを返さないので CLI は印を出さない）。`verify --last` も印を出す |
 | 規則 | `verify.require_on_close` は自己申告も数える（直近の 1 件の経路を問わない。全件成功なら Done にできる）。人はレビュー（In Review・コメント）で印を見て判断する |
@@ -2171,6 +2224,55 @@ verify の記録の後に添付を消去しても、その記録は「添付あ�
 
 旧版のクライアント（rc.5 まで）は添付を送れないので、この網の掛かるイシューは上書きでしか Done にできません。
 このキーを知らない旧版のサーバは、キーを含む rules を `project rules set` で拒否します。DB に残ったまま旧版へ戻すと、そのプロジェクトのルールが読めずに操作が失敗します。詳しくは DEPLOY.md の更新の節にあります。
+
+##### 着手時の赤（`--expect-fail`・`verify.require_red_first`）
+
+`verify` が記録するのは「いま緑か」だけです。検証コマンドが変更の前から通るものでも、全件成功なら Done にできます。
+「変更の前は赤で、変更の後に緑になった」ことを証拠に残すため、変更の前の失敗を別の記録として持ちます。
+
+| 項目 | 決定 |
+| -- | -- |
+| CLI | `looptrack issue verify <ID> --expect-fail`。検証コマンドを実行し、失敗（fail か timeout）が 1 行以上あれば赤の記録を 1 件送って 0 で終わる。失敗（fail か timeout）したコマンドが 1 行も無ければ（ok と skipped だけでも）何も送らず、理由を出して 3 で終わる。節が無ければ通常の verify と同じ 2。`--list`・`--last`・`--attach`・`--attach-output` とは組めない |
+| 経路 | `POST /issues/{id}/verify/red`（editor 以上）。要求は `POST /issues/{id}/verify` と同じ形で、添付は受け取らない。MCP は `report_verify` の `expect_fail: true`。どちらも `service.RecordVerifyRed` を通る |
+| 検査 | `RecordVerify` と同じ（本文の版 409・コマンドの並び 400・節なし 400・viewer 403・マスクと切り詰め）。失敗が 1 行も無ければ 400 `verify_red_none_failed`、添付があれば 400 で、どちらも何も記録しない |
+| 記録 | 1 トランザクションでコメントと `issue_events` kind **`verify_red`**。detail は `verify` と同じ形（本文のハッシュ・コマンドごとの結果・host・workspace・自己申告の印・結果キャッシュの注記）。kind に CHECK 制約は無いのでマイグレーションは要らない |
+| コメント | 見出しの注記の先頭に「着手時の赤」を置く。例は `検証コマンド（着手時の赤）: 2 件中 1 件が失敗（3.2 秒・本文 1a2b3c4d）`、MCP からは `検証コマンド（着手時の赤・MCP の自己申告）: …`。行の形は通常の verify と同じ |
+| 直近の verify との関係 | 赤の記録は「直近の verify」（`GET /issues/{id}/verify` の `last`・`next` の表示・`verify.require_on_close`・`verify.require_evidence`）に混ぜない。`store.LastVerify` は kind `verify` だけを読むので、これらの挙動は変わらない |
+| 規則 | `verify.require_red_first: true` のプロジェクトで、型が `red_first_types`（省略時は bug と test）のイシューを `verify.statuses`（既定 Done）にするとき、現在の節のコマンドのうち 1 行以上について「そのコマンドの赤が、そのコマンドが成功した `verify` の記録より前にある」ことを求める。全行には求めない。赤が緑より後にしか無いコマンドは数えない。自己申告の赤と緑も数える |
+| 鍵 | 赤と緑は**コマンドの文字列**で結ぶ。本文のハッシュでは結ばないので、受け入れ条件を直しても赤の記録は生きる。現在の節に無いコマンドの赤と緑は数えない |
+| 判定の置き場所 | `domain.RedFirstCommands`（純粋関数）と `Rules.CheckRedFirst`。呼ぶのは `internal/service` の `checkRules`（状態の変更）と `Create`（起票で Done。記録はありえないので拒否）。記録は `store.VerifyRuns` が古い順に読む |
+| 違反 | 422・`code: rule_violation`・`rule: verify_red_first_required`・`overridable: true`。上書き（`override_reason` / `--override`）は `rule_override` に残る。対象外の型・節の無いイシュー・キーを設定していないプロジェクトには効かない |
+
+| 採らなかった案 | 理由 |
+| -- | -- |
+| 赤も kind `verify` に入れて detail の印で見分ける | `LastVerify` と `SelfReportedInReview` が kind で 1 件を引くので、赤が直近の記録になり `require_on_close` と `require_evidence` の判定が変わる。全部の読み手に印の除外を足すより kind を分けるほうが漏れない |
+| `POST /issues/{id}/verify` に `expect_fail` の欄を足す | この欄を知らないサーバは未知の欄として 400 `invalid_json` で拒む（`decodeJSON` は最初の REST の実装から未知の欄を拒む）。いまは記録が残らないが、CLI は `invalid_json` のときに欄を外して送り直す退避路（結果キャッシュの注記）を持つ。退避路が広がると赤が通常の記録として残りうる。別の経路なら古いサーバは 404 `unknown_api` を返すだけで、CLI は「このサーバは対応していない」と出して何も記録しない |
+| 本文のハッシュで赤と緑を結ぶ | 受け入れ条件を 1 行直すだけで赤が無効になり、変更の前の状態には戻れないので赤を取り直せない |
+| 全部のコマンドに「先に赤」を求める | lint・build のように変更の前から通るコマンドが並ぶのが普通で、上書きが常態になる |
+| 赤の記録に添付を付けられるようにする | エビデンスの網は通常の verify の記録だけを読むので働かない。書き出しの目録（`transfer`）の参照も kind `comment` と `verify` だけを読む |
+
+##### 同じ失敗の繰り返し（`verify.repeat_fail_threshold`）
+
+AI が同じ検証コマンドの同じ失敗に直しを重ね、トークンだけを使い続けることがあります。
+verify の記録はコマンドごとの成否を持っているので、続けて失敗した回数を数えて知らせます。止めはしません。
+
+| 項目 | 決定 |
+| -- | -- |
+| 数え方 | 同じイシューで、同じコマンドの**文字列**が、通常の `verify` の記録（kind `verify`）で続けて fail か timeout になった回数。出力と終了コードは比べない。skipped は連続を切らず、数えもしない。MCP の `report_verify` の自己申告も数える。1 つの記録に同じコマンドが 2 行以上あるときは、fail か timeout が 1 行でもあれば失敗として 1 回数え、失敗が無く ok が 1 行でもあれば成功として戻す（行の並び順に依らない） |
+| 0 に戻す | そのコマンドが 1 回 ok になったとき。イシューが In Review になったとき（kind `status` の detail の `to` が `In Review` の記録より前は数えない）。本文を直しても（`body_sha256` が変わっても）戻さない |
+| 数えないもの | 着手時の赤（kind `verify_red`）。赤を挟んでも連続は切れない |
+| しきい値 | `verify.repeat_fail_threshold`（既定 3・上限 200）。ルールを何も設定していないプロジェクトにも既定で効く。1 未満・200 を超える値・整数でない値は `looptrack project rules set` が拒否する |
+| 読む記録 | `store.RepeatEvents` は新しい順に 200 件（`domain.MaxRepeatFailThreshold`。しきい値の上限と同じ数）までを読んで古い順に並べ直す。記録はイシューごとに増え続けるので、verify のたびに全部を読まない。detail が読めない記録は飛ばして残りで数える（知らせは助言なので、壊れた記録 1 件でそのイシューの知らせを止めない）。飛ばした記録が実は ok や In Review への遷移だったときは戻しを見落とし、回数が多めに出ることがある（例: 失敗・読めない記録・失敗・失敗 は、しきい値 3 で知らせが出る）。出るのは知らせだけで拒否はしないので、これを許容する。しきい値を上限の 200 にしたときは、直近 200 件がすべて通常の verify の失敗のときだけ届く（間に状態の変更や着手時の赤の記録が入ると、その分だけ届かなくなる） |
+| 読めなかったとき | 記録を読む段で DB のエラーになっても、確定済みの verify の記録はエラーにせずに返す。`RepeatNotice` には回数を読めなかったことを伝える文（対訳 `service.verify.repeat.unreadable`）を入れ、黙って空にしない |
+| 知らせ | いま記録した verify で失敗したコマンドのうち、回数がしきい値**以上**のものを全部並べる。中身はコマンド・回数・`looptrack issue status <ID> "In Review" --comment "…"`。文面は要求の言語（対訳 `service.verify.repeat.*`） |
+| 経路 | `service.VerifyRecord.RepeatNotice`（`RecordVerify` の記録の確定の後に `store.RepeatEvents` を古い順に読み、`domain.RepeatFailures` で判定）。REST の `POST /issues/{id}/verify` と MCP の `report_verify` は応答の `repeat_notice`、MCP は本文の末尾にも出す。CLI は記録の行の直後に出し、`--json` では応答の項目として出るだけ。赤の記録の経路（`/verify/red`・`expect_fail`）には付けない |
+| **止めない** | verify の記録はこれまでどおり残し、`verify.require_on_close`・`verify.require_evidence` と Done の判定も変えない。しきい値に達していないときの応答は前と同じで、`repeat_notice` の項目ごと出さない。古い CLI は未知の項目を読まないので、そのまま動く。同じイシューに別の verify がほぼ同時に確定すると、「いま記録した verify」が相手の記録になることがある。誤るのは知らせだけで、次の verify で正しくなるので塞がない |
+
+| 採らなかった案 | 理由 |
+| -- | -- |
+| 出力の末尾も比べる | 所要時間やアドレスの揺れで別物と判定され、黙って数え落とす |
+| verify や Done を拒否する | 上書きが常態になる |
+| セッションごとに数える | 引き継いだセッションが同じ失敗を繰り返しても止まらない |
 
 ##### 節ごとのハッシュと「検証コマンドが起票時のまま」の警告
 
@@ -2766,7 +2868,7 @@ Claude Code on the web・Codex cloud・GitHub Copilot cloud agent（旧称 codin
 | メソッド・パス | 用途 |
 | -- | -- |
 | `POST /projects/{slug}/usage` | スナップショットを 1 件受け取る（editor 以上・閲覧のみは 403）。応答は `201 {id, duplicate: false}`、再送は `200 {duplicate: true}`。検証に失敗した値は 400、無いイシューは 404 |
-| `GET /issues/{id}/usage` | そのイシューに帰属する区間の一覧と合計。`{issue, stages: [{id, at, trigger, op, via, client, session_id, conversation_id, delta, delta_total, cumulative, inconsistent, excluded}], stage_count, total, total_tokens, excluded_total, inconsistent}`。対象外の会話の区間は一覧に出るが `total` に入らない。`stages` は時刻順（同時刻は id 順）。差分は会話ごとに計算してから並べ替える（MCP の `issue_usage`・`usage show` も同じ順） |
+| `GET /issues/{id}/usage` | そのイシューに帰属する区間の一覧と合計。`{issue, stages: [{id, at, trigger, op, via, client, session_id, conversation_id, delta, delta_total, cumulative, inconsistent, excluded}], stage_count, total, total_tokens, excluded_total, inconsistent, weighted_total, weights, budget, budget_key}`（後ろの 4 つは下の「入力換算と上限」）。対象外の会話の区間は一覧に出るが `total` に入らない。`stages` は時刻順（同時刻は id 順）。差分は会話ごとに計算してから並べ替える（MCP の `issue_usage`・`usage show` も同じ順） |
 | `GET /projects/{slug}/usage/coverage?days=&mine=` | 付与漏れの一覧と充足率（上の「イベントとの突き合わせ」）。`summary` にも件数を載せる |
 | `GET /projects/{slug}/usage/report?from=&to=` / `?since_last=1` | レポート用の集計（閲覧者も可）。`?format=md` で表示用の表（CLI・MCP と同じ文）。`&group=label`（案件別）/ `type` / `stage` / `client` でその切り口を `groups` に入れ、md はその表だけにする。下の「レポートの集計と台帳」 |
 | `GET /projects/{slug}/usage/report.xlsx`（同じ引数） | 同じ集計の数表（概要・イシュー別・案件別・ラベル別・種類別・段階別・AI 別・会話別の 8 シート。`internal/xlsxreport.BuildTables`） |
@@ -2783,6 +2885,31 @@ MCP: スナップショットを**書く**ツールはありません。MCP の�
 - 付与漏れ: `usage_missing`
 
 `project_summary` にも未付与の件数と未完了の依頼を出します。
+
+#### 入力換算と上限
+
+プロジェクト別ルール `usage.budget` を設定すると、イシュー 1 件の消費が上限を超えたときに応答で知らせます。
+4 種類のトークンは単価が違います。そのまま足すとキャッシュ読取の多い作業が大きく見えるので、種類ごとの重みを掛けて入力に換算した数で比べます。
+
+```json
+{"usage": {"budget": {"default": 3000000, "bug": 1000000, "epic": 0}, "weights": {"cache_read": 0.05}}}
+```
+
+| 項目 | 決定 |
+| -- | -- |
+| 入力換算 | 入力×`input` + 出力×`output` + キャッシュ作成×`cache_create` + キャッシュ読取×`cache_read`。本体とサブエージェントを合わせ、小数は四捨五入する。対象外の会話の区間は入れない（`total` と同じ） |
+| 重みの既定 | `input` 1・`output` 5・`cache_create` 1.25・`cache_read` 0.1。書かなかった種類は既定値のまま。重みはモデルをまたいで 1 組だけ持つ |
+| 既定の根拠 | Anthropic の公開の価格表（2026-11-29 に確認）の比。出力 5 倍とキャッシュ作成（5 分）1.25 倍は現行の Opus・Sonnet・Haiku で一致した。キャッシュ読取は Opus 5.5 と Sonnet 5.5 が 0.05 倍、Haiku 5.5 と多くの旧モデルが 0.1 倍で、既定は上限に早く届く 0.1 倍に置いた |
+| キャッシュ作成の重み | 記録はキャッシュ作成の 5 分と 1 時間を分けずに足しているので、重みは 1 つだけ |
+| 上限のキー | 型のキーがあればその値、無ければ `default`。`0` はその型に上限を付けない（`default` にも落ちない）。どちらも無い型には上限が無い |
+| 値の検査 | `budget` は 0 以上の整数、`weights` は 0 以上 1000 以下の数（換算の側でも int64 の最大値で飽和させ、桁あふれで知らせが消えないようにする）。数でない値・負の値・未知のキーは `looptrack project rules set` が拒否する |
+| 超えたとき | 上限ちょうどは超えていないものとする。超えたイシューでは、入力換算の消費・上限・超過と `looptrack issue status <ID> "In Review"` の 1 行を応答に載せる。拒否はしない |
+| 知らせる応答 | `next` の着手（started）と続きの着手（resumed）・状態の変更・verify の記録。状態の変更のうち In Review と Done・Canceled への変更には出さない（勧める操作が済んでいるか、意味を失うため）。verify の記録はいまの状態で同じ判定をする |
+| 載せる場所 | REST の状態の変更は `messages` と `budget_notice`、REST の verify の記録は `budget_notice` だけ（CLI は記録の行の後に出す）、`next` は `text` と `budget_notice`、MCP は本文と `budget_notice`、Web はボードの状態の変更フォームの下 |
+| 判定の置き場 | `internal/service` の `budgetNotice` の 1 か所。集計は `GET /issues/{id}/usage`・MCP の `issue_usage` と同じ関数（`IssueUsage`）を使う |
+| 親イシュー | 子の消費は足さない。上限はそのイシューに直接付いた消費だけで見る |
+| 集計に失敗したとき | 状態の変更は失敗にせず、「上限を判定できませんでした」の 1 行を載せる。黙って空にすると、超えていても気づけないため |
+| 表示 | `looptrack issue usage show <ID>` と MCP の `issue_usage` は、入力換算と重みの行と、上限があれば上限とそのキーの行を出す。JSON は `weighted_total`・`weights`・`budget`・`budget_key`（上限の無いイシューでは後ろの 2 つを出さない）。トークンレポートの様式は変えていない |
 
 #### レポートの集計と台帳
 
@@ -2805,6 +2932,17 @@ MCP: スナップショットを**書く**ツールはありません。MCP の�
 ラベルなしは `key: ""`。合計は total と一致しません）・`by_type`・`by_stage`（段階＝区間を閉じた操作: `create` / `update` / `comment` / `status` / `verify` / `assign` / `stop` / `session_end` / `manual` / `import`）・
 `by_client`（AI 別）・`by_case`（案件別。下）・`case_pattern`・`conversations`（会話 ID・AI・セッション ID・最初 / 最後・未帰属・触れたイシュー）です。イシューの種類・ラベルはレポートを作った時点の値を使います。
 金額換算はしません（範囲外）。
+
+要素ごとの bug（`bugs_by_harness`）はサーバの応答に入りません。CLI の `looptrack issue usage report --json` がサーバの集計を受け取った後で手元で数えて足します。
+スキーマも API も変えないので古いサーバでも動きます。
+
+| 項目 | 決定 |
+| -- | -- |
+| 数え方 | `looptrack issue failures` と同じ関数（`internal/client/cli` の `countBugs`）。既存の一覧 `GET /projects/{slug}/issues?type=bug&all=1` を読み、ラベルの接頭辞 `harness:` で数える。1 件に 2 つあれば両方に 1。要素のラベルが無い bug は `unlabeled` |
+| 期間 | 集計の `[from, data_end)`（`data_end` の無い古い集計は `[from, to)`）。`to` ではなく `data_end` で切るのは、次の前回以降が台帳の `data_end` から始まるため（`to` が未来の期間の指定・依頼では `to` で切ると境目の後の bug が 2 つのレポートに入る）。両端を集計の `timezone` の「YYYY-MM-DD HH:MM」に秒を切り捨てて直し、イシューの `created`（サーバの現地時刻の同じ形）を分の単位で比べる。`data_end` と同じ分に起票した bug は次のレポートに入るので、前回以降を続けて作れば境目の bug はちょうど片方にだけ入る |
+| 形 | `{"from", "to", "count", "labels": [{"label", "count"}…], "unlabeled"}`。`labels` は固定の 7 語の並びの後にほかの `harness:` の語を名前の順で置く配列。数だけで、イシューの ID・タイトルは載せない |
+| 取れないとき | 集計の出力は止めず、`{"error": "<理由の 1 行>"}` を入れる |
+| PDF | `{"auto": "bugs_by_harness"}` の表（要素・件数・最後にラベルなしの行）。0 件でも 0 の行を出す。項目が無い・`error` のときは表の場所に文を書く。`auto` を 1 つも書かない本文では、項目のある集計にだけ入れる |
 
 案件ラベル別（`by_case`・`group=label`）: イシューの `labels` に案件（ブランチ名 `CASE-nnn` の形）を入れて運用するプロジェクト向けです。
 イシューに帰属していない消費でも、ほとんどの区間にはブランチ名が付いています。このブランチ名を案件ラベルとみなし、同じ軸で集計できるようにします。

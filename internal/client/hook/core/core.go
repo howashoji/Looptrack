@@ -233,12 +233,14 @@ func mainWith(ctx context.Context, name string, args []string, stdin io.Reader, 
 	}
 	c := &Call{Env: e, Args: rest, Stderr: stderr}
 	return hookio.Run(stdin, stdout, stderr, opts, func(ev hookio.Event) (hookio.Result, error) {
-		cx, cancel := context.WithTimeout(ctx, opts.Timeout)
+		fctx, failure := hookio.WithFailureNote(ctx)
+		cx, cancel := context.WithTimeout(fctx, opts.Timeout)
 		if opts.Timeout <= 0 {
-			cx, cancel = context.WithCancel(ctx)
+			cx, cancel = context.WithCancel(fctx)
 		}
 		defer cancel()
-		return entry.Hook(cx, c, ev)
+		r, err := entry.Hook(cx, c, ev)
+		return r.Failed(failure()), err // 内部の失敗で通した回は記録だけ error にする（出力は変えない。hookio の failure.go）
 	})
 }
 

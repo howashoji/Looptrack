@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"net/http"
 	"time"
 
@@ -132,6 +133,21 @@ type verifyRequest struct {
 
 // apiPostVerify は POST /issues/{id}/verify（editor 以上）。コメントと issue_events kind verify を 1 トランザクションで残す。
 func (s *Server) apiPostVerify(w http.ResponseWriter, r *http.Request) {
+	s.postVerify(w, r, s.svc.RecordVerify, func(lang i18n.Lang, id string) string { return i18n.T(lang, "server.api.verify.recorded", "id", id) })
+}
+
+// apiPostVerifyRed は POST /issues/{id}/verify/red（editor 以上）。着手時の赤（変更の前の失敗）を issue_events kind verify_red で残す
+// （CLI の looptrack issue verify <ID> --expect-fail。DESIGN.md §9-3-4）。要求の形は POST …/verify と同じで、添付は受け取らない。
+// 別の経路にしたのは、この経路を知らない古いサーバが 404 unknown_api で拒み、赤の記録を通常の verify として残しようがないため。
+func (s *Server) apiPostVerifyRed(w http.ResponseWriter, r *http.Request) {
+	s.postVerify(w, r, s.svc.RecordVerifyRed, func(lang i18n.Lang, id string) string {
+		return i18n.T(lang, "server.api.verify.red_recorded", "id", id)
+	})
+}
+
+type recordVerifyFunc func(ctx context.Context, a service.Actor, p store.Project, issueID int64, in service.VerifyInput, lang i18n.Lang) (*service.VerifyRecord, error)
+
+func (s *Server) postVerify(w http.ResponseWriter, r *http.Request, record recordVerifyFunc, recorded func(lang i18n.Lang, id string) string) {
 	pr, row, ok := s.issueFor(w, r, true)
 	if !ok {
 		return
@@ -141,7 +157,7 @@ func (s *Server) apiPostVerify(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	a := actor(r)
-	rec, err := s.svc.RecordVerify(r.Context(), a, pr, row.ID, service.VerifyInput{BodySHA256: req.BodySHA256, Results: req.Results, Host: req.Host, Workspace: req.Workspace,
+	rec, err := record(r.Context(), a, pr, row.ID, service.VerifyInput{BodySHA256: req.BodySHA256, Results: req.Results, Host: req.Host, Workspace: req.Workspace,
 		Attachments: req.Attachments}, reqLang(r))
 	if err != nil {
 		s.serviceError(w, r, err)
@@ -151,12 +167,18 @@ func (s *Server) apiPostVerify(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("ETag", etag(it.Row.Version))
 	d := rec.Detail
 	body := map[string]any{"issue": toIssueJSON(it), "seq": d.CommentSeq, "ok": d.OK, "passed": d.Passed, "failed": d.Failed,
-		"body_sha256": d.BodySHA256, "comment": it.Row.Doc.Comments[len(it.Row.Doc.Comments)-1].Content, "message": i18n.T(reqLang(r), "server.api.verify.recorded", "id", it.Item.ID)}
+		"body_sha256": d.BodySHA256, "comment": it.Row.Doc.Comments[len(it.Row.Doc.Comments)-1].Content, "message": recorded(reqLang(r), it.Item.ID)}
 	if len(d.Attachments) > 0 { // 添付を付けた記録だけ（付けない要求の応答はこれまでと同じ）
 		body["attachments"] = d.Attachments
 	}
 	if n := s.usageNotice(r.Context(), reqLang(r), a, pr, it, false); n != "" {
 		body["usage_notice"] = n
+	}
+	if rec.BudgetNotice != "" { // トークンの上限（usage.budget）を超えたイシューだけ。CLI は message の後に出す
+		body["budget_notice"] = rec.BudgetNotice
+	}
+	if rec.RepeatNotice != "" { // 同じコマンドの連続失敗がしきい値以上のときだけ（達していない応答はこれまでと同じ）
+		body["repeat_notice"] = rec.RepeatNotice
 	}
 	writeJSON(w, http.StatusCreated, body)
 }

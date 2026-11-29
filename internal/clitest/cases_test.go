@@ -100,6 +100,9 @@ func specs() []spec {
 		{name: "verify", args: []string{"verify", "DEMO-0001"}, json: true, routes: []Route{
 			r("GET", pIssue1+"/verify", ok(verifyPlan([]string{"echo ok", `printf '出力\n2 行目\n'`}, ""))),
 			r("POST", pIssue1+"/verify", created(verifyPosted))}},
+		{name: "verify-budget", args: []string{"verify", "DEMO-0001"}, routes: []Route{
+			r("GET", pIssue1+"/verify", ok(verifyPlan([]string{"echo ok"}, ""))),
+			r("POST", pIssue1+"/verify", created(verifyPostedBudget))}},
 		{name: "verify-list", args: []string{"verify", "DEMO-0001", "--list"}, json: true,
 			routes: []Route{r("GET", pIssue1+"/verify", ok(verifyPlan([]string{"echo ok", "make test"}, verifyLast)))}},
 		{name: "verify-last", args: []string{"verify", "DEMO-0001", "--last"}, json: true,
@@ -115,8 +118,10 @@ func specs() []spec {
 			routes: []Route{r("POST", pProj+"/next", ok(nextStarted))}},
 		{name: "next-dry-run", args: []string{"next", "--dry-run"}, json: true, routes: []Route{r("POST", pProj+"/next", ok(nextDry))}},
 		{name: "usage-show", args: []string{"usage", "show", "DEMO-0001"}, json: true, routes: []Route{r("GET", pIssue1+"/usage", ok(usageShow))}},
+		{name: "usage-show-budget", args: []string{"usage", "show", "DEMO-0001"}, routes: []Route{r("GET", pIssue1+"/usage", ok(usageShowBudget))}},
 		{name: "usage-report", args: []string{"usage", "report", "--since-last"}, json: true, routes: []Route{
-			rq("GET", pProj+"/usage/report", map[string]string{"format": "md"}, text(reportMD)), r("GET", pProj+"/usage/report", ok(reportJSON))}},
+			rq("GET", pProj+"/usage/report", map[string]string{"format": "md"}, text(reportMD)), r("GET", pProj+"/usage/report", ok(reportJSON)),
+			rq("GET", pProj+"/issues", map[string]string{"type": "bug", "all": "1"}, ok(reportBugs))}},
 		{name: "usage-report-period", args: []string{"usage", "report", "--from", "2024-04-01", "--to", "2024-04-30 09:30"}, json: true, routes: []Route{
 			rq("GET", pProj+"/usage/report", map[string]string{"format": "md"}, text(reportMD)), r("GET", pProj+"/usage/report", ok(reportJSON))}},
 		{name: "usage-report-xlsx", args: []string{"usage", "report", "--request", "7", "--xlsx", "report.xlsx"},

@@ -286,50 +286,40 @@ func (s *Server) apiIssueUsage(w http.ResponseWriter, r *http.Request) {
 }
 
 // issueUsageJSON はイシューに帰属する区間の一覧と合計（REST の GET /issues/{id}/usage と MCP の issue_usage で共通）。
+// WeightedTotal は合計の入力換算（重みは Weights。プロジェクト別ルールの usage.weights か既定値）。
+// Budget はこのイシューの型に効く上限（usage.budget。無ければ出さない）、BudgetKey はその上限を決めたキー。
 type issueUsageJSON struct {
-	Issue         string           `json:"issue"`
-	Project       string           `json:"project"`
-	Stages        []usageStageJSON `json:"stages"`
-	StageCount    int              `json:"stage_count"`
-	Total         usage.Counters   `json:"total"`
-	TotalTokens   int64            `json:"total_tokens"`
-	ExcludedTotal usage.Counters   `json:"excluded_total"`
-	Inconsistent  int              `json:"inconsistent"`
+	Issue         string              `json:"issue"`
+	Project       string              `json:"project"`
+	Stages        []usageStageJSON    `json:"stages"`
+	StageCount    int                 `json:"stage_count"`
+	Total         usage.Counters      `json:"total"`
+	TotalTokens   int64               `json:"total_tokens"`
+	ExcludedTotal usage.Counters      `json:"excluded_total"`
+	Inconsistent  int                 `json:"inconsistent"`
+	WeightedTotal int64               `json:"weighted_total"`
+	Weights       domain.UsageWeights `json:"weights"`
+	Budget        int64               `json:"budget,omitempty"`
+	BudgetKey     string              `json:"budget_key,omitempty"`
 }
 
 func (s *Server) issueUsage(ctx context.Context, pr store.Project, row store.IssueRow) (issueUsageJSON, error) {
-	snaps, err := store.UsageForIssue(ctx, s.db, pr.ID, row.ID)
+	u, err := s.svc.IssueUsageReport(ctx, s.db, pr, row.ID)
 	if err != nil {
 		return issueUsageJSON{}, err
 	}
 	stages := []usageStageJSON{}
-	var counted, excluded []usage.Stage
-	inconsistent := 0
-	// 差分は会話ごとに計算し（usage.Stages）、一覧は時刻順（同時刻は ID 順）で返す（CLI・MCP・REST で同じ並び）
-	all := usage.Stages(snaps, domain.ClosedStatuses)
-	usage.SortByTime(all)
-	for _, st := range all {
-		if st.IssueID != row.ID {
-			continue
-		}
+	for _, st := range u.Stages { // 時刻順（同時刻は ID 順。CLI・MCP・REST で同じ並び）
 		stages = append(stages, usageStageJSON{
 			ID: st.Snapshot.ID, At: st.Snapshot.At.UTC().Format(time.RFC3339Nano), Trigger: st.Snapshot.Trigger,
 			Op: st.Snapshot.Op, Via: st.Snapshot.Via, Client: st.Snapshot.Client,
 			SessionID: st.Snapshot.SessionID, ConversationID: st.Snapshot.ConversationID,
 			Delta: st.Delta, DeltaTotal: st.Delta.Total(), Cumulative: st.Cumulative, Inconsistent: st.Inconsist, Excluded: st.Excluded,
 		})
-		if st.Inconsist {
-			inconsistent++
-		}
-		if st.Excluded {
-			excluded = append(excluded, st)
-		} else {
-			counted = append(counted, st)
-		}
 	}
-	total, excludedTotal := usage.Sum(counted), usage.Sum(excluded)
 	return issueUsageJSON{Issue: row.DisplayID, Project: pr.Slug, Stages: stages, StageCount: len(stages),
-		Total: total, TotalTokens: total.Total(), ExcludedTotal: excludedTotal, Inconsistent: inconsistent}, nil
+		Total: u.Total, TotalTokens: u.Total.Total(), ExcludedTotal: u.Excluded, Inconsistent: u.Inconsistent,
+		WeightedTotal: u.Weighted, Weights: u.Weights, Budget: u.Budget, BudgetKey: u.BudgetKey}, nil
 }
 
 // issueUsageText は CLI の usage show と同じ形の表（MCP の issue_usage。時刻は UTC）。
@@ -337,6 +327,11 @@ func issueUsageText(lang i18n.Lang, u issueUsageJSON) string {
 	var b strings.Builder
 	b.WriteString(i18n.TN(lang, "server.api.usage.issue_total", u.StageCount, "issue", u.Issue, "total", num(u.TotalTokens), "stages", u.StageCount,
 		"excluded", num(u.ExcludedTotal.Total()), "inconsistent", u.Inconsistent) + "\n")
+	b.WriteString(i18n.T(lang, "server.api.usage.issue_weighted", "weighted", num(u.WeightedTotal), "input", weightText(u.Weights.Input),
+		"output", weightText(u.Weights.Output), "cache_create", weightText(u.Weights.CacheCreate), "cache_read", weightText(u.Weights.CacheRead)) + "\n")
+	if u.Budget > 0 {
+		b.WriteString(i18n.T(lang, "server.api.usage.issue_budget", "budget", num(u.Budget), "key", "usage.budget."+u.BudgetKey) + "\n")
+	}
 	if len(u.Stages) == 0 {
 		b.WriteString(i18n.T(lang, "server.api.usage.issue_empty", "issue", u.Issue))
 		return b.String()
@@ -500,3 +495,6 @@ func usageCoverageText(lang i18n.Lang, c usageCoverageJSON) string {
 	b.WriteString(i18n.T(lang, "server.api.usage.coverage_fix", "command", c.Command, "ids", strings.Join(c.Issues, " ")))
 	return b.String()
 }
+
+// weightText は重みを表に出す形にする（1・5・1.25・0.1 のように余分な 0 を付けない）。
+func weightText(v float64) string { return strconv.FormatFloat(v, 'f', -1, 64) }

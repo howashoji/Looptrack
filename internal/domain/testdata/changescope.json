@@ -1,0 +1,125 @@
+{
+  "_comment": "変更範囲の節の読み取り（domain.ChangeScopeOf）と照合（domain.MatchScope）の例。internal/domain/changescope_test.go が読む。scope が null なら「節が無い」と同じ扱い。problems は読めなかった語の数。",
+  "extract": [
+    {
+      "name": "1. 日本語の見出しとラベル・区切りは「,」と「、」・バッククォートを外す",
+      "body": "## 内容\n\n説明\n\n## 変更範囲\n- 触る: `internal/domain/**`, internal/service/date*.go、docs/\n- 触らない: internal/store/migrations/**\n\n## 受け入れ条件\n\n- [ ] 通る\n",
+      "scope": {"touch": ["internal/domain/**", "internal/service/date*.go", "docs/"], "avoid": ["internal/store/migrations/**"]},
+      "problems": 0
+    },
+    {
+      "name": "2. 英語の別名（大小を問わない）",
+      "body": "## Change Scope\n\n* Touch: internal/**\n* do not touch: internal/store/migrations/**\n",
+      "scope": {"touch": ["internal/**"], "avoid": ["internal/store/migrations/**"]},
+      "problems": 0
+    },
+    {
+      "name": "3. 節が無い",
+      "body": "## 内容\n\n- 触る: internal/**\n",
+      "scope": null,
+      "problems": 0
+    },
+    {
+      "name": "4. 読める行が無い節は「節が無い」と同じ",
+      "body": "## 変更範囲\n\nあとで決める\n",
+      "scope": null,
+      "problems": 0
+    },
+    {
+      "name": "5. コードブロックの中の行は読まない",
+      "body": "## 変更範囲\n\n```\n- 触る: internal/server/**\n```\n- 触る: internal/domain/**\n",
+      "scope": {"touch": ["internal/domain/**"], "avoid": []},
+      "problems": 0
+    },
+    {
+      "name": "6. 先頭の ./ と / は外す・.. は誤り",
+      "body": "## 変更範囲\n- 触る: ./internal/a.go, /internal/b.go, ../other/**\n",
+      "scope": {"touch": ["internal/a.go", "internal/b.go"], "avoid": []},
+      "problems": 1
+    },
+    {
+      "name": "7. 読めない語だけの節は「節が無い」と同じ（誤りは数える）",
+      "body": "## 変更範囲\n- 触る: internal/[a\n",
+      "scope": null,
+      "problems": 1
+    },
+    {
+      "name": "8. 全角のコロン・触らないだけの節",
+      "body": "## 変更範囲\n- 触らない：internal/store/migrations/**\n",
+      "scope": {"touch": [], "avoid": ["internal/store/migrations/**"]},
+      "problems": 0
+    },
+    {
+      "name": "9. 次の見出しで節が終わる",
+      "body": "## 変更範囲\n- 触る: a/**\n## 受け入れ条件\n- 触る: b/**\n",
+      "scope": {"touch": ["a/**"], "avoid": []},
+      "problems": 0
+    },
+    {
+      "name": "10. 空白を挟んだ行の後ろの注記と、型に空白なしで付いた全角の括弧の注記は、型にせず誤りに数える",
+      "body": "## 変更範囲\n- 触る: internal/domain/** （相談）, internal/server/**（相談）, docs/下書き 1/**\n- 触らない: internal/store/**\n",
+      "scope": {"touch": [], "avoid": ["internal/store/**"]},
+      "problems": 3
+    },
+    {
+      "name": "14. ** がほかの文字と同じ段に混ざる語（空白なしの半角の注記を含む）は誤りに数える",
+      "body": "## 変更範囲\n- 触る: app/**\n- 触らない: internal/store/**(相談), a**, **b, x/a**b/y\n",
+      "scope": {"touch": ["app/**"], "avoid": []},
+      "problems": 4
+    },
+    {
+      "name": "13. 空白の無い半角の括弧・角括弧はパスとして読む（route group・動的なセグメント）",
+      "body": "## 変更範囲\n- 触る: app/**\n- 触らない: app/(admin)/**, docs/(下書き)/**, app/[id]/**\n",
+      "scope": {"touch": ["app/**"], "avoid": ["app/(admin)/**", "docs/(下書き)/**", "app/[id]/**"]},
+      "problems": 0
+    },
+    {
+      "name": "11. 「なし」「none」は空の指定（誤りにも数えない）",
+      "body": "## 変更範囲\n- 触る: なし\n- 触らない: internal/store/**\n- do not touch: None\n",
+      "scope": {"touch": [], "avoid": ["internal/store/**"]},
+      "problems": 0
+    },
+    {
+      "name": "12. 「なし」だけの節は「節が無い」と同じ",
+      "body": "## 変更範囲\n- 触る: なし\n- 触らない: none\n",
+      "scope": null,
+      "problems": 0
+    }
+  ],
+  "match": [
+    {"pattern": "internal/domain/**", "path": "internal/domain/date.go", "fold": false, "want": true},
+    {"pattern": "internal/domain/**", "path": "internal/domain/sub/x.go", "fold": false, "want": true},
+    {"pattern": "internal/domain/**", "path": "internal/server/web.go", "fold": false, "want": false},
+    {"pattern": "internal/**/x.go", "path": "internal/x.go", "fold": false, "want": true},
+    {"pattern": "internal/**/x.go", "path": "internal/a/b/x.go", "fold": false, "want": true},
+    {"pattern": "internal/service/date*.go", "path": "internal/service/dates.go", "fold": false, "want": true},
+    {"pattern": "internal/service/date*.go", "path": "internal/service/sub/date.go", "fold": false, "want": false},
+    {"pattern": "internal/*", "path": "internal/a/b.go", "fold": false, "want": false},
+    {"pattern": "internal/?.go", "path": "internal/a.go", "fold": false, "want": true},
+    {"pattern": "internal/[ab].go", "path": "internal/c.go", "fold": false, "want": false},
+    {"pattern": "docs", "path": "docs/guide/a.md", "fold": false, "want": true},
+    {"pattern": "docs", "path": "docs", "fold": false, "want": true},
+    {"pattern": "docs", "path": "docsx/a.md", "fold": false, "want": false},
+    {"pattern": "docs/", "path": "docs/a.md", "fold": false, "want": true},
+    {"pattern": "./docs/a.md", "path": "docs/a.md", "fold": false, "want": true},
+    {"pattern": "/docs/a.md", "path": "docs/a.md", "fold": false, "want": true},
+    {"pattern": "Internal/Domain/**", "path": "internal/domain/a.go", "fold": false, "want": false},
+    {"pattern": "Internal/Domain/**", "path": "internal/domain/a.go", "fold": true, "want": true},
+    {"pattern": "../x/**", "path": "x/a.go", "fold": false, "want": false},
+    {"pattern": "**", "path": "a/b.go", "fold": false, "want": true},
+    {"pattern": "app/(admin)/**", "path": "app/(admin)/page.tsx", "fold": false, "want": true},
+    {"pattern": "app/(admin)/**", "path": "app/admin/page.tsx", "fold": false, "want": false},
+    {"pattern": "app/(admin)", "path": "app/(admin)/users/page.tsx", "fold": false, "want": true},
+    {"pattern": "app/[id]/**", "path": "app/[id]/page.tsx", "fold": false, "want": true},
+    {"pattern": "app/[id]/page.tsx", "path": "app/[id]/page.tsx", "fold": false, "want": true},
+    {"pattern": "app/[id]/**", "path": "app/i/page.tsx", "fold": false, "want": true},
+    {"pattern": "app/[id]/**", "path": "app/x/page.tsx", "fold": false, "want": false},
+    {"pattern": "app/[id]", "path": "app/[id]/page.tsx", "fold": false, "want": true},
+    {"pattern": "app/[id]", "path": "app/[id]", "fold": false, "want": true},
+    {"pattern": "app/[id]", "path": "app/i", "fold": false, "want": true},
+    {"pattern": "app/[id]", "path": "app/i/page.tsx", "fold": false, "want": false},
+    {"pattern": "App/[ID]", "path": "app/[id]/page.tsx", "fold": true, "want": true},
+    {"pattern": "app/*.go", "path": "app/*.go/x", "fold": false, "want": true},
+    {"pattern": "app/*.go", "path": "app/a.go/x", "fold": false, "want": false}
+  ]
+}

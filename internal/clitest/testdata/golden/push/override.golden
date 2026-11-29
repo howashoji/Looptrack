@@ -21,4 +21,5 @@ PATCH /im/api/v1/issues/DEMO-0001?project=demo
       "override_reason": "担当者の不在中に修正"
     }
 
-#### files (0)
+#### files (1)
+home/.config/looptrack/session-scope/$PROJECTKEY/changed (0600)

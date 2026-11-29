@@ -13,7 +13,9 @@ import (
 
 	"github.com/howashoji/looptrack/internal/client/api"
 	"github.com/howashoji/looptrack/internal/client/env"
+	"github.com/howashoji/looptrack/internal/client/hookstate"
 	"github.com/howashoji/looptrack/internal/client/jsonorder"
+	"github.com/howashoji/looptrack/internal/client/session"
 	"github.com/howashoji/looptrack/internal/client/usagesnap"
 	"github.com/howashoji/looptrack/internal/hookio"
 	"github.com/howashoji/looptrack/internal/i18n"
@@ -120,6 +122,11 @@ func (c *Ctx) summaryBody(v *Values) error {
 		}
 		data.Set(k, x)
 	}
+	// hook が読む写し（取り消せないコマンドのルールと、このセッションの着手中のイシュー）。SessionStart の要約と
+	// PreToolUse の取り直しの両方がここを通る。セッションの分からない手打ちでは書かない
+	if sid := session.Detect(c.Env).Session; sid != "" {
+		hookstate.SaveFromSummary(c.Env, sid, res)
+	}
 	data.Set("usage_requests", orList(res, "usage_requests"))
 	if truthy(res, "unread_messages") { // 未読の連絡に対応したサーバで、未読があるときだけ
 		data.Set("unread_messages", get(res, "unread_messages", nil))
@@ -138,6 +145,9 @@ func (c *Ctx) summaryBody(v *Values) error {
 	}
 	if x, ok := res.Get("feedback"); ok { // 3 層の要約に対応したサーバ
 		data.Set("feedback", x)
+	}
+	if x, ok := res.Get("irreversible_commands"); ok { // プロジェクト別ルール irreversible（古いサーバには無い。hook が写しを読む）
+		data.Set("irreversible_commands", x)
 	}
 	if x, ok := res.Get("session_digest_required"); ok { // プロジェクト別ルール session.digest_required（引き継ぎの鮮度ガードが --json で読む）
 		data.Set("session_digest_required", x)

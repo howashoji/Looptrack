@@ -85,3 +85,26 @@ func StarterSession(viewer Actor, st store.Starter) string {
 	}
 	return st.LinkedSessionID
 }
+
+// 着手と要求のセッションの関係（StartRelation の戻り）。
+const (
+	StartOther     = "other"      // 比べられて違う（別のセッションが着手した）
+	StartOwn       = "own"        // 比べられて同じ（このセッションが着手した）
+	StartCrossPath = "cross_path" // どちらも分かるが種類が違って比べられない（CLI と MCP）
+)
+
+// StartRelation は着手 st と要求のセッション me の関係。どちらかのセッション ID が分からなければ ""。
+// summary の other_session・own_session・cross_path_session と、next の変更範囲の知らせがこの 1 か所の判定を通る
+// （hook が「このセッションの着手中」と読むのは StartOwn のものだけ）。
+func StartRelation(me Actor, st store.Starter) string {
+	sess := StarterSession(me, st)
+	switch {
+	case ComparableSessions(me.SessionID, sess) && sess != me.SessionID:
+		return StartOther
+	case ComparableSessions(me.SessionID, sess):
+		return StartOwn
+	case CrossPath(me.SessionID, sess):
+		return StartCrossPath
+	}
+	return ""
+}

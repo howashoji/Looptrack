@@ -24,6 +24,7 @@ func TestGates(t *testing.T) {
 		"full":     "build:\n\t@true\nlint:\n\t@true\ntest:\n\t@true\n",
 		"helpdir":  "build:\n\t@true\n",
 		"flagdir":  "build:\n\t@true\n",
+		"nostages": "build:\n\t@true\nlint:\n\t@true\ntest:\n\t@true\n",
 		"fastfail": "a:\n\t@true\nb:\n\t@false\nc:\n\t@echo ran-c > c.txt\n",
 	}
 	gates := func(repo string, env map[string]string, args ...string) func(*sandbox) call {
@@ -92,6 +93,16 @@ func TestGates(t *testing.T) {
 			{name: "未知の - 始まりの引数は段にせずエラー（非 0・make を呼ばない）", mk: gates("flagdir", nil, "--bogus"),
 				want: check(func(g got, s *sandbox) bool {
 					return g.code != 0 && has(g, "--bogus") && !has(g, "全段グリーン") && !s.exists(s.p("flagdir", ".gates"))
+				})},
+			{name: "段が空白だけなら何も実行せず非 0（偽緑の防止）。段の名前が 1 つでもあれば従来どおり", mk: gates("nostages", map[string]string{"LOOPTRACK_LOOP_GATES_STAGES": "  \t "}),
+				want: check(func(g got, s *sandbox) bool {
+					return g.code == 2 && has(g, "LOOPTRACK_LOOP_GATES_STAGES") && !has(g, "全段グリーン") && !has(g, "PASS") && !s.exists(s.p("nostages", ".gates"))
+				})},
+			{name: "対照: 段の名前があれば空白が混ざっても実行して緑", mk: gates("full", map[string]string{"LOOPTRACK_LOOP_GATES_STAGES": "  build  "}),
+				want: check(func(g got, _ *sandbox) bool { return g.code == 0 && has(g, "✓ build: PASS") })},
+			{name: "対照: 空文字なら既定（build lint test）", mk: gates("full", map[string]string{"LOOPTRACK_LOOP_GATES_STAGES": ""}),
+				want: check(func(g got, _ *sandbox) bool {
+					return g.code == 0 && has(g, "✓ build: PASS") && has(g, "✓ lint: PASS") && has(g, "✓ test: PASS")
 				})},
 			{name: "対照: ふつうの段名は従来どおり make に渡る", mk: gates("full", nil, "build"),
 				want: check(func(g got, s *sandbox) bool {

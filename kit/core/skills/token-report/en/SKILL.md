@@ -52,6 +52,8 @@ $IM usage report --request N                                                   #
   for the table, the API's `group=label` (`group: "label"` with the MCP `usage_report`)
 - Even when a request's `target` says something like "the label api", take the figures for the whole project (the server does not narrow them by target).
   Aim the prose at that target and point at the rows that match it in the tables (per issue, per case, per label)
+- `bugs_by_harness` in the `--json` output is the CLI's count of the bugs filed from the start of the period up to `data_end`, per missing-element label (the 7 `harness:` words).
+  The MCP `usage_report` figures do not carry it, so the PDF says the counts are missing where the table would be. An `error` there is why they could not be read
 
 ### 2. Read the material (judgement)
 
@@ -73,7 +75,7 @@ Write it to `$OUT/トークンレポート_$STAMP.本文.json`. `looptrack repor
     {"heading": "1. Overall summary", "paragraphs": ["…"], "bullets": ["…"]},
     {"auto": "summary"},
     {"auto": "by_issue", "limit": 15},
-    {"auto": "by_case"}, {"auto": "by_label"}, {"auto": "by_type"}, {"auto": "by_stage"}, {"auto": "by_client"},
+    {"auto": "by_case"}, {"auto": "by_label"}, {"auto": "by_type"}, {"auto": "by_stage"}, {"auto": "by_client"}, {"auto": "bugs_by_harness"},
     {"auto": "conversations", "limit": 20},
     {"heading": "2. What the work was", "paragraphs": ["…"]},
     {"heading": "3. Human involvement and how it moved the AI", "table": {"columns": ["Aspect", "Good effect", "Bad effect", "Measured"], "rows": [["…", "…", "…", "…"]]}},
@@ -86,7 +88,7 @@ Write it to `$OUT/トークンレポート_$STAMP.本文.json`. `looptrack repor
 - A section: `heading` (required) with `paragraphs` (an array of paragraphs), `bullets` (a bulleted list), `table` (`rows` with as many columns as `columns`;
   right-align the columns of numbers with `"numeric": [column numbers…]` — a right-aligned column is never wrapped — keep IDs, statuses and the like on one line with `"nowrap": [column numbers…]`, where column numbers start at 0, and put remarks under the table in `"notes": […]`) or `note` (a small remark)
 - The tables go where you put `{"auto": "<name>"}`. The names are `summary` (the total, what is unattributed, what is excluded), `by_issue`, `by_case` (per case), `by_label`, `by_type`, `by_stage`,
-  `by_client` and `conversations`. `limit` takes the top N (20 by default for `by_issue` and `conversations`), and `heading` changes the heading.
+  `by_client`, `conversations` and `bugs_by_harness` (bugs by missing element). `limit` takes the top N (20 by default for `by_issue` and `conversations`), and `heading` changes the heading.
   Write no `auto` at all and every table goes in after the first section
 - `looptrack report pdf` stops unless some section's heading contains "Data limitations" (the writing rules below)
 

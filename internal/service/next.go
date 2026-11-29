@@ -68,10 +68,19 @@ type NextResult struct {
 	Verify            *VerifyPlan // 検証コマンド（節が無ければ nil。verify.go の Next が添える）
 	// AcceptanceNotice は started のとき、受け入れ条件が雛形のままなら載る注意（StatusResult と同じ）
 	AcceptanceNotice string
+	// BudgetNotice は started・resumed のとき、イシューの消費が usage.budget の上限を超えていれば載る知らせ（StatusResult と同じ）
+	BudgetNotice string
 	// SecretNotice は started のとき、同時のコメントが秘密の検査に当たったまま保存した注記（comment.reject_secret が切。StatusResult と同じ）
 	SecretNotice string
 	// LatestDigest は返すイシューの最新のセッション要約（無ければ nil。verify.go の Next が添える・digest_latest.go）
 	LatestDigest *LatestDigest
+	// ChangeScope は返すイシューの本文の「## 変更範囲」節（節が無いか読める語が無ければ nil。verify.go の Next が添える）
+	ChangeScope *domain.ChangeScope
+	// ChangeScopeProblems は変更範囲の節で読めなかった語の理由（要求の言語。無ければ空）
+	ChangeScopeProblems []string
+	// ChangeScopeNotice は、返すイシューに変更範囲の節が無く、自分のほかの着手中のイシューに節があるときの知らせ
+	// （着手中の間は hook がほかのイシューの範囲も確かめなくなることを示す。無ければ空）
+	ChangeScopeNotice string
 }
 
 // maxNextCandidates は 1 回の next で判定する候補の上限（ルールで見送り続けるときの打ち切り）。
@@ -151,6 +160,11 @@ func (s *Service) next(ctx context.Context, a Actor, p store.Project, opt NextOp
 			return nil, err
 		}
 		res.Action = "resumed"
+		// 続きの着手でも消費は増えているので、上限を超えていれば同じ位置で知らせる（状態は変えない）
+		// ルールが壊れたプロジェクトでも続きの着手は止めない（これまでどおり返す。知らせだけを省く）
+		if rules, err := rulesOf(p); err == nil {
+			res.BudgetNotice = s.budgetNoticeSafe(ctx, a.Lang, rules, p, res.Issue, "In Progress")
+		}
 		return res, nil
 	}
 
@@ -214,6 +228,7 @@ func (s *Service) next(ctx context.Context, a Actor, p store.Project, opt NextOp
 			return nil, err
 		}
 		res.Action, res.From, res.AcceptanceNotice, res.SecretNotice = "started", st.From, st.AcceptanceNotice, st.SecretNotice
+		res.BudgetNotice = st.BudgetNotice
 		return res, nil
 	}
 	if firstViolation != nil {

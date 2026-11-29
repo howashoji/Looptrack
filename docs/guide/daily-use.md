@@ -143,12 +143,46 @@ A fenced code block works too.
 looptrack issue verify DEMO-0004 --list   # show the commands and the latest record without running
 looptrack issue verify DEMO-0004          # run and record (0 all passed, 1 some failed, 2 no section)
 looptrack issue verify DEMO-0004 --last   # show the latest record with output
+looptrack issue verify DEMO-0004 --expect-fail   # run before the fix and record the failures as red (0 recorded, 3 when nothing failed and nothing was recorded)
 ```
 
 Editing the body invalidates earlier records.
 In a project with `verify.require_on_close`, you have to run `verify` again after editing before the issue can be marked Done.
 
+`--expect-fail` keeps a record that the commands were red before the fix and turned green after it.
+When a command fails, the run is recorded as red before the change. When no command failed (fail or timeout), nothing is recorded and the exit code is 3.
+A red record does not count as the latest verify, so `--last` and `verify.require_on_close` behave as before.
+In a project with `verify.require_red_first`, an issue of type bug or test can't be marked Done unless at least one command was red first and green after ([Admin guide](server/admin.md#setting-project-rules)).
+
+When the same command keeps failing, a notice appears right after the line that confirms the record. By default it appears at the third failure in a row, and `verify.repeat_fail_threshold` changes the count.
+The notice names the command, the count and `looptrack issue status <ID> "In Review" --comment "…"`. Stop adding fixes, move the issue to In Review and ask a person to decide.
+The notice blocks nothing: the record is kept and whether the issue can be marked Done does not change. The count starts over when that command passes and when the issue moves to In Review.
+
 The server finds the sections by their headings. Write them as `## Verify commands` and `## Acceptance criteria` (case doesn't matter), or in Japanese as `## 検証コマンド` and `## 受け入れ条件`.
+
+## The change-scope section
+
+Write a `## Change scope` section in the body, and the loop hook asks the user before a session working on that issue edits a file outside the scope.
+
+```markdown
+## Change scope
+
+- touch: `internal/domain/**`, internal/service/date*.go
+- do not touch: internal/store/migrations/**
+```
+
+- Write paths from the top of the worktree. Separate them with "," (or the Japanese "、"); backquotes around a path are dropped when read.
+- `**` matches any number of directory levels, and `*` and `?` match within one level. A path with no wildcard, and a path ending in `/`, also match everything under it.
+- A path containing `..` cannot be used. The reason for any word that could not be read is shown in the output of `next`.
+- A path with parentheses or square brackets (`app/(admin)/**`, `app/[id]/**`) is read as written.
+- A word containing a space or a full-width parenthesis is taken as a trailing note, and the whole word is not read as a pattern. `internal/** (to discuss)` shows the reason in `next`, and the path does not take effect either.
+- `**` works only as a whole level. A note attached right after `**`, as in `internal/store/**(to-discuss)`, is reported as an error in `next`. A note in half-width parentheses attached to any other level with no space is read as part of the path. Put notes on a line of their own.
+- `none` (and the Japanese `なし`) is read as an empty entry.
+- The Japanese heading is `## 変更範囲`, with the lines `触る:` and `触らない:`.
+- On macOS and Windows, upper and lower case are not distinguished.
+
+Once you start the issue, the scope is shown in the output of `next`, after the verify commands. After changing the scope, send the body with `looptrack issue push`. The new scope applies from the next edit.
+What is confirmed and what goes through is in [Agent-specific notes](ai-agents.md#confirming-edits-outside-the-change-scope-loop).
 
 ## Attachments (evidence)
 

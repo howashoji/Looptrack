@@ -12,8 +12,9 @@ import (
 	"github.com/howashoji/looptrack/internal/hookio"
 )
 
-// TestHookLogCoreSamePlace は、core の hook も LOOPTRACK_LOOP_HOOK_LOG=1 のときだけ、loop の hook と同じ置き場
-// （loop.HookLogPath）に 1 行を書くこと（置き場の解決を 2 か所に写さない）。設定しないときは何も作らない（対照）。
+// TestHookLogCoreSamePlace は、core の hook も loop の hook と同じ置き場（loop.HookLogPath）に 1 行を書くこと
+// （置き場の解決を 2 か所に写さない）。この入力の判定は pass なので、既定（設定しない）と 0 では何も作らず、
+// 1 のときだけ書く（対照）。
 func TestHookLogCoreSamePlace(t *testing.T) {
 	s := newSandbox(t)
 	freshSetup(s)
@@ -35,7 +36,11 @@ func TestHookLogCoreSamePlace(t *testing.T) {
 
 	run(nil)
 	if _, err := os.Stat(want); err == nil {
-		t.Fatal("設定しないのに記録ができた")
+		t.Fatal("既定で pass の記録ができた")
+	}
+	run(map[string]string{hookio.HookLogEnv: "0"})
+	if _, err := os.Stat(want); err == nil {
+		t.Fatal("記録を切ったのに記録ができた")
 	}
 	run(map[string]string{hookio.HookLogEnv: "1"})
 	if gotPath != want {
@@ -46,7 +51,7 @@ func TestHookLogCoreSamePlace(t *testing.T) {
 		t.Fatalf("設定したのに記録が無い: %v", err)
 	}
 	line := string(b)
-	for _, w := range []string{`"hook":"issue-freshness-check"`, `"event":"Stop"`, `"session":"sess-core"`} {
+	for _, w := range []string{`"hook":"issue-freshness-check"`, `"event":"Stop"`, `"session":"sess-core"`, `"decision":"pass"`} {
 		if !strings.Contains(line, w) {
 			t.Errorf("記録に %s が無い: %s", w, line)
 		}

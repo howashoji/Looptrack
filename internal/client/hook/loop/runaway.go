@@ -144,12 +144,14 @@ func stopRunaway(ctx context.Context, ev hookio.Event, e *Env, extra *regexp.Reg
 	if f := e.env("LOOPTRACK_LOOP_RUNAWAY_PS_FILE"); f != "" && isFile(e.abs(f)) {
 		b, err := os.ReadFile(e.abs(f))
 		if err != nil {
+			hookio.NoteFailure(ctx, "runaway: ps_failed") // 一覧を読めずに検知しない（正規表現の誤りの知らせは呼び手が足す）
 			return hookio.Result{}, nil
 		}
 		procs = proc.ParsePS(string(b))
 	} else {
 		ps, err := e.Procs(ctx)
 		if err != nil {
+			hookio.NoteFailure(ctx, "runaway: ps_failed")
 			return hookio.Result{}, nil
 		}
 		procs = append([]proc.Proc(nil), ps...)

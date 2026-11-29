@@ -63,7 +63,7 @@ func PreToolSubagentBound(ctx context.Context, ev hookio.Event) (hookio.Result, 
 	updated["prompt"] = prompt + "\n\n" + i18n.T(lang, "loop.subagentbound.note", "mark", backgroundBoundMarker)
 	b, err := json.Marshal(updated)
 	if err != nil {
-		return hookio.Result{}, nil
+		return hookio.Result{}, err // 何も出さないのは同じ。記録で pass と見分けられるよう error にする
 	}
 	return hookio.Result{UpdatedInput: string(b),
 		SystemMessage: i18n.T(lang, "loop.subagentbound.notice", "mark", backgroundBoundMarker), Kind: "subagent-bound: appended"}, nil

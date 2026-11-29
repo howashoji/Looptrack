@@ -47,6 +47,29 @@ func SessionDigestRequired(p store.Project) bool {
 	return err == nil && r.DigestRequired()
 }
 
+// IrreversibleCommand は summary の応答に載せる取り消せないコマンドのルールの 1 件（decision は既定を埋めた値）。
+type IrreversibleCommand struct {
+	Pattern  string `json:"pattern"`
+	Decision string `json:"decision"`
+	Message  string `json:"message"`
+}
+
+// IrreversibleCommands はプロジェクトのルールの取り消せないコマンド（irreversible）。未設定なら空の並びで ok は true。
+// ルールを読めないときは ok が false で、summary は欄そのものを返さない（空の並びを返すと、手元の有効な写しが
+// 0 件で上書きされる。欄が無ければ CLI は写しに触らない。壊れた設定は状態の変更が rulesOf で知らせる）。
+// 判定は kit/loop の PreToolUse hook が行う。
+func IrreversibleCommands(p store.Project) ([]IrreversibleCommand, bool) {
+	out := []IrreversibleCommand{}
+	r, err := domain.ParseRules(p.Rules)
+	if err != nil {
+		return nil, false
+	}
+	for _, f := range r.IrreversibleCommands() {
+		out = append(out, IrreversibleCommand{Pattern: f.Pattern, Decision: f.EffectiveDecision(), Message: f.Message})
+	}
+	return out, true
+}
+
 // SessionTranscriptsEnabled はプロジェクトのルールが会話記録の保存を許しているか（session.transcripts）。
 // 読めないルールは false（保存を許さない側。壊れた設定は状態の変更が rulesOf で知らせる）。
 func SessionTranscriptsEnabled(p store.Project) bool {

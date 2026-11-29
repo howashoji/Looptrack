@@ -262,6 +262,7 @@ looptrack issue status EX-0142 "In Progress" --comment "着手。方針: …"   
 ```bash
 looptrack issue verify EX-0142 --list   # 本文の「## 検証コマンド」を実行せずに表示（直近の記録つき）
 looptrack issue verify EX-0142          # 手元で実行して結果をイシューに記録（全成功 0・失敗あり 1・節なし 2）
+looptrack issue verify EX-0142 --expect-fail   # 直す前に実行し、失敗を着手時の赤として記録（記録 0・失敗 0 行なら記録せず 3）
 looptrack issue close EX-0142 --comment "受け入れ条件を全て検証。証跡: docs/minutes/2026-08-24.md"
 looptrack issue status EX-0142 "In Review" --comment "判断してほしい点: …"   # 利用者の判断が要るときは Done にしない（§2）
 ```
@@ -269,6 +270,8 @@ looptrack issue status EX-0142 "In Review" --comment "判断してほしい点: 
 **受け入れ条件の検証結果をコメントに残してから閉じてください。** 本文に「## 検証コマンド」節があるなら、閉じる前に `verify` を通しておく。
 プロジェクト別ルール `verify.require_on_close` のあるプロジェクトはもっと厳しくて、現在の本文に対する直近の `verify` が全件成功でない限り、close は拒否されます。
 本文を直したら？ `verify` をやり直しです。
+bug や test のイシューは、直す前に `--expect-fail` で赤を残しておきます。`verify.require_red_first` のプロジェクトでは先に赤・後に緑のコマンドが 1 行も無いと close は拒否されます。
+verify の結果に「同じコマンドが続けて失敗しています」の知らせが出たら、直しを続けずに止めます。試したことと失敗の内容をコメントに書いて In Review にし、人に判断を仰いでください（知らせに出る `looptrack issue status <ID> "In Review" --comment "…"`）。
 
 ### 探す
 
@@ -296,6 +299,7 @@ looptrack issue usage missing                    # トークン情報が付い�
 looptrack issue usage attach EX-0142            # 今の会話の累計をこのイシューに手動で付ける（回収）
 looptrack issue usage requests                   # 画面から登録されたレポートの作成依頼（未完了。--all で完了も）
 looptrack issue usage report --request 3 --json > r.json    # 依頼 #3 の期間で集計（ledger add --from-report r.json で依頼が完了）
+looptrack issue failures                         # 直近 30 日の hook の判定（hook ごと・判定ごと）と harness: のラベルごとの bug の件数。手元で集計（--from / --to / --days / --log / --json）
 ```
 
 `list` / `ready` の並びは、既定だと優先度順（同順位は ID 昇順）。`--sort` を使えば
@@ -373,6 +377,7 @@ EOF
 | -- | -- |
 | `forbid_status`・`require_comment_before`・`done_requires_keyword`・`forbid_checkbox_pattern` を持つプロジェクト（例 [projects/example.md](projects/example.md)） | 指定の状態（例 `Backlog`）は使わない / コメント 0 件のまま指定の状態にしない（`--comment` を同時に付ければ通る） / `Done` にはコメントに指定の語（例「動作確認」）の記録（対象外なら「動作確認: 対象外（理由）」） / 受け入れ条件のチェックボックスに環境反映・マージの依頼を書かない |
 | 任意（`verify.require_on_close`） | 「## 検証コマンド」節を持つイシューを Done にするとき、現在の本文に対する直近の `verify` が全件成功でなければ拒否（メッセージの `looptrack issue verify <ID>` を実行してから閉じる。利用者の明示指示があるときだけ `--override "理由"`）。節の無いイシューには効かない |
+| 任意（`verify.require_red_first`） | 型が `verify.red_first_types`（省略時は bug と test）のイシューを Done にするとき、検証コマンドのうち 1 行以上で、着手時の赤（`looptrack issue verify <ID> --expect-fail` の失敗の記録）の後に成功した `verify` が無ければ拒否（利用者の明示指示があるときだけ `--override "理由"`）。節の無いイシューと対象外の型には効かない |
 
 拒否されたら、**メッセージに書かれた次の行動**をとってください。ルールの定義は `deploy/rules/<slug>.json` にあります。
 
@@ -418,6 +423,7 @@ CLI が使えない（MCP だけの）環境では、**`report_verify`** の出�
 `exit_code`・`duration_ms`・`output_tail` を入れる。検査の中身は CLI の記録と同じで、本文が変わっていれば `body_changed`、コマンドの順や件数が違えば拒否。viewer と節なしも受け付けません。
 この記録は AI が書き写したもの。だから**「MCP の自己申告」の印**が付きます。印が出る場所は、コメントの見出し `検証コマンド（MCP の自己申告）: …`・`next` / `verify_issue` の「直近の verify」・`summary` の ② の行末。
 人はレビューのとき、これで CLI の記録と見分けられます。`verify.require_on_close` では自己申告も数えます（全件成功なら閉じられる）。とはいえ、CLI が使えるなら CLI を使ってください。
+直す前の失敗を着手時の赤として残すときは、同じ形で `expect_fail: true` を付けて送ります（CLI の `--expect-fail` と同じ記録で、自己申告の印も付きます）。
 `project_summary` は CLI の `summary` と同じ 3 層を返し、`list_issues` の `has_feedback` は `list --has-feedback` と同じ働きです。
 ルール・楽観ロック・権限・記録も、CLI と変わりません。
 違いの 1 つはトークンです。MCP はトークンを知り得ないので、変更の結果に

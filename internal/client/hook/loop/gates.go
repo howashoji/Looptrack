@@ -8,7 +8,8 @@ package loop
 //
 // `make -C <ディレクトリ> <段>` を順に実行し、失敗したら以降の段は実行しない（fail-fast）。各段のログは <ディレクトリ>/.gates/<段>.log。
 // 指定した段はすべて必須（Makefile に無い段・レシピの無い段は失敗。make は レシピの無い段に exit 0 を返す＝偽緑になるため）。
-// 終了コード: 0 = 全段が緑 / 1 = 失敗あり / 2 = Makefile が無い。出力の文言は以前の bash 版と同じ。
+// 終了コード: 0 = 全段が緑 / 1 = 失敗あり / 2 = 実行できない（Makefile が無い・未知の選択肢・段が 1 つも無い）。
+// 出力の文言は以前の bash 版と同じ（段が無いときの文言は新しい）。
 
 import (
 	"bytes"
@@ -73,6 +74,11 @@ func Gates(ctx context.Context, args []string, stdout io.Writer, env *Env) int {
 			st = "build lint test"
 		}
 		stages = strings.Fields(st)
+		// 空白だけの値は 1 段も残らない。何も実行せずに 0 で終わると、全段が緑だったと読まれる（偽緑）
+		if len(stages) == 0 {
+			io.WriteString(stdout, i18n.T(lang, "loop.gates.no_stages", "value", st)+"\n")
+			return 2
+		}
 	}
 	logDir := dir + "/.gates"
 	shown := strings.TrimPrefix(dir, root+"/")

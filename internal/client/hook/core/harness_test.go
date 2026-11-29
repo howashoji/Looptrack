@@ -69,9 +69,11 @@ type fakeAPI struct {
 	// projectStatus は GET /projects/<slug> の状態（0 なら 200）。activityBody があれば /activity はそれを返す。
 	projectStatus int
 	activityBody  string
-	summaryBody   string
-	installBody   string
-	delay         time.Duration
+	// activityStatus が 0 でなければ、/activity はその状態の誤りを返す（サーバが答えられない状況）。
+	activityStatus int
+	summaryBody    string
+	installBody    string
+	delay          time.Duration
 	// usageHold が nil でなければ、POST …/usage の応答をそれが閉じられるまで返さない（記録は先にする）。
 	// 送信の途中で止めた状態を時間に頼らず作る（TestDetachEndToEnd）。止めている間に送り手が
 	// 接続を切った（送り手のプロセスが終わった・打ち切った）数を usageAbandoned に数える
@@ -149,6 +151,10 @@ func (f *fakeAPI) serve(w http.ResponseWriter, r *http.Request) {
 	defer f.mu.Unlock()
 	switch {
 	case r.Method == "GET" && p == "/activity":
+		if f.activityStatus != 0 {
+			reply(f.activityStatus, `{"error":{"code":"internal","message":"サーバの誤り"}}`)
+			return
+		}
 		if f.activityBody != "" {
 			reply(200, f.activityBody)
 			return

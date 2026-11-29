@@ -42,11 +42,15 @@ type Result struct {
 	// （記録に秘密が混ざらないことの担保）。形は "<hook の略>: <種類>"（例 "git-guard: reset_hard"）。
 	// Normalize は Kind を持ち越さず、IsZero は Kind を見ない（Kind だけの Result は何もしない Result）。
 	Kind string `json:"-"`
+	// Failure は、本体が内部の失敗で役割を果たせないまま通したときの語（記録にだけ書く。出力には出さない）。
+	// 空でなく、出力が止める判定（deny・block・ask）でなければ、Run は記録の判定を error にし、kind にこの語を書く。
+	// Kind と同じく**コード中の定数**だけを入れる。本体は NoteFailure で控え、hook の枠が Failed で写す（failure.go）。
+	Failure string `json:"-"`
 }
 
-// IsZero は何もしない Result か（Kind は出力に出ないので見ない）。
+// IsZero は何もしない Result か（Kind・Failure は出力に出ないので見ない）。
 func (r Result) IsZero() bool {
-	r.Kind = ""
+	r.Kind, r.Failure = "", ""
 	return r == Result{}
 }
 
@@ -112,6 +116,7 @@ var capabilities = map[Agent]map[Name]capability{
 		PostToolUse:      {block: yes, context: true},
 		Stop:             {block: yes},
 		SubagentStop:     {block: yes},
+		PreCompact:       {context: true},
 	},
 	Codex: {
 		SessionStart:     {context: true},
@@ -248,6 +253,14 @@ func Render(ev Event, r Result, opts RenderOptions) Output {
 	if n.IsZero() {
 		return Output{}
 	}
+	if ev.Name == PreCompact {
+		// PreCompact は JSON ではなく標準出力の文そのものが要約への指示になる（Claude Code の文書）。
+		// systemMessage と continue は捨てられるので出さない。差し戻し（コンパクションを止める）は使わない。
+		if n.Context == "" {
+			return Output{}
+		}
+		return Output{Stdout: n.Context + "\n"}
+	}
 	eventName := string(ev.Name)
 	if ev.Name == Other || ev.Name == "" {
 		eventName = ev.RawName
@@ -320,7 +333,7 @@ func ParseOutput(agent Agent, name Name, o Output) Result {
 	}
 	var m map[string]any
 	if err := json.Unmarshal([]byte(text), &m); err != nil || m == nil {
-		if name == SessionStart || name == UserPromptSubmit {
+		if name == SessionStart || name == UserPromptSubmit || name == PreCompact {
 			return Result{Context: text}
 		}
 		return Result{}

@@ -60,6 +60,10 @@ func SessionStartWorktrees(ctx context.Context, ev hookio.Event) (hookio.Result,
 		},
 	})
 	if err != nil {
+		if gitTop(r) != "" {
+			// .git はあるのに git で一覧を取れない（git が無い・時間切れ・壊れたリポジトリ）。黙るのは同じで、記録だけ失敗にする
+			hookio.NoteFailure(ctx, "worktrees: git_failed")
+		}
 		return hookio.Result{}, nil // git が無い・リポジトリでない。黙る
 	}
 	note := worktreeNote(e.lang(), rep, minAge, askTool(ev))
