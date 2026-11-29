@@ -44,6 +44,7 @@ var eventNames = map[string]Name{
 	"Stop": Stop, "agentStop": Stop, "stop": Stop,
 	"SubagentStop": SubagentStop, "subagentStop": SubagentStop,
 	"SessionEnd": SessionEnd, "sessionEnd": SessionEnd,
+	"PreCompact": PreCompact,
 }
 
 // NameOf は入力のイベント名を共通の名前にする（知らない名前は Other）。

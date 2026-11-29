@@ -158,7 +158,12 @@ looptrack project rules clear demo
 | -- | -- |
 | `verify.require_on_close` | An issue with a verify-commands section cannot be marked Done unless the latest `verify` against the current body passed completely |
 | `usage.require_on_close` | When an agent marks an issue Done or Canceled, refuse if there is no token info from that conversation. The CLI attaches it automatically and retries once |
+| `usage.budget` | A token budget per issue, counted in input-equivalent tokens. Each key is an issue type (`task` and the like) or `default`. Once an issue goes over, starting it or changing its status returns a note with the overrun and the command that moves it to In Review. Nothing is refused ([Token reports](../token-report.md#per-issue-token-budget)) |
+| `usage.weights` | The weights used to convert to input-equivalent tokens. The defaults are input 1, output 5, cache creation 1.25 and cache read 0.1; a kind you leave out keeps its default |
 | `verify.require_evidence` | On by default. An issue with a verify-commands section can't be marked Done unless the latest `verify` record for the current body carries an attachment. Set it to `false` and you get a note instead of a rejection ([Daily use](../daily-use.md#attachments-evidence)) |
+| `verify.require_red_first` | Off by default. Turn it on and an issue whose type is in `verify.red_first_types` can't be marked Done unless at least one command in its verify-commands section has a red record (a failure recorded with `looptrack issue verify <ID> --expect-fail`) followed by a `verify` where it passed. Red and green are matched by the command string. `--override` with a reason lets it through |
+| `verify.red_first_types` | The types `require_red_first` covers, as an array. Left out, it is `["bug","test"]`. `looptrack project rules set` rejects a type that does not exist |
+| `verify.repeat_fail_threshold` | 3 by default, and it applies even to a project with no rules set. When the same command fails this many times in a row in ordinary `verify` records, the verify response carries a notice to move the issue to In Review and ask a person. Nothing is rejected. `looptrack project rules set` rejects a value below 1, a value above 200 and one that is not an integer ([Daily use](../daily-use.md#the-verify-commands-section)) |
 | `session.digest_required` | Off by default. When on, the Stop hook of the loop kit requires, whatever the handoff backend, that an In Progress issue held by the session has a session digest newer than the finished work (send one with `looptrack session digest <ID> -`) before the session may end. The server itself rejects nothing for this rule; the value reaches the hook through the `session_digest_required` key of the summary response |
 | `session.transcripts` | Off by default. When on, users may store their conversation transcripts with an AI on this project's server (`looptrack session transcript push`); when off, registering a transcript and adding to one are rejected (reading and purging what was sent still work). For the hook to send them automatically, the user must also set `LOOPTRACK_SESSION_TRANSCRIPTS=1` on that machine. Only the owner can read a stored transcript. The value reaches the client as `transcripts_enabled` in the responses of registering a transcript and adding a chunk |
 | `comment.reject_secret` | On by default. A comment (including the comment that comes with a status change) whose text holds something that looks like a secret (`token=…`, `Bearer …` and the like) is rejected; only the line number and the matching rule are shown, never the value. Set it to `false` to save the comment and return a note instead. A session digest is rejected whatever this rule says |
@@ -174,6 +179,36 @@ Today this covers `session.transcripts`, added in 1.1.0.
 ```bash
 looptrack features    # for each feature that is off by default, how many projects have it on (the exit code is always 0)
 ```
+
+### irreversible (commands that cannot be undone)
+
+`irreversible` registers, as regular expressions, the shapes of commands that cannot be undone and that the agent must not run on its own: a production deploy script or a database migration, say.
+The server does not judge them. The git guard of the loop kit (a PreToolUse hook) stops a matching Bash command or asks for confirmation.
+
+```json
+{
+  "irreversible": [
+    { "pattern": "^deploy/deploy\\.sh\\b", "message": "The user runs production deploys themselves." },
+    { "pattern": "^gh release create\\b", "decision": "ask" }
+  ]
+}
+```
+
+```bash
+looptrack project rules set demo ./demo-rules.json
+```
+
+| Field | What it does |
+| -- | -- |
+| `pattern` | Required. A Go regular expression (RE2). The command is split into simple commands and matched without an anchor, so add `^` to tie it to the start |
+| `decision` | `deny` or `ask`. Left out, it is `deny`. In a bypass permissions session `ask` goes through unconfirmed |
+| `message` | Optional. Text added to the reason when the command is stopped |
+
+Up to 50 entries can be registered, and `pattern` and `message` take up to 500 characters each.
+`looptrack project rules set` rejects an invalid regular expression and a pattern that matches the empty string (`a*`, say), since that would stop every command.
+A pattern that matches anything, such as `.` or `\w`, can still be registered, and once it is, every command is stopped.
+The agent's machine reads the patterns from a copy of the summary response. After a rule change, the old patterns apply until the agent's session next fetches the summary.
+How it behaves and its known gaps are in [Agent-specific notes](../ai-agents.md#stopping-commands-that-cannot-be-undone-loop).
 
 ## Attachment limits and purging
 

@@ -24,6 +24,7 @@ func (e *Exit) Error() string { return fmt.Sprintf("exit %d", e.Code) }
 
 // cmdVerify は受け入れ条件の検証コマンドを実行して記録する（DESIGN §9-3-2）。
 // 終了コード: 全成功 0・失敗あり 1・節なし 2（何も記録しない）・記録の送信に失敗 1（手元の結果は表示する）。
+// --expect-fail では、赤を記録したら 0・全部成功して記録しなかったら ExitVerifyAllPassed（3）。
 func cmdVerify(c *Ctx, v *Values) error {
 	cl, err := c.Client()
 	if err != nil {
@@ -40,6 +41,11 @@ func cmdVerify(c *Ctx, v *Values) error {
 		return i18n.Errorf("cli.err.verify_attach_with_read")
 	}
 	// 添付は要求を送る前に全部読んで秘密の検査を通す（止まるなら、サーバに何も送らず、長い実行の前に止める）
+	// --expect-fail（着手時の赤）は実行して赤だけを記録する。読むだけの --list・--last とは組めず、添付も受け取らない
+	expectFail := v.Bool("expect_fail")
+	if expectFail && (v.Bool("list") || v.Bool("last") || len(v.List("attach")) > 0 || v.Bool("attach_output")) {
+		return i18n.Errorf("cli.err.verify_expect_fail_combo")
+	}
 	files, err := readAttachments(v.List("attach"))
 	if err != nil {
 		return err
@@ -138,6 +144,9 @@ func cmdVerify(c *Ctx, v *Values) error {
 	}
 	if cached > 0 && !asJSON {
 		c.Println(i18n.T(c.Lang, "cli.verify.cached_note", "count", cached))
+	}
+	if expectFail {
+		return c.recordVerifyRed(cl, issueID, sha, dir, results, asJSON)
 	}
 
 	var res any
@@ -239,6 +248,10 @@ func cmdVerify(c *Ctx, v *Values) error {
 			msg = i18n.T(c.Lang, "cli.verify.recorded", "id", issueID)
 		}
 		c.Println(msg)
+		printBudgetNotice(c, res)
+		if o, ok := res.(*jsonorder.Object); ok && o.String("repeat_notice") != "" { // 同じコマンドの連続失敗（サーバが判定する）
+			c.Println(o.String("repeat_notice"))
+		}
 	}
 	if err := c.afterChange(res, issueID, "verify"); err != nil {
 		return err
@@ -247,6 +260,78 @@ func cmdVerify(c *Ctx, v *Values) error {
 		return &Exit{1}
 	}
 	return nil
+}
+
+// ExitVerifyAllPassed は --expect-fail で全部のコマンドが成功したときの終了コード（赤を記録しない）。
+// 0（記録した）・1（送信の失敗）・2（節なし）と重ならない値にする。
+const ExitVerifyAllPassed = 3
+
+// recordVerifyRed は --expect-fail の結果を送る（DESIGN.md §9-3-4「着手時の赤」）。失敗（fail か timeout）が 1 行以上なら
+// POST /issues/<id>/verify/red で赤の記録を 1 件残して 0 で終わる。失敗が 1 行も無ければ（ok と skipped だけ）何も送らずに理由を出して ExitVerifyAllPassed で終わる。
+// 経路を分けたので、この経路を知らない古いサーバは 404 unknown_api で拒み、通常の verify の記録は残らない。
+func (c *Ctx) recordVerifyRed(cl *api.Client, issueID, sha, dir string, results []verify.Result, asJSON bool) error {
+	red := 0
+	for _, r := range results {
+		if r.Status == verify.StatusFail || r.Status == verify.StatusTimeout {
+			red++
+		}
+	}
+	out := func(recorded bool, res, errv any) {
+		if !asJSON {
+			return
+		}
+		passed, failed := verify.Count(results)
+		c.PrintJSON(jsonorder.NewObject().Set("id", issueID).Set("body_sha256", sha).Set("expect_fail", true).Set("red", red).
+			Set("passed", passed).Set("failed", failed).Set("results", verify.ResultsJSON(results)).
+			Set("recorded", recorded).Set("response", res).Set("error", errv))
+	}
+	if red == 0 {
+		out(false, nil, nil)
+		if !asJSON {
+			c.Println(i18n.T(c.Lang, "cli.verify.red_all_passed", "id", issueID))
+		}
+		return &Exit{ExitVerifyAllPassed}
+	}
+	path, err := c.verifyRedPath(issueID)
+	if err != nil {
+		return err
+	}
+	res, err := verify.Send(cl, path, verify.Body(sha, results, dir))
+	if err != nil {
+		var ae *api.Error
+		reason := sendErrText(c, err)
+		if errors.As(err, &ae) && ae.Status == http.StatusNotFound && ae.Code == "unknown_api" {
+			reason = i18n.T(c.Lang, "cli.err.verify_red_unsupported")
+		} else if ae != nil && ae.Status == 401 {
+			reason = i18n.T(c.Lang, "cli.err.unauthorized", "message", reason, "relogin", api.Relogin(c.Lang))
+		}
+		out(false, nil, reason)
+		fmt.Fprintln(c.Stderr, i18n.T(c.Lang, "cli.err.prefix", "message", i18n.T(c.Lang, "cli.err.verify_send", "reason", reason)))
+		return &Exit{1}
+	}
+	out(true, res, nil)
+	if !asJSON {
+		msg := ""
+		if o, ok := res.(*jsonorder.Object); ok {
+			msg = o.String("message")
+		}
+		if msg == "" {
+			msg = i18n.T(c.Lang, "cli.verify.red_recorded", "id", issueID)
+		}
+		c.Println(i18n.T(c.Lang, "cli.verify.red_result", "id", issueID, "red", red, "total", len(results)))
+		c.Println(msg)
+		printBudgetNotice(c, res)
+	}
+	return c.afterChange(res, issueID, "verify")
+}
+
+// verifyRedPath は /issues/<id>/verify/red?project=<slug>。
+func (c *Ctx) verifyRedPath(id string) (string, error) {
+	slug, err := c.Project()
+	if err != nil {
+		return "", err
+	}
+	return "/issues/" + api.PathEscape(id) + "/verify/red?" + url.Values{"project": {slug}}.Encode(), nil
 }
 
 // outputAttachment は控えた出力の全文を添付の形にする（文字コードを揃えてマスクする。切りはしない）。
@@ -364,4 +449,12 @@ func cutRunes(s string, n int) string {
 		return string(r[:n])
 	}
 	return s
+}
+
+// printBudgetNotice は記録の応答の budget_notice（トークンの上限を超えたイシューだけ・古いサーバは返さない）を、
+// 記録の行の後に出す。通常の記録と着手時の赤の記録で同じ位置に出す。
+func printBudgetNotice(c *Ctx, res any) {
+	if o, ok := res.(*jsonorder.Object); ok && o.String("budget_notice") != "" {
+		c.Println(o.String("budget_notice"))
+	}
 }

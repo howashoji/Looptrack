@@ -15,6 +15,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/howashoji/looptrack/internal/client/api"
+	"github.com/howashoji/looptrack/internal/client/hookstate"
 	"github.com/howashoji/looptrack/internal/client/jsonorder"
 	"github.com/howashoji/looptrack/internal/i18n"
 )
@@ -24,7 +25,10 @@ var idFields = []string{"blocked_by", "traces", "refs"}
 
 type workFiles struct{ work, base, meta, server string }
 
-func (c *Ctx) workDir() string { return filepath.Join(c.Root, ".claude", ".looptrack-work") }
+func (c *Ctx) workDir() string { return WorkDir(c.Root) }
+
+// WorkDir は本文の作業コピーの置き場（<プロジェクト>/.claude/.looptrack-work。hook の変更範囲の確認が外す置き場もこれで求める）。
+func WorkDir(root string) string { return filepath.Join(root, ".claude", ".looptrack-work") }
 
 // workFiles は作業コピーのファイルの組（ID は大文字にする）。
 func (c *Ctx) workFiles(id string) workFiles {
@@ -244,6 +248,7 @@ func cmdPush(c *Ctx, v *Values) error {
 		return &Fail{ae.Text(c.Lang)}
 	}
 	res := asObject(resp.Value)
+	hookstate.TouchChanged(c.Env) // 本文（変更範囲の節）が変わった（hook が次の編集の前に変更範囲の写しを取り直す）
 	removeAll(w.all()...)
 	rid, err := must(res, "id")
 	if err != nil {

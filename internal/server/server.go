@@ -302,6 +302,8 @@ func (s *Server) routes() {
 	api.HandleFunc("GET "+b+"/api/v1/issues/{id}/verify", s.apiGetVerify)   // 検証コマンドと直近の記録
 	api.HandleFunc("POST "+b+"/api/v1/issues/{id}/verify", s.apiPostVerify) // CLI が手元で実行した結果の記録
 	api.HandleFunc("POST "+b+"/api/v1/issues/{id}/assign", s.apiAssign)     // 担当者の変更
+	// 着手時の赤（--expect-fail）の記録。古いサーバが 404 で拒むよう、通常の verify とは別の経路にする（verify_api.go）
+	api.HandleFunc("POST "+b+"/api/v1/issues/{id}/verify/red", s.apiPostVerifyRed)
 	// 添付（エビデンスのファイル。attachments_api.go）。この経路だけ本文の上限と締切が違う
 	api.HandleFunc("POST "+b+"/api/v1/issues/{id}/attachments", s.apiPostAttachment)
 	api.HandleFunc("GET "+b+"/api/v1/issues/{id}/attachments", s.apiListAttachments)

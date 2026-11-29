@@ -68,7 +68,8 @@ const (
 	Stop             Name = "Stop"
 	SubagentStop     Name = "SubagentStop" // Claude Code・VS Code・Copilot CLI（subagentStop）。鮮度ガードが見分ける
 	SessionEnd       Name = "SessionEnd"
-	Other            Name = "Other" // 上のどれでもない（Notification・PreCompact・errorOccurred など）。RawName に元の名前
+	PreCompact       Name = "PreCompact" // Claude Code。コンパクションの前。標準出力が要約の作り方への指示になる（Render が生の文で出す）
+	Other            Name = "Other"      // 上のどれでもない（Notification・errorOccurred など）。RawName に元の名前
 )
 
 // Shape は入力の JSON の書式（EncodeInput で同じ形に戻すために持つ）。

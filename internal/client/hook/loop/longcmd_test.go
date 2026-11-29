@@ -25,7 +25,8 @@ func TestGuardsJudgeLongCommandsWithinDeadline(t *testing.T) {
 		{"pre-tool-git-guard", "git reset --hard", wantDeny},
 		{"pre-tool-secrets-guard", "cat /tmp/x/.env", wantAsk},
 		{"pre-tool-wait-loop-guard", "while true; do sleep 1; done", wantDeny},
-		{"pre-tool-scope-guard", "git -C " + s.p("other") + " add x", wantAsk},
+		// パスは一重引用符で囲む（囲まない Windows のパスは `\` が食われ、別のリポジトリを見分ける経路を通らない）
+		{"pre-tool-scope-guard", "git -C '" + s.p("other") + "' add x", wantAsk},
 	}
 	// 引用符・コメント・入れ子のシェルの多い行（打ち切りに届いていた形）
 	units := []string{

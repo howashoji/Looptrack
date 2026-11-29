@@ -356,7 +356,7 @@ func (s *Service) Create(ctx context.Context, a Actor, p store.Project, in Creat
 		if err := checkProjectActive(ctx, tx, p); err != nil {
 			return err
 		}
-		var verifyOverride, evidenceOverride *domain.Override
+		var verifyOverride, redOverride, evidenceOverride *domain.Override
 		if rules != nil {
 			if v := rules.CheckTransition(lang, domain.Transition{Type: in.Type, To: in.Status, Creating: true}); v != nil {
 				return ruleError(v)
@@ -368,6 +368,12 @@ func (s *Service) Create(ctx context.Context, a Actor, p store.Project, in Creat
 					return ruleError(v)
 				}
 				verifyOverride = vo
+				// 「先に赤・後に緑」（verify.require_red_first）。起票の時点では赤の記録も緑の記録も無い
+				ro, v := rules.CheckRedFirst(lang, domain.RedFirstCheck{To: in.Status, Type: in.Type, HasCommands: true, Creating: true, OverrideReason: in.OverrideReason})
+				if v != nil {
+					return ruleError(v)
+				}
+				redOverride = ro
 			}
 		}
 		// エビデンスの網（verify.require_evidence。既定は入なのでルールが無くても見る）。起票ではエビデンスの付いた記録は
@@ -394,7 +400,7 @@ func (s *Service) Create(ctx context.Context, a Actor, p store.Project, in Creat
 			Author: s.author(a, now), Detail: map[string]any{"status": in.Status, "type": in.Type, "sections": domain.NewSectionHashes(doc.BodyMain)}}); err != nil {
 			return err
 		}
-		if err := s.recordOverride(ctx, tx, a, p, issueID, now, verifyOverride, evidenceOverride); err != nil {
+		if err := s.recordOverride(ctx, tx, a, p, issueID, now, verifyOverride, redOverride, evidenceOverride); err != nil {
 			return err
 		}
 		evs, err := assign.apply(ctx, tx, issueID)
@@ -601,6 +607,9 @@ type StatusResult struct {
 	// SecretNotice は、comment.reject_secret を切にしたプロジェクトで、同時のコメントが秘密の検査に当たったまま保存したときの注記
 	// （行番号と規則の語だけ。prepareComment）。経路は AcceptanceNotice と同じく応答に載せる。対象外なら空
 	SecretNotice string
+	// BudgetNotice は、イシューの消費（入力換算）が usage.budget の上限を超えているときの知らせ（止めない。budgetNoticeOnStatus）。
+	// 経路は AcceptanceNotice と同じく応答に載せる。対象外なら空
+	BudgetNotice string
 	// CommentAdded は、同時にコメントを作ったか。本文が空白だけのコメントは作らず状態の変更だけ通すので、
 	// 要求に comment があったかではなく、これで応答の「コメント追記」の行を決める（経路ごとに判定しない）
 	CommentAdded bool
@@ -682,6 +691,7 @@ func (s *Service) setStatus(ctx context.Context, a Actor, p store.Project, issue
 	if assigned != nil {
 		res.AssigneeChanged, res.AssigneeFrom, res.AssigneeAuto = true, assigned.from.Login, assigned.auto
 	}
+	res.BudgetNotice = s.budgetNoticeSafe(ctx, a.Lang, rules, p, it, status)
 	return res, nil
 }
 
@@ -825,6 +835,21 @@ func (s *Service) checkRules(ctx context.Context, q store.Queryer, a Actor, rule
 				vc.Failed = plan.Last.Failed
 			}
 			override, v := rules.CheckVerify(a.Lang, vc)
+			if v != nil {
+				return nil, ruleError(v)
+			}
+			overrides = append(overrides, override)
+		}
+	}
+	// 「先に赤・後に緑」（verify.require_red_first）。対象の型だけ。現在の節のコマンドのうち 1 行以上がそろえば通る。経路を問わない
+	if rules.RequiresRedFirst(status, cur.Type) {
+		if cmds := domain.VerifyCommands(doc.BodyMain); len(cmds) > 0 {
+			runs, err := store.VerifyRuns(ctx, q, issueID)
+			if err != nil {
+				return nil, err
+			}
+			override, v := rules.CheckRedFirst(a.Lang, domain.RedFirstCheck{ID: cur.ID, To: status, Type: cur.Type, HasCommands: true,
+				Satisfied: len(domain.RedFirstCommands(cmds, runs)) > 0, OverrideReason: overrideReason})
 			if v != nil {
 				return nil, ruleError(v)
 			}

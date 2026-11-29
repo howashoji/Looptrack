@@ -15,6 +15,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/howashoji/looptrack/internal/domain"
 	"github.com/howashoji/looptrack/internal/i18n"
 )
 
@@ -231,6 +232,9 @@ func DescribeRules(lang i18n.Lang, raw json.RawMessage) []Rule {
 			Digest   bool     `json:"digest_required"`
 			Trans    bool     `json:"transcripts"`
 			Secret   *bool    `json:"reject_secret"`
+			RedFirst bool     `json:"require_red_first"`
+			RedTypes []string `json:"red_first_types"`
+			Repeat   *int     `json:"repeat_fail_threshold"`
 		}
 		_ = json.Unmarshal(m[name], &v)
 		st := strings.Join(v.Statuses, " / ")
@@ -270,14 +274,28 @@ func DescribeRules(lang i18n.Lang, raw json.RawMessage) []Rule {
 			}
 			d = strings.Join(parts, i18n.T(lang, "guide.rule.sep"))
 		case "verify": // 検証コマンド（DESIGN.md §9-3-4）
-			if !v.Require {
-				d = rawDesc()
-				break
-			}
 			if st == "" {
 				st = "Done"
 			}
-			d = i18n.T(lang, "guide.rule.verify", "statuses", st)
+			var parts []string
+			if v.Require {
+				parts = append(parts, i18n.T(lang, "guide.rule.verify", "statuses", st))
+			}
+			if v.RedFirst { // 先に赤・後に緑（着手時の赤）
+				types := v.RedTypes
+				if len(types) == 0 {
+					types = domain.DefaultRedFirstTypes
+				}
+				parts = append(parts, i18n.T(lang, "guide.rule.verify.require_red_first", "statuses", st, "types", strings.Join(types, " / ")))
+			}
+			if v.Repeat != nil { // 同じコマンドの連続失敗の知らせ（設定したときだけ。既定の 3 は出さない）
+				parts = append(parts, i18n.T(lang, "guide.rule.verify.repeat_fail_threshold", "count", *v.Repeat))
+			}
+			if len(parts) == 0 {
+				d = rawDesc()
+				break
+			}
+			d = strings.Join(parts, i18n.T(lang, "guide.rule.sep"))
 		case "acceptance": // 受け入れ条件の記入（§9-1）
 			if !v.Require {
 				d = rawDesc()
@@ -300,6 +318,24 @@ func DescribeRules(lang i18n.Lang, raw json.RawMessage) []Rule {
 				break
 			}
 			d = strings.Join(parts, i18n.T(lang, "guide.rule.sep"))
+		case "irreversible": // 取り消せないコマンド（§9-1。判定は kit/loop の pre-tool-git-guard。値は summary の写しで届く）
+			var list []struct {
+				Pattern  string `json:"pattern"`
+				Decision string `json:"decision"`
+			}
+			if json.Unmarshal(m[name], &list) != nil || len(list) == 0 {
+				d = rawDesc()
+				break
+			}
+			items := make([]string, 0, len(list))
+			for _, it := range list {
+				if domain.IrreversibleDecisionOf(it.Decision) == "deny" { // 既定（decision を書かない）は deny
+					items = append(items, i18n.T(lang, "guide.rule.irreversible.deny", "pattern", it.Pattern))
+				} else {
+					items = append(items, i18n.T(lang, "guide.rule.irreversible.ask", "pattern", it.Pattern))
+				}
+			}
+			d = i18n.T(lang, "guide.rule.irreversible", "commands", strings.Join(items, i18n.T(lang, "guide.rule.irreversible.sep")))
 		case "comment": // コメントの秘密の検査（§9-1。判定は service の prepareComment。未設定は入）
 			if v.Secret != nil && !*v.Secret {
 				d = i18n.T(lang, "guide.rule.comment.reject_secret_off")

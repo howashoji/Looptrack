@@ -132,7 +132,7 @@ func TestManifest(t *testing.T) {
 	})
 
 	events := map[string]bool{"SessionStart": true, "UserPromptSubmit": true, "PreToolUse": true, "PostToolUse": true,
-		"Stop": true, "SubagentStop": true, "SessionEnd": true}
+		"Stop": true, "SubagentStop": true, "SessionEnd": true, "PreCompact": true}
 	t.Run("3. hook の配線", func(t *testing.T) {
 		seen := map[string][]string{}
 		for _, e := range entries {

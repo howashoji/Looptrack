@@ -10,10 +10,15 @@
      "codex": {"event": "SessionStart", "matcher": null}, "copilot": {"event": "SessionStart", "matcher": null}},
     {"name": "hooks/session-start-iteration", "kind": "hook", "runner": "looptrack", "event": "SessionStart", "matcher": null, "timeout": 10, "order": 30,
      "codex": {"event": "SessionStart", "matcher": null}, "copilot": {"event": "SessionStart", "matcher": null}},
+    {"name": "hooks/session-start-compact", "kind": "hook", "runner": "looptrack", "event": "SessionStart", "matcher": "compact", "timeout": 10, "order": 35,
+     "codex": null, "copilot": null},
     {"name": "hooks/session-start-worktrees", "kind": "hook", "runner": "looptrack", "event": "SessionStart", "matcher": null, "timeout": 10, "order": 40,
      "codex": {"event": "SessionStart", "matcher": null}, "copilot": {"event": "SessionStart", "matcher": null}},
     {"name": "hooks/session-start-remote-sync", "kind": "hook", "runner": "looptrack", "event": "SessionStart", "matcher": null, "timeout": 10, "order": 50,
      "codex": {"event": "SessionStart", "matcher": null}, "copilot": {"event": "SessionStart", "matcher": null}},
+
+    {"name": "hooks/pre-compact-instructions", "kind": "hook", "runner": "looptrack", "event": "PreCompact", "matcher": null, "timeout": 10, "order": 10,
+     "codex": null, "copilot": null},
 
     {"name": "hooks/user-prompt-rules", "kind": "hook", "runner": "looptrack", "event": "UserPromptSubmit", "matcher": null, "timeout": 5, "order": 10,
      "codex": {"event": "UserPromptSubmit", "matcher": null}, "copilot": {"event": "UserPromptSubmit", "matcher": null}},

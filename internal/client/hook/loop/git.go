@@ -9,31 +9,38 @@ import (
 // gitDirOf は d から上へたどって最初に見つかる .git（ディレクトリ、または worktree・submodule の .git ファイル）の
 // 作業ツリーのルートと git のディレクトリを返す（無ければ ""）。git を起動しない。
 func gitDirOf(d string) (top, gitDir string) {
+	top, gitDir, _ = gitDirOfChecked(d)
+	return top, gitDir
+}
+
+// gitDirOfChecked は gitDirOf に、.git が見つかったのに読めなかったか（unreadable）を足したもの。
+// 読めない .git ファイル・gitdir: の行の無い .git ファイルは、git でないときと同じ "" を返すが、呼び手は失敗として扱える。
+func gitDirOfChecked(d string) (top, gitDir string, unreadable bool) {
 	d = absClean(d)
 	for {
 		p := filepath.Join(d, ".git")
 		if st, err := os.Stat(p); err == nil {
 			if st.IsDir() {
-				return d, p
+				return d, p, false
 			}
 			b, err := os.ReadFile(p)
 			if err != nil {
-				return "", ""
+				return "", "", true
 			}
 			line := strings.TrimSpace(strings.SplitN(string(b), "\n", 2)[0])
 			rest, ok := strings.CutPrefix(line, "gitdir:")
 			if !ok {
-				return "", ""
+				return "", "", true
 			}
 			g := strings.TrimSpace(rest)
 			if !filepath.IsAbs(g) {
 				g = filepath.Join(d, g)
 			}
-			return d, filepath.Clean(g)
+			return d, filepath.Clean(g), false
 		}
 		parent := filepath.Dir(d)
 		if parent == d {
-			return "", ""
+			return "", "", false
 		}
 		d = parent
 	}
@@ -42,13 +49,19 @@ func gitDirOf(d string) (top, gitDir string) {
 // gitCommonDir は `git -C d rev-parse --git-common-dir` を実パスにしたもの（worktree でも本体と同じ値。git でなければ ""）。
 // d が無ければ存在する親から探す（bash 版と同じ）。
 func gitCommonDir(d string) string {
+	g, _ := gitCommonDirChecked(d)
+	return g
+}
+
+// gitCommonDirChecked は gitCommonDir に、.git が見つかったのに読めなかったか（unreadable）を足したもの（gitDirOfChecked）。
+func gitCommonDirChecked(d string) (common string, unreadable bool) {
 	d = existingDir(d)
 	if d == "" {
-		return ""
+		return "", false
 	}
-	_, g := gitDirOf(d)
+	_, g, bad := gitDirOfChecked(d)
 	if g == "" {
-		return ""
+		return "", bad
 	}
 	// worktree の git のディレクトリ（.git/worktrees/<名前>）は commondir に本体への相対パスを持つ
 	if b, err := os.ReadFile(filepath.Join(g, "commondir")); err == nil {
@@ -59,9 +72,9 @@ func gitCommonDir(d string) string {
 		g = c
 	}
 	if !isDir(g) {
-		return ""
+		return "", false
 	}
-	return realpath(g)
+	return realpath(g), false
 }
 
 // gitTop は `git -C d rev-parse --show-toplevel`（git でなければ ""）。
@@ -110,3 +123,6 @@ func mainWorktreeRoot(d string) string {
 	}
 	return top
 }
+
+// MainWorktreeRoot は mainWorktreeRoot をほかのパッケージから使う口（同じ規則を 2 か所に写さないため）。
+func MainWorktreeRoot(d string) string { return mainWorktreeRoot(d) }

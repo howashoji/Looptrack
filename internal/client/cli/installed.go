@@ -86,6 +86,11 @@ func installKit(root string) *jsonorder.Object {
 	return out
 }
 
+// LoopInstalled は root に loop の kit が入っているか（installKit と同じ控えの loop.installed。無い・読めなければ false）。
+func LoopInstalled(root string) bool {
+	return truthy(asObject(get(installKit(root), "loop", nil)), "installed")
+}
+
 // reportInstall は導入済みをサーバへ知らせ、導入状態を返す（パスは送らない。ディレクトリ名とホスト名だけ）。
 func (c *Ctx) reportInstall(cl *api.Client, agent, trigger string) (*jsonorder.Object, error) {
 	source, files := installFiles(c.Root)

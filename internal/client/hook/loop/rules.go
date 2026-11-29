@@ -60,7 +60,10 @@ func rules(ctx context.Context, ev hookio.Event, mode string) (hookio.Result, er
 		}
 	}
 	lang := e.lang()
-	files, ok := ruleFiles(ev, e, dirArg, lang)
+	files, ok, failed := ruleFiles(ev, e, dirArg, lang)
+	if failed != "" {
+		hookio.NoteFailure(ctx, failed) // 指定の置き場が無い・読めないファイルがある（入れられた分の注入は続ける）
+	}
 	if !ok {
 		return hookio.Result{}, nil
 	}
@@ -73,7 +76,8 @@ func rules(ctx context.Context, ev hookio.Event, mode string) (hookio.Result, er
 
 // ruleFiles は rules のディレクトリの *.md を読む（ディレクトリが無ければ ok = false）。
 // lang が EN なら、同じ名前が <ディレクトリ>/en/ にあればそちらを読む（無ければ正本の日本語）。
-func ruleFiles(ev hookio.Event, e *Env, dirArg string, lang i18n.Lang) ([]ruleFile, bool) {
+// failed は内部の失敗の語（指定したディレクトリが無い・一覧に出たファイルを読めない。無ければ ""）。
+func ruleFiles(ev hookio.Event, e *Env, dirArg string, lang i18n.Lang) (out []ruleFile, ok bool, failed string) {
 	dir := dirArg
 	if dir == "" {
 		dir = e.env("LOOPTRACK_LOOP_RULES_DIR")
@@ -84,25 +88,29 @@ func ruleFiles(ev hookio.Event, e *Env, dirArg string, lang i18n.Lang) ([]ruleFi
 		}
 	}
 	if dir == "" {
-		return embeddedRules(lang), true
+		return embeddedRules(lang), true, ""
 	}
 	dir = e.abs(dir)
 	if !isDir(dir) {
-		return nil, false
+		return nil, false, "rules: dir_missing" // 引数か LOOPTRACK_LOOP_RULES_DIR で指した置き場が無い
 	}
-	var out []ruleFile
 	for _, p := range globMD(dir) {
 		name := filepath.Base(p)
+		read := false
 		for _, c := range RuleFilePaths(dir, name, lang) {
 			t, err := readText(c)
 			if err != nil {
 				continue
 			}
 			out = append(out, ruleFile{name, t})
+			read = true
 			break
 		}
+		if !read {
+			failed = "rules: read_failed" // 一覧に出た正本も訳も読めない
+		}
 	}
-	return out, true
+	return out, true, failed
 }
 
 // RuleFilePaths は rules のディレクトリ dir の name を読む順のパス（EN なら en/ の訳を先に、無ければ正本）。

@@ -101,7 +101,13 @@ func measureStaleBase(ctx context.Context, e *Env, top string) (staleBase, bool)
 	tip := ""
 	for _, c := range staleBaseCandidates(e) {
 		// 存在の確認と先端の SHA を 1 回で取る（先端は「そもそも遅れているか」を見るために要る）
-		if sha, ok := gitLine(ctx, e, top, "rev-parse", "--verify", "--quiet", c+"^{commit}"); ok && sha != "" {
+		sha, code, err := gitLineCode(ctx, e, top, "rev-parse", "--verify", "--quiet", c+"^{commit}")
+		if err != nil || (code != 0 && code != 1) {
+			// git を起動できない・時間切れ・リポジトリとして読めない（128）。基準が無い（1）のとは分けて控える
+			hookio.NoteFailure(ctx, "stale-base: git_failed")
+			return b, false
+		}
+		if code == 0 && sha != "" {
 			b.Ref, tip = c, sha
 			break
 		}
@@ -111,7 +117,9 @@ func measureStaleBase(ctx context.Context, e *Env, top string) (staleBase, bool)
 	}
 	base, ok := gitLine(ctx, e, top, "merge-base", "HEAD", b.Ref)
 	if !ok || base == "" {
-		return b, false // 基準と歴史がつながっていない
+		// 基準と歴史がつながっていない。HEAD がまだ無いリポジトリも 128 で失敗するので、ここは失敗として控えない
+		// （git として動けないリポジトリは、上の rev-parse で先に控えている）
+		return b, false
 	}
 	if base == tip {
 		// 分岐点が基準の先端＝1 コミットも遅れていない。基準そのものが長く動いていないだけなので黙る
@@ -119,13 +127,16 @@ func measureStaleBase(ctx context.Context, e *Env, top string) (staleBase, bool)
 		return b, false
 	}
 	// 分岐点のコミットの日時（%ct）と見出し（%s）を 1 回で読む。欄はタブ区切り。
+	// 分岐点のコミットは merge-base が返したもので、ここで読めないのは内部の失敗（git の失敗・読めない出力）
 	line, ok := gitLine(ctx, e, top, "log", "-1", "--format=%h%x09%ct%x09%s", base)
 	if !ok {
+		hookio.NoteFailure(ctx, "stale-base: git_failed")
 		return b, false
 	}
 	f := tabFields(line, 3)
 	sec, err := strconv.ParseInt(trimSpace(f[1]), 10, 64)
 	if err != nil {
+		hookio.NoteFailure(ctx, "stale-base: git_failed")
 		return b, false
 	}
 	b.Full = base
@@ -175,17 +186,28 @@ func staleBaseName(ctx context.Context, e *Env, top string) string {
 // gitLine は git を dir で動かして最初の行を返す（起動できない・終了コードが 0 でなければ ok = false）。
 // 末尾の空白は落とす（git の書式の最後の欄が空のときに何が起きるかは tabFields のとおり）。
 func gitLine(ctx context.Context, e *Env, dir string, args ...string) (string, bool) {
+	line, code, err := gitLineCode(ctx, e, dir, args...)
+	if err != nil || code != 0 {
+		return "", false
+	}
+	return line, true
+}
+
+// gitLineCode は gitLine に終了コードと起動の誤りを足したもの（起動できない・時間切れは err）。
+// rev-parse --verify と merge-base は「無い」を 1 で、git として動けない（リポジトリでない・壊れている）を 128 で返すので、
+// 呼び手は 0 と 1 のほかを内部の失敗として扱える。
+func gitLineCode(ctx context.Context, e *Env, dir string, args ...string) (string, int, error) {
 	c, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
 	out, code, err := e.run(c, dir, nil, "git", args...)
 	if err != nil || code != 0 {
-		return "", false
+		return "", code, err
 	}
 	line := trimSpaceRight(string(out))
 	if i := strings.IndexAny(line, "\r\n"); i >= 0 {
 		line = line[:i]
 	}
-	return line, true
+	return line, 0, nil
 }
 
 // staleBaseNote は注入する 1 行（作業ツリー名・基点の SHA・遅れの量と、fetch を打たないことの断り）。

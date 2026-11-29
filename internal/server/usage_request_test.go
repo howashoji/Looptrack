@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/url"
@@ -363,8 +364,22 @@ func TestUsageRequestCLI(t *testing.T) {
 	content := filepath.Join(home, "content.json")
 	os.WriteFile(content, []byte(`{"title": "トークンレポート", "sections": [{"heading": "1. 全体サマリー", "paragraphs": ["x"]},
   {"heading": "2. データの限界", "paragraphs": ["y"]}]}`), 0o644)
-	if code, out := runLT("report", "pdf", "--report", reportFile, "--content", content, "--check"); code != 0 || !strings.Contains(out, "検査 OK: 章 10・表 8（合計 1,234 トークン）") {
+	// CLI の usage report --json は要素ごとの bug の件数（bugs_by_harness）を足すので、章と表が 1 つずつ増える
+	if code, out := runLT("report", "pdf", "--report", reportFile, "--content", content, "--check"); code != 0 || !strings.Contains(out, "検査 OK: 章 11・表 9（合計 1,234 トークン）") {
 		t.Errorf("looptrack report pdf --check: %d %s", code, out)
+	}
+	// 増えた 1 つが bug の表であること: 項目を外したサーバの集計そのままの JSON では、以前の章 10・表 8 に戻る
+	var rep map[string]any
+	if err := json.Unmarshal([]byte(out), &rep); err != nil || rep["bugs_by_harness"] == nil {
+		t.Fatalf("usage report --json に bugs_by_harness が無い: %v %s", err, out)
+	}
+	delete(rep, "bugs_by_harness")
+	serverOnly := filepath.Join(home, "report-server.json")
+	if raw, err := json.Marshal(rep); err != nil || os.WriteFile(serverOnly, raw, 0o644) != nil {
+		t.Fatalf("集計 JSON を書けない: %v", err)
+	}
+	if code, out := runLT("report", "pdf", "--report", serverOnly, "--content", content, "--check"); code != 0 || !strings.Contains(out, "検査 OK: 章 10・表 8（合計 1,234 トークン）") {
+		t.Errorf("bugs_by_harness を外した集計の looptrack report pdf --check: %d %s", code, out)
 	}
 	// --from-report の request から request_id を自動で付ける → 依頼が完了
 	if code, out := run("usage", "ledger", "add", "依頼分", "--from-report", reportFile, "--note", "report.pdf"); code != 0 || !strings.Contains(out, "台帳に登録: #1 依頼分") {

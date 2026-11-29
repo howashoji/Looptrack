@@ -6,6 +6,8 @@ import (
 	"encoding/json"
 	"errors"
 	"time"
+
+	"github.com/howashoji/looptrack/internal/domain"
 )
 
 // VerifyResult は verify の 1 コマンドの結果（issue_events kind verify の detail.results[]。DESIGN.md §9-3-3）。
@@ -114,4 +116,34 @@ func BaselineSections(ctx context.Context, q execQuerier, issueID int64) ([]byte
 		return nil, err
 	}
 	return raw, nil
+}
+
+// VerifyRuns はイシューの verify と verify_red（着手時の赤）の記録を古い順に返す（DESIGN.md §9-3-4「着手時の赤」）。
+// 判定（domain.RedFirstCommands）に要るコマンドの文字列と結果だけを読む。
+func VerifyRuns(ctx context.Context, q execQuerier, issueID int64) ([]domain.VerifyRun, error) {
+	rows, err := q.QueryContext(ctx, `SELECT kind, detail FROM issue_events
+ WHERE issue_id = ? AND kind IN ('verify', 'verify_red')
+ ORDER BY at ASC, id ASC`, issueID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []domain.VerifyRun
+	for rows.Next() {
+		var kind string
+		var detail []byte
+		if err := rows.Scan(&kind, &detail); err != nil {
+			return nil, err
+		}
+		var d VerifyDetail
+		if err := json.Unmarshal(detail, &d); err != nil {
+			return nil, err
+		}
+		run := domain.VerifyRun{Red: kind == "verify_red"}
+		for _, r := range d.Results {
+			run.Results = append(run.Results, domain.VerifyRunResult{Command: r.Command, Status: r.Status})
+		}
+		out = append(out, run)
+	}
+	return out, rows.Err()
 }

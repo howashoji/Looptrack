@@ -21,13 +21,20 @@ $ issue usage report --from 2024-04-01 --to '2024-04-30 09:30' --json
       "id": "DEMO-0001",
       "tokens": 123456
     }
-  ]
+  ],
+  "bugs_by_harness": {
+    "error": "API が見つかりません"
+  }
 }
 
 #### stderr
 
-#### requests (1)
+#### requests (2)
 GET /im/api/v1/projects/demo/usage/report?from=2024-04-01&to=2024-04-30+09%3A30
+  Authorization: Bearer imp_golden_token
+  X-Looptrack-Client: cli
+  X-Looptrack-Lang: ja
+GET /im/api/v1/projects/demo/issues?all=1&type=bug  [フィクスチャなし → 404]
   Authorization: Bearer imp_golden_token
   X-Looptrack-Client: cli
   X-Looptrack-Lang: ja

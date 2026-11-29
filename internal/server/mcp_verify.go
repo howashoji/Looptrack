@@ -35,6 +35,8 @@ type reportVerifyIn struct {
 	Workspace  string               `json:"workspace,omitempty" jsonschema:"server.mcp.arg.report_verify.workspace"`
 	// Attachments は記録に付けるエビデンスの添付の ID（CLI の issue attach が返した ID）
 	Attachments []int64 `json:"attachments,omitempty" jsonschema:"server.mcp.arg.report_verify.attachments"`
+	// ExpectFail は着手時の赤（変更の前の失敗）として記録するか（CLI の --expect-fail と同じ。kind verify_red）
+	ExpectFail bool `json:"expect_fail,omitempty" jsonschema:"server.mcp.arg.report_verify.expect_fail"`
 }
 
 // reportVerifyHint は verify_issue の本文の末尾に足す report_verify の使い方。
@@ -80,7 +82,13 @@ func (s *Server) addVerifyMCPTools(srv *mcp.Server, lang i18n.Lang, ro *mcp.Tool
 			for i, r := range in.Results {
 				res[i] = store.VerifyResult{Command: r.Command, Status: r.Status, ExitCode: r.ExitCode, DurationMS: r.DurationMS, OutputTail: r.OutputTail, Cached: r.Cached}
 			}
-			rec, err := s.svc.RecordVerify(ctx, c.actor, pr, row.ID, service.VerifyInput{BodySHA256: in.BodySHA256, Results: res, Host: in.Host, Workspace: in.Workspace, Attachments: in.Attachments}, c.lang)
+			vin := service.VerifyInput{BodySHA256: in.BodySHA256, Results: res, Host: in.Host, Workspace: in.Workspace, Attachments: in.Attachments}
+			var rec *service.VerifyRecord
+			if in.ExpectFail { // 着手時の赤（DESIGN.md §9-3-4）。検査と自己申告の印は通常の記録と同じ
+				rec, err = s.svc.RecordVerifyRed(ctx, c.actor, pr, row.ID, vin, c.lang)
+			} else {
+				rec, err = s.svc.RecordVerify(ctx, c.actor, pr, row.ID, vin, c.lang)
+			}
 			if err != nil {
 				return nil, nil, s.toolError(c.lang, "report_verify", err)
 			}
@@ -92,6 +100,17 @@ func (s *Server) addVerifyMCPTools(srv *mcp.Server, lang i18n.Lang, ro *mcp.Tool
 				"failed": d.Failed, "body_sha256": d.BodySHA256, "self_reported": d.SelfReported, "comment": comment, "usage_notice": notice}
 			if len(d.Attachments) > 0 { // REST の応答と同じく、添付を付けた記録だけ
 				data["attachments"] = d.Attachments
+			}
+			if in.ExpectFail { // 赤の記録だけ（通常の記録の応答はこれまでと同じ）
+				data["expect_fail"] = true
+			}
+			if rec.BudgetNotice != "" { // REST の応答と同じく、上限を超えたイシューだけ（赤の記録にも出す）
+				data["budget_notice"] = rec.BudgetNotice
+				text += "\n" + rec.BudgetNotice
+			}
+			if rec.RepeatNotice != "" { // REST の応答と同じく、連続失敗がしきい値以上のときだけ。本文の末尾にも出す
+				data["repeat_notice"] = rec.RepeatNotice
+				text = withNotice(text, rec.RepeatNotice)
 			}
 			return result(withNotice(text, notice), data), nil, nil
 		})

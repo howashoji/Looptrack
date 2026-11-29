@@ -1,0 +1,19 @@
+# usage-show-budget/ok
+$ issue usage show DEMO-0001
+
+#### exit 0
+
+#### stdout
+DEMO-0001 トークン消費: 合計 123,456（段階 0・対象外 0・不整合 0）
+入力換算 4,200,000（重み 入力 1・出力 5・キャッシュ作成 1.25・キャッシュ読取 0.1）
+上限 3,000,000（usage.budget.default）
+
+#### stderr
+
+#### requests (1)
+GET /im/api/v1/issues/DEMO-0001/usage?project=demo
+  Authorization: Bearer imp_golden_token
+  X-Looptrack-Client: cli
+  X-Looptrack-Lang: ja
+
+#### files (0)

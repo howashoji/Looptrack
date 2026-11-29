@@ -67,6 +67,8 @@ func main() {
 func run(args []string, stdio cli.IO, e env.Env) int {
 	api.Version = version
 	kitinit.Register() // looptrack issue init（cli から kitinit を import すると循環するため、ここで登録する）
+	// looptrack issue failures が読む hook の判定の記録の置き場（hook と同じ解決。cli から loop を import すると循環する）
+	cli.HookLogCandidates = loop.HookLogCandidates
 	// 画面に出す文面の言語。渡された環境（env.Env）から決める（テストが指す環境と食い違わないように）
 	lang := i18n.FromEnv(func(k string) string { return e.Get(k) })
 	if len(args) == 0 || (edition == "desktop" && strings.HasPrefix(args[0], "-psn_")) {

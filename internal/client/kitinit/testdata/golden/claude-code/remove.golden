@@ -124,6 +124,16 @@ init --remove-loop: $TMP/ws
                 "timeout": 10
               }
             ]
+          },
+          {
+            "matcher": "compact",
+            "hooks": [
+              {
+                "type": "command",
+                "command": "looptrack hook session-start-compact --agent claude-code",
+                "timeout": 10
+              }
+            ]
           }
         ],
         "UserPromptSubmit": [
@@ -314,6 +324,17 @@ init --remove-loop: $TMP/ws
                 "type": "command",
                 "command": "looptrack hook pre-tool-subagent-model --agent claude-code",
                 "timeout": 5
+              }
+            ]
+          }
+        ],
+        "PreCompact": [
+          {
+            "hooks": [
+              {
+                "type": "command",
+                "command": "looptrack hook pre-compact-instructions --agent claude-code",
+                "timeout": 10
               }
             ]
           }

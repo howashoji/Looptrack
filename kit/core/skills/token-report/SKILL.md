@@ -52,6 +52,8 @@ $IM usage report --request N                                                   #
   表なら API の `group=label`（MCP の `usage_report` なら `group: "label"`）を使います
 - 依頼の `target`（対象）が「ラベル api」などのときも集計はプロジェクト全体で取ります（サーバは対象で絞りません）。
   本文でその対象に焦点を当て、数表（イシュー別・案件別・ラベル別）で該当する行を示してください
+- `--json` の出力の `bugs_by_harness` は期間の始まりから `data_end` までに起票した bug を欠けていた要素のラベル（`harness:` の 7 語）で CLI が数えたものです。
+  MCP の `usage_report` の集計には入らないので、PDF では表の場所に「件数が無い」と出ます。`error` があれば取れなかった理由です
 
 ### 2. 材料を読む（判断）
 
@@ -73,7 +75,7 @@ $IM usage report --request N                                                   #
     {"heading": "1. 全体サマリー", "paragraphs": ["…"], "bullets": ["…"]},
     {"auto": "summary"},
     {"auto": "by_issue", "limit": 15},
-    {"auto": "by_case"}, {"auto": "by_label"}, {"auto": "by_type"}, {"auto": "by_stage"}, {"auto": "by_client"},
+    {"auto": "by_case"}, {"auto": "by_label"}, {"auto": "by_type"}, {"auto": "by_stage"}, {"auto": "by_client"}, {"auto": "bugs_by_harness"},
     {"auto": "conversations", "limit": 20},
     {"heading": "2. 作業の内訳", "paragraphs": ["…"]},
     {"heading": "3. 関与と AI の挙動への影響", "table": {"columns": ["観点", "好影響", "悪影響", "実測"], "rows": [["…", "…", "…", "…"]]}},
@@ -87,7 +89,7 @@ $IM usage report --request N                                                   #
   表は `columns` と同じ列数の `rows` を持ちます。数値の列を右寄せにするなら `"numeric": [列番号…]`（右寄せの列は折り返さない）。
   ID・状態など折り返させたくない文字の列は `"nowrap": [列番号…]`（列番号は 0 始まり）。表の下の注記は `"notes": […]` です
 - 数表: `{"auto": "<名前>"}` の位置に入ります。名前は `summary`（合計・未帰属・対象外）・`by_issue`・`by_case`（案件別）・`by_label`・`by_type`・`by_stage`・
-  `by_client`・`conversations` です。`limit` で上位 N 件に絞れます（既定は by_issue・conversations が 20）。`heading` で見出しを変えられます。
+  `by_client`・`conversations`・`bugs_by_harness`（欠けていた要素ごとの bug）です。`limit` で上位 N 件に絞れます（既定は by_issue・conversations が 20）。`heading` で見出しを変えられます。
   `auto` を 1 つも書かなければ最初の章の後に全部入ります
 - 見出しに「データの限界」を含む章が無いと `looptrack report pdf` は止まります（下の執筆ルール）
 

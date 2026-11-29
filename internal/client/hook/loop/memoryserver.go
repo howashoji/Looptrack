@@ -154,6 +154,7 @@ func checkServerHandoff(ctx context.Context, ev hookio.Event, e *Env, r, state s
 	lang := e.lang()
 	pass := func(n string) (bool, string, string, bool) { return true, "", n, true }
 	unreachable := func(err error) (bool, string, string, bool) {
+		hookio.NoteFailure(ctx, "handoff: server_failed") // 版の履歴を読めずに通す（止めずに知らせる）
 		return pass(i18n.T(lang, "loop.handoff.server.notice.unreachable", "why", memoryWhy(lang, err)))
 	}
 	m, err := hookMemoryAccess(ev, e, r)
@@ -224,6 +225,7 @@ func sessionStartServerMemories(ctx context.Context, ev hookio.Event, e *Env) ho
 		return pendingSpool(lang, m.SpoolDir(), i18n.T(lang, "loop.handoff.server.spool.why.unreachable"))
 	}
 	unreachable := func(m *cli.MemoryAccess, err error) hookio.Result {
+		hookio.NoteFailure(ctx, "memories: server_failed") // 置き場を server にしたのに読めない（届かない旨の注入は出す）
 		text := i18n.T(lang, "loop.memories.server_unreachable", "why", memoryWhy(lang, err))
 		if m != nil {
 			if p := spoolDirOnly(m); p.left > 0 {

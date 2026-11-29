@@ -46,6 +46,86 @@ looptrack issue init --project demo --url http://127.0.0.1:8090/looptrack --loop
 looptrack issue init --project demo --url http://127.0.0.1:8090/looptrack --remove-loop   # remove loop
 ```
 
+### Counting hook verdicts and bugs
+
+`looptrack issue failures` counts the hook verdicts in a period, by hook and by verdict.
+It also counts the bugs filed in the same period by the label for the missing element, and puts both in one output.
+There are seven labels: `harness:contract`, `harness:map`, `harness:tool`, `harness:state`, `harness:sensor`, `harness:exit` and `harness:wall`.
+
+```bash
+looptrack issue failures                                           # the 30 days up to today (--days N)
+looptrack issue failures --from 2026-11-01 --to 2026-11-30 --json
+```
+
+Hook verdicts are recorded by default. The hooks keep the deny, ask, block, error and timeout verdicts in `hook-log.jsonl` in the state directory, and the record stays on the local machine.
+A line holds seven fields: `ts`, `hook`, `event`, `decision`, `session`, `subagent` and `kind`. The command, the prompt, the wording of the reason and paths are never written.
+`error` also counts the times a hook let things through because of an internal failure, such as a file it could not read or a server it could not reach. `kind` names the failure, and a missing server or git setting is not counted.
+Offline, the hooks that talk to the server record `error` every session and every turn. A line is about 190 bytes, so one generation holds about 5,500 lines.
+To record the pass verdicts too, set `LOOPTRACK_LOOP_HOOK_LOG=1` in the environment of the agent that runs the hooks. With `LOOPTRACK_LOOP_HOOK_LOG=0` nothing is recorded. With no record, the command says there are 0 entries and how to turn recording back on.
+The tally runs locally and sends nothing new to the server. The bug counts are read from the server's issue list; when the server cannot be reached, only the hook tally is shown.
+The output holds counts and nothing else.
+
+### Stopping commands that cannot be undone (loop)
+
+Once an administrator registers patterns in the project rule `irreversible`, the loop git guard stops a Bash command that matches one (`deny`) or asks the user (`ask`).
+How to write the patterns is in [Administration](server/admin.md#irreversible-commands-that-cannot-be-undone).
+The reason for a stop offers two ways forward: the user runs the command themselves, or lets it through with an exemption variable.
+
+| Variable | What it turns off |
+| -- | -- |
+| `LOOPTRACK_LOOP_IRREVERSIBLE_ALLOW` | The check of registered patterns alone |
+| `LOOPTRACK_LOOP_GIT_GUARD_ALLOW` | The git check alone (the pattern check stays) |
+
+Both are space separated, and a word found in the command string exempts it.
+
+The patterns arrive in the response of the SessionStart summary, and a copy is kept on the machine.
+On a day the server cannot be reached, the previous copy is used. With no copy ever kept, the command goes through, and one line saying so appears in place of the summary.
+That line appears only when loop is installed and the server URL, the project and a token are all set.
+
+It works on Claude Code. Codex does not wire the git guard, so nothing is stopped there. Copilot wires it, but the pattern check has not been tried on a real machine.
+In a bypass permissions session `ask` goes through unconfirmed. For anything you want stopped, leave out `decision` so that it stays `deny`.
+
+Some forms are not stopped. Inside `"$(…)"` or backquotes, right after a wrapper not on the list (`caffeinate`, `ssh host`), behind a prefix such as `env -u X`, in `find -exec`, loading with `.` (dot), inside a script or `make`, and through variables and aliases, a command goes through (measured).
+The pattern check has a budget of 2.5 seconds; past it, a pattern `deny` on a command that is not a git command also goes through without printing anything (2.6 seconds for a 2.2 MB command with 52 patterns, measured).
+A script started by an absolute path, through `../`, or with `./` after a `cd`, is stopped if the pattern is written like `^(\S*/)?deploy\.sh\b`.
+The full list is "What the git guard stops and what it does not" in the kit's working discipline (working-discipline.md).
+
+### Confirming edits outside the change scope (loop)
+
+When an issue in progress has a `## Change scope` section in its body, the loop's `pre-tool-scope-guard` asks the user before a file outside that scope is edited (`ask`).
+How to write the section is in [Daily use](daily-use.md#the-change-scope-section).
+
+The check covers tools of the Edit and Write kinds (NotebookEdit and MultiEdit included), and an edit that falls under either of these:
+
+- An edit that matches "do not touch" of any one issue in progress. It is confirmed even when it matches "touch" of another issue
+- An edit that matches "touch" of none of the issues in progress
+
+Nothing is confirmed when no issue is in progress, or when even one issue in progress has no section.
+If an issue in progress lists only "do not touch" and no "touch", an edit that does not match "do not touch" goes through.
+Handoff files, the memory store and looptrack's own state (the completion markers, the task-mode records, `.claude/.looptrack-freshness`, the body work copies in `.claude/.looptrack-work` and the like) are not confirmed.
+Everything else under `.claude/` and `.codex/` (`settings.json`, hook scripts and so on) is confirmed.
+An edit by a subagent is judged against the scope of the issues the parent session has in progress.
+
+The scope is copied to the local machine by the SessionStart summary. After `next`, `status`, `close` and `push`, and after next, set_status and update_issue over MCP, the summary is fetched again before the next edit.
+Once you change the scope, send the body with `looptrack issue push` (update_issue over MCP). The new scope applies from the next edit.
+When the body or the status is changed in the web screens or on another machine, the old scope applies until 10 minutes have passed since the copy was written.
+
+Some forms go through.
+
+- Writes through Bash (a redirection, `sed -i`, `cp`) and file operations over MCP are not looked at
+- It does not work on Codex or Copilot. Neither has `pre-tool-scope-guard` wired
+- In a bypass permissions session `ask` goes through unconfirmed
+- An issue started over another path (CLI against MCP), and one the CLI started under the container's session id, do not count as in progress for this session
+- While fetching the summary again keeps failing, the old scope is used. With no copy and no server in reach, the edit goes through and nothing is shown
+- Starting one issue without a section turns off the scope of the other issues too. When `next` returns such an issue while another issue in progress has a section, it says so in one line. Only issues started in the same conversation count for that note
+- When `next` runs over MCP without the shared key, it cannot tell whether a CLI start belongs to the same conversation, so this note does not appear
+- Whether MultiEdit matches the hook's matcher (`Edit|Write|NotebookEdit`) has not been checked
+
+An edit can wait first. The "changed" mark is kept per project in looptrack's state directory on this machine. Once `next`, `status` or the like runs on this machine, the summary is fetched once before the next edit, even in a project with no sections. Other users and other machines do not set the mark.
+The copy expires after 10 minutes. Even in a project with no sections, and even in a session with no issue in progress, the summary is fetched once every 10 minutes before an edit.
+Nothing is fetched when the server URL or the project is not configured, or for an edit outside the project.
+While the server is down, one edit every 60 seconds waits up to 2.5 seconds.
+
 ## Claude Code
 
 ```bash

@@ -49,5 +49,15 @@
       "Done"
     ],
     "message": "{id} の「## 受け入れ条件」が起票の雛形のままです（中身のある項目が 1 つもありません。docs/projects/example.md 運用ルール 10）。\n\n「{status}」にする前に、何をもって完了とするかを本文に書いてください。\n\n  {command}\n\n受け入れ条件を書けない種類のイシュー（記録・調査のみ 等）は、理由を付けて上書きできます。\n例: looptrack issue close {id} --override \"記録のみのイシューのため受け入れ条件なし\""
-  }
+  },
+  "irreversible": [
+    {
+      "pattern": "^deploy/deploy\\.sh\\b",
+      "message": "本番への配置は利用者が自分で実行します。"
+    },
+    {
+      "pattern": "^gh release create\\b",
+      "decision": "ask"
+    }
+  ]
 }

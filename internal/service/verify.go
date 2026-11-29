@@ -171,12 +171,68 @@ func (s *Service) Next(ctx context.Context, a Actor, p store.Project, opt NextOp
 	if len(plan.Commands) > 0 {
 		res.Verify = plan
 	}
+	var problems []i18n.Msg
+	res.ChangeScope, problems = domain.ChangeScopeOf(res.Issue.Row.Doc.BodyMain)
+	for _, m := range problems {
+		res.ChangeScopeProblems = append(res.ChangeScopeProblems, m.In(a.Lang))
+	}
+	if res.ChangeScope == nil {
+		res.ChangeScopeNotice = s.changeScopeNotice(ctx, a, p, res)
+	}
 	digests, err := s.LatestDigests(ctx, a, p, []string{res.Issue.Item.ID})
 	if err != nil {
 		return nil, err
 	}
 	res.LatestDigest = digests[res.Issue.Item.ID]
 	return res, nil
+}
+
+// changeScopeNotice は、節の無いイシューを返すときに、自分のほかの着手中のイシュー（others・束ね・型の対象外）の
+// どれかに変更範囲の節があれば知らせを返す。hook は節の無い着手中のイシューが 1 件でもあると何も確かめないので、
+// 黙ってほかの範囲が効かなくなるのを防ぐ。読むのは着手中の数件の本文だけ（読めなければ知らせない）。
+func (s *Service) changeScopeNotice(ctx context.Context, a Actor, p store.Project, res *NextResult) string {
+	// hook が見るのは要求のセッションが着手したもの（summary の own_session と同じ判定）だけ
+	own, err := s.ownSessionStarts(ctx, a, p)
+	if err != nil || !own[res.Issue.Item.ID] {
+		return ""
+	}
+	var withScope []string
+	for _, id := range append(append(append([]string{}, res.Others...), res.Containers...), res.OutsideTypes...) {
+		if !own[id] {
+			continue
+		}
+		row, err := store.FindIssue(ctx, s.DB, id, p.ID, false)
+		if err != nil {
+			continue
+		}
+		doc, err := store.LoadDocument(ctx, s.DB, row.ID)
+		if err != nil {
+			continue
+		}
+		if sc, _ := domain.ChangeScopeOf(doc.Doc.BodyMain); sc != nil {
+			withScope = append(withScope, id)
+		}
+	}
+	if len(withScope) == 0 {
+		return ""
+	}
+	return i18n.T(a.Lang, "server.api.next.change_scope_missing_note", "id", res.Issue.Item.ID, "ids", strings.Join(withScope, ", "))
+}
+
+// ownSessionStarts は要求のセッションが In Progress にしたイシューの表示 ID（StartRelation が StartOwn のもの。
+// summary の own_session と同じ判定）。
+func (s *Service) ownSessionStarts(ctx context.Context, a Actor, p store.Project) (map[string]bool, error) {
+	starters, err := store.InProgressStarters(ctx, s.DB, p.ID)
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]bool{}
+	for _, st := range starters {
+		if StartRelation(a, st) == StartOwn {
+			out[st.DisplayID] = true
+		}
+	}
+	return out, nil
 }
 
 // VerifyInput は verify の記録の要求（POST /issues/{id}/verify）。
@@ -195,6 +251,10 @@ var verifyStatuses = []string{"ok", "fail", "timeout", "skipped"}
 type VerifyRecord struct {
 	Issue  *Issue
 	Detail store.VerifyDetail
+	// BudgetNotice は、イシューの消費が usage.budget の上限を超えていれば載る知らせ（止めない。StatusResult と同じ文面）
+	BudgetNotice string
+	// RepeatNotice は同じコマンドの連続失敗がしきい値以上になったときの知らせ（repeatfail.go。止めない。無ければ空）
+	RepeatNotice string
 }
 
 // RecordVerify は CLI（または MCP の report_verify）が手元で実行した結果を、コメントと issue_events kind verify として 1 トランザクションで残す。
@@ -203,6 +263,10 @@ type VerifyRecord struct {
 // ⑤ 添付の ID（エビデンス）はそのイシューの消去していない添付だけ（detail.attachments に残す）。拒否したときは何も記録しない。
 // lang は記録した利用者の言語（コメントの文面がこれで決まる。DB に残る文面は書いた利用者の言語・DESIGN §9-6。Create と同じく呼ぶ側が渡す）。
 func (s *Service) RecordVerify(ctx context.Context, a Actor, p store.Project, issueID int64, in VerifyInput, lang i18n.Lang) (*VerifyRecord, error) {
+	return s.recordVerify(ctx, a, p, issueID, in, lang, false)
+}
+
+func (s *Service) recordVerify(ctx context.Context, a Actor, p store.Project, issueID int64, in VerifyInput, lang i18n.Lang, red bool) (*VerifyRecord, error) {
 	if strings.TrimSpace(in.BodySHA256) == "" {
 		return nil, errm(Invalid, "invalid_argument", i18n.M("service.err.invalid.body_sha_required"))
 	}
@@ -238,13 +302,19 @@ func (s *Service) RecordVerify(ctx context.Context, a Actor, p store.Project, is
 		if !sameCommands(cmds, in.Results) {
 			return change{}, errm(Invalid, "verify_commands_mismatch", i18n.M("service.err.verify_mismatch", "id", cur.ID, "n", len(cmds), "command", domain.VerifyCommand(cur.ID)))
 		}
+		if red && redCount(in.Results) == 0 {
+			return change{}, errm(Invalid, "verify_red_none_failed", i18n.M("service.err.verify_red_none_failed", "id", cur.ID, "command", domain.VerifyCommand(cur.ID)))
+		}
 		refs, err := attachmentRefs(ctx, tx, issueID, in.Attachments)
 		if err != nil {
 			return change{}, err
 		}
 		detail = newVerifyDetail(sum, host, workspace, a.Via == "mcp", in.Results)
 		detail.Attachments = refs
-		text := verifyComment(lang, detail) // 添付はコメントの本文に書かない（本文はこれまでと同じ）
+		kind, text := "verify", verifyComment(lang, detail) // 添付はコメントの本文に書かない（本文はこれまでと同じ）
+		if red {
+			kind, text = "verify_red", verifyRedComment(lang, detail)
+		}
 		if v := rules.CheckText(a.Lang, cur.ID, "", text); v != nil {
 			return change{}, ruleError(v)
 		}
@@ -254,12 +324,16 @@ func (s *Service) RecordVerify(ctx context.Context, a Actor, p store.Project, is
 		if err != nil {
 			return change{}, err
 		}
-		return change{kind: "verify", detail: m}, nil
+		return change{kind: kind, detail: m}, nil
 	})
 	if err != nil {
 		return nil, err
 	}
-	return &VerifyRecord{Issue: it, Detail: detail}, nil
+	rec := &VerifyRecord{Issue: it, Detail: detail}
+	// 記録は状態を変えないので、いまの状態を変更先として渡す（クローズ済み・In Review のイシューには出さない）
+	rec.BudgetNotice = s.budgetNoticeSafe(ctx, a.Lang, rules, p, it, it.Item.Status)
+	rec.RepeatNotice = s.repeatNotice(ctx, a.Lang, rules, issueID, it.Item.ID, red) // 読めなくても記録は確定済みなので返す
+	return rec, nil
 }
 
 // newVerifyDetail は記録の detail を組み立てる: 出力をマスクして切り、成功・失敗を数え、
@@ -336,13 +410,20 @@ func seconds(lang i18n.Lang, ms int64) string {
 // 結果キャッシュの印があった記録も同じ形で注記する（「検証コマンド（結果キャッシュあり）: …」）。
 // 印と成否の件数は、画面・MCP・summary に出す直近の記録の行と同じ対訳を使う（同じものに別の語を作らない）。
 func verifyComment(lang i18n.Lang, d store.VerifyDetail) string {
+	counts := i18n.T(lang, "service.verify.last.passed", "passed", d.Passed, "total", len(d.Results))
+	if d.Failed > 0 {
+		counts = i18n.T(lang, "service.verify.last.passed_failed", "passed", d.Passed, "total", len(d.Results), "failed", d.Failed)
+	}
+	return verifyCommentWith(lang, d, nil, counts)
+}
+
+func verifyCommentWith(lang i18n.Lang, d store.VerifyDetail, notes []string, counts string) string {
 	var total int64
 	for _, r := range d.Results {
 		total += r.DurationMS
 	}
 	join := func(a, b string) string { return i18n.T(lang, "service.verify.comment.join", "a", a, "b", b) }
 	title := i18n.T(lang, "service.verify.comment.title")
-	var notes []string
 	if d.SelfReported {
 		notes = append(notes, i18n.T(lang, "service.verify.last.self_reported"))
 	}
@@ -355,10 +436,6 @@ func verifyComment(lang i18n.Lang, d store.VerifyDetail) string {
 			note = join(note, n)
 		}
 		title = i18n.T(lang, "service.verify.comment.title_note", "note", note)
-	}
-	counts := i18n.T(lang, "service.verify.last.passed", "passed", d.Passed, "total", len(d.Results))
-	if d.Failed > 0 {
-		counts = i18n.T(lang, "service.verify.last.passed_failed", "passed", d.Passed, "total", len(d.Results), "failed", d.Failed)
 	}
 	var b strings.Builder
 	b.WriteString(i18n.T(lang, "service.verify.comment.summary", "title", title, "counts", counts, "secs", seconds(lang, total), "sha", d.BodySHA256[:8]))

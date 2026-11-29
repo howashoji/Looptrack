@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/howashoji/looptrack/internal/client/api"
+	"github.com/howashoji/looptrack/internal/client/cli"
 	"github.com/howashoji/looptrack/internal/client/session"
 	"github.com/howashoji/looptrack/internal/hookio"
 )
@@ -67,14 +68,19 @@ func SessionBind(ctx context.Context, c *Call, ev hookio.Event) (hookio.Result, 
 	}
 	body := map[string]string{"tool_use_id": ev.Tool.UseID, "session_id": sid}
 	done := make(chan struct{})
+	var sendErr error
 	go func() {
 		defer close(done)
 		defer hookio.Recover(nil, nil)
-		// 結果は見ない（届かない・拒否・古いサーバのどれでも、呼び出しは従来どおりに戻るだけ）
-		_, _ = cl.Do(api.Request{Method: "POST", Path: "/projects/" + api.PathEscape(slug) + "/session-binds", Body: body})
+		// 結果は呼び出しを変えない（届かない・拒否・古いサーバのどれでも、呼び出しは従来どおりに戻るだけ）
+		_, sendErr = cl.Do(api.Request{Method: "POST", Path: "/projects/" + api.PathEscape(slug) + "/session-binds", Body: body})
 	}()
 	select {
 	case <-done:
+		if cli.IsMemoryUnreachable(sendErr) {
+			// 届かない（接続の失敗・時間切れ・5xx）と結び付けられない。拒否（4xx）と古いサーバはサーバが答えたので控えない
+			hookio.NoteFailure(ctx, "session-bind: unreachable")
+		}
 	case <-ctx.Done():
 	}
 	return hookio.Result{}, nil

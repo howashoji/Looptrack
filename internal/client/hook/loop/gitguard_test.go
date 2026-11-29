@@ -1,6 +1,10 @@
 package loop
 
-import "testing"
+import (
+	"runtime"
+	"strings"
+	"testing"
+)
 
 func TestPreToolGitGuard(t *testing.T) {
 	run := func(cmd string, env map[string]string) func(*sandbox) call {
@@ -20,6 +24,10 @@ func TestPreToolGitGuard(t *testing.T) {
 		return func(s *sandbox) call { return b(f(s))(s) }
 	}
 	ask, quiet, deny := wantAsk, wantQuiet, wantDeny
+	// q は git の引数に埋めるパスを一重引用符で囲む。引用符で囲まない Windows のパス（`D:\…`）は posix の分け方で
+	// `\` がエスケープとして食われ、どの作業ツリーかを確かめられないので外として扱われる。囲まないと、ほかの作業ツリーを
+	// 指す場面が「作業ツリーを見分けた」からではなく「パスが崩れた」から deny になり、Windows では見分ける経路を通らない。
+	q := func(p string) string { return "'" + p + "'" }
 
 	scenario{
 		name: "巻き込みと取り返しのつかない git の操作を止める",
@@ -91,7 +99,7 @@ func TestPreToolGitGuard(t *testing.T) {
 				mk: b("git restore --source=HEAD --staged --worktree internal/client/hook/loop/gates.go"), want: deny},
 			{name: "回帰: git -C <ほかのセッションの作業ツリー> checkout .",
 				mk: bp(func(s *sandbox) string {
-					return "git -C " + s.p("proj", ".claude", "worktrees", "other") + " checkout ."
+					return "git -C " + q(s.p("proj", ".claude", "worktrees", "other")) + " checkout ."
 				}), want: deny},
 
 			// 位置引数だけのパス指定（実在するものはパス、しないものはブランチ）
@@ -128,28 +136,58 @@ func TestPreToolGitGuard(t *testing.T) {
 			// ── ほかの作業ツリーを指す -C / --work-tree / --git-dir ────────────────
 			{name: "git -C <ほかの作業ツリー> add -A（プロジェクトの中でも別の作業ツリー）",
 				mk: bp(func(s *sandbox) string {
-					return "git -C " + s.p("proj", ".claude", "worktrees", "other") + " add -A"
+					return "git -C " + q(s.p("proj", ".claude", "worktrees", "other")) + " add -A"
 				}), want: deny},
+			// 自分で作った作業ツリーへ書く AI が止まったまま進めないので、deny の理由に通し方（cd してから -C なし）を出す。
+			// 通す側は広げない（作った人を区別しない）。対照として reset --hard の deny と、いまの作業ツリーの絶対パスが通ることを置く。
+			{name: "git -C <ほかの作業ツリー> commit の deny の理由に cd してからの書き方が出る",
+				mk: bp(func(s *sandbox) string {
+					return "git -C " + q(s.p("proj", ".claude", "worktrees", "other")) + ` commit -m "x"`
+				}), want: func(t *testing.T, s *sandbox, g got) {
+					t.Helper()
+					wantDeny(t, s, g)
+					if !strings.Contains(g.res.Deny, "`cd`") || !strings.Contains(g.res.Deny, "`-C` を付けずに") {
+						t.Errorf("deny の理由に cd してから -C を付けずに実行する書き方が無い: %q", g.res.Deny)
+					}
+				}},
+			{name: "git -C <ほかの作業ツリー> reset --hard は deny のまま", mk: bp(func(s *sandbox) string {
+				return "git -C " + q(s.p("proj", ".claude", "worktrees", "other")) + " reset --hard"
+			}), want: deny},
+			{name: "git -C <いまの作業ツリーの絶対パス> commit は通す", mk: bp(func(s *sandbox) string {
+				return "git -C " + q(s.p("proj")) + ` commit -m "x"`
+			}), want: quiet},
+			// 引用符で囲まないいまの作業ツリー: posix のパス（/…）は崩れないので通す。Windows のパス（D:\…）は区切りが食われて
+			// 確かめられないので外として扱う（fail-closed。Git Bash でも git には区切りの消えたパスが渡る）
+			{name: "git -C <いまの作業ツリーの絶対パス・引用符なし> commit（Windows では外として扱う）", mk: bp(func(s *sandbox) string {
+				return "git -C " + s.p("proj") + ` commit -m "x"`
+			}), want: func(t *testing.T, s *sandbox, g got) {
+				t.Helper()
+				if runtime.GOOS == "windows" {
+					wantDeny(t, s, g)
+					return
+				}
+				wantQuiet(t, s, g)
+			}},
 			{name: "git -C <プロジェクトの外> add -A", mk: bp(func(s *sandbox) string {
-				return "git -C " + s.p("outside") + " add -A"
+				return "git -C " + q(s.p("outside")) + " add -A"
 			}), want: deny},
 			{name: "git --work-tree=<ほかの作業ツリー> commit", mk: bp(func(s *sandbox) string {
-				return "git --work-tree=" + s.p("proj", ".claude", "worktrees", "other") + ` commit -m "x"`
+				return "git --work-tree=" + q(s.p("proj", ".claude", "worktrees", "other")) + ` commit -m "x"`
 			}), want: deny},
 			{name: "git --git-dir <ほかの作業ツリーの .git> stash", mk: bp(func(s *sandbox) string {
-				return "git --git-dir " + s.p("proj", ".claude", "worktrees", "other", ".git") + " stash"
+				return "git --git-dir " + q(s.p("proj", ".claude", "worktrees", "other", ".git")) + " stash"
 			}), want: deny},
 			{name: "git -C <ほかの作業ツリー> status は通す（読むだけ）", mk: bp(func(s *sandbox) string {
-				return "git -C " + s.p("proj", ".claude", "worktrees", "other") + " status --short"
+				return "git -C " + q(s.p("proj", ".claude", "worktrees", "other")) + " status --short"
 			}), want: quiet},
 			{name: "git -C <ほかの作業ツリー> log は通す", mk: bp(func(s *sandbox) string {
-				return "git -C " + s.p("proj", ".claude", "worktrees", "other") + " log --oneline -1"
+				return "git -C " + q(s.p("proj", ".claude", "worktrees", "other")) + " log --oneline -1"
 			}), want: quiet},
 			{name: "git -C <ほかの作業ツリー> branch --show-current は通す", mk: bp(func(s *sandbox) string {
-				return "git -C " + s.p("proj", ".claude", "worktrees", "other") + " branch --show-current"
+				return "git -C " + q(s.p("proj", ".claude", "worktrees", "other")) + " branch --show-current"
 			}), want: quiet},
 			{name: "git -C <ほかの作業ツリー> stash list は通す", mk: bp(func(s *sandbox) string {
-				return "git -C " + s.p("proj", ".claude", "worktrees", "other") + " stash list"
+				return "git -C " + q(s.p("proj", ".claude", "worktrees", "other")) + " stash list"
 			}), want: quiet},
 			{name: "git -C <同じ作業ツリーの中のディレクトリ> commit は通す", mk: b(`git -C internal commit -m "x"`), want: quiet},
 			{name: "git -C . add -A は巻き込みのまま（外ではない）", mk: b("git -C . add -A"), want: ask},

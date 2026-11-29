@@ -15,7 +15,11 @@ import (
 )
 
 // AutoTables は本文の {"auto": …} に書ける数表の名前（並びは既定で入れる順）。
-var AutoTables = []string{"summary", "by_issue", "by_case", "by_label", "by_type", "by_stage", "by_client", "conversations"}
+// bugs_by_harness だけはサーバの集計ではなく、looptrack issue usage report --json が手元で足した項目から作る。
+var AutoTables = []string{"summary", "by_issue", "by_case", "by_label", "by_type", "by_stage", "by_client", "conversations", BugsTable}
+
+// BugsTable は「欠けていた要素ごとの bug」の数表の名前（集計 JSON の項目の名前と同じ）。
+const BugsTable = "bugs_by_harness"
 
 var defaultLimits = map[string]int{"by_issue": 20, "conversations": 20}
 
@@ -319,6 +323,10 @@ func AutoTable(lang i18n.Lang, report any, name string, limit any) (heading stri
 		cols := append(append([]string{i18n.T(lang, "report.col.item")}, tokenColumns(lang)...), i18n.T(lang, "report.col.stages"))
 		return i18n.T(lang, "report.heading.summary"), table(cols, rows, 1, len(cols)-1, []int{0}, notes), nil
 	}
+	if name == BugsTable {
+		t, _ := bugsTable(lang, report)
+		return i18n.T(lang, "report.heading.bugs_by_harness"), t, nil
+	}
 	items, note, err := limited(lang, list(get(report, name)), name, limit)
 	if err != nil {
 		return "", nil, err
@@ -466,6 +474,9 @@ func Build(lang i18n.Lang, report, content any) ([]Block, error) {
 	if !hasAuto { // 数表の位置の指定が無ければ最初の章の後に全部入れる
 		all := append([]any{}, sections[:1]...)
 		for _, a := range AutoTables {
+			if a == BugsTable && !has(report, BugsTable) {
+				continue // 項目の無い集計 JSON（サーバの集計そのまま）では、以前と同じ数表だけを入れる
+			}
 			all = append(all, obj{"auto": a})
 		}
 		sections = append(all, sections[1:]...)
@@ -479,7 +490,11 @@ func Build(lang i18n.Lang, report, content any) ([]Block, error) {
 			}
 			blocks = append(blocks, Block{Kind: Heading, Text: str(or(get(sec, "heading"), heading))})
 			if len(t.Rows) == 0 {
-				blocks = append(blocks, Block{Kind: Paragraph, Text: i18n.T(lang, "report.body.no_rows")})
+				text := i18n.T(lang, "report.body.no_rows")
+				if get(sec, "auto") == BugsTable {
+					_, text = bugsTable(lang, report) // 取れなかった理由を表の場所に書く
+				}
+				blocks = append(blocks, Block{Kind: Paragraph, Text: text})
 				continue
 			}
 			blocks = append(blocks, Block{Kind: TableKind, Table: t})
