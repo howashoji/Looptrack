@@ -34,7 +34,7 @@ What loop adds:
 | Runaway background processes | Finds child processes the session left running and reports them |
 | Changes to another repository or project | Asks the user before making them |
 
-The rule texts ship in both English and Japanese, and the hooks pick one at run time.
+The rule texts come in English and Japanese. `looptrack issue init` places only the one in the language of the installation, so run it again after changing the language.
 Confirm mode reacts to requests in English (check, investigate, review, … / implement, fix, add, …) and in Japanese (「確認して」 / 「実装して」). If a request contains both, the Japanese words win.
 Want your own phrasing? Add patterns through `LOOPTRACK_LOOP_TASK_MODE_INVEST_RE` and `LOOPTRACK_LOOP_TASK_MODE_EXEC_RE` in the `env` of your agent settings.
 One catch: these are Go regular expressions (RE2), so lookahead and lookbehind such as `(?!…)` aren't supported. The same goes for `LOOPTRACK_LOOP_RUNAWAY_ALLOW` (processes to exempt from the runaway check). A pattern that can't be read is ignored, and only the default words apply. When that happens, the hook shows the variable name and the error as a message.
@@ -57,10 +57,10 @@ looptrack issue failures                                           # the 30 days
 looptrack issue failures --from 2026-11-01 --to 2026-11-30 --json
 ```
 
-Hook verdicts are recorded by default. The hooks keep the deny, ask, block, error and timeout verdicts in `hook-log.jsonl` in the state directory, and the record stays on the local machine.
+Hook verdicts are recorded by default. The hooks keep the deny, ask and block verdicts in `hook-log.jsonl` in the state directory, and the error and timeout verdicts in `hook-log-errors.jsonl` next to it. The record stays on the local machine.
 A line holds seven fields: `ts`, `hook`, `event`, `decision`, `session`, `subagent` and `kind`. The command, the prompt, the wording of the reason and paths are never written.
 `error` also counts the times a hook let things through because of an internal failure, such as a file it could not read or a server it could not reach. `kind` names the failure, and a missing server or git setting is not counted.
-Offline, the hooks that talk to the server record `error` every session and every turn. A line is about 190 bytes, so one generation holds about 5,500 lines.
+Offline, the hooks that talk to the server record `error` every session and every turn. Because `error` and `timeout` have their own file, these lines cannot push out the `deny` and `ask` lines. Each file is rotated separately, and `looptrack issue failures` reads both. A line is about 190 bytes, so one generation holds about 5,500 lines.
 To record the pass verdicts too, set `LOOPTRACK_LOOP_HOOK_LOG=1` in the environment of the agent that runs the hooks. With `LOOPTRACK_LOOP_HOOK_LOG=0` nothing is recorded. With no record, the command says there are 0 entries and how to turn recording back on.
 The tally runs locally and sends nothing new to the server. The bug counts are read from the server's issue list; when the server cannot be reached, only the hook tally is shown.
 The output holds counts and nothing else.

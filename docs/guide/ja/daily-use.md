@@ -213,6 +213,8 @@ looptrack issue attachment get 12 --out ./evidence/           # 添付の本体�
 本文に検証コマンドがあるイシューは、いまの本文に対する最新の verify の記録に添付が無いとサーバが Done を拒否します。記録そのものが無いときも同じです。
 `verify` に `--attach-output` か `--attach` を付けて実行すれば通ります。`issue attach` だけで付けた添付は verify の記録に付かないので、この条件を満たしません。
 プロジェクトでこの網を切るにはプロジェクト別ルールの `verify.require_evidence` を `false` にします（[管理者の手引き](server/admin.md#プロジェクト別ルールの設定)）。
+検証コマンドが無い bug は拒否されません。添付も verify の記録も無いまま In Review か Done にすると、注意の行が返ります。
+`issue attach` で添付するか節を書いて `verify --attach-output` で記録すると次からは出ません。
 
 ## コメントの型
 
@@ -369,14 +371,16 @@ export LOOPTRACK_LANG=ja                 # このシェルの間
 | 順 | コマンドライン | 画面・MCP |
 | -- | -- | -- |
 | 1 | `LOOPTRACK_LANG` | URL の `?lang=ja` / `?lang=en`（その要求だけ） |
-| 2 | `LC_ALL` → `LC_MESSAGES` → `LANG` | `LOOPTRACK_LANG`（CLI が明示の指定として送る） |
-| 3 | 英語 | `/account` で選ぶ「表示の言語」（設定なしにもできる） |
-| 4 | — | `Accept-Language` |
+| 2 | サーバが宣言した表示の言語（hook は CLI がそのサーバから最後に受け取った言語） | `LOOPTRACK_LANG`（CLI が明示の指定として送る） |
+| 3 | `LC_ALL` → `LC_MESSAGES` → `LANG` | `/account` で選ぶ「表示の言語」（設定なしにもできる） |
+| 4 | 英語 | `Accept-Language` |
 | 5 | — | 英語 |
 
 `/account` の「表示の言語」を選んでおけば、ヘッダを送れない MCP の接続でもその言語で返ってきます。
 「設定なし」に戻すと、これまでどおりブラウザや端末の設定に従います。
 
 AI が読む文も同じです。MCP の `instructions`・`guide` の本文・ツールの説明は、接続ごとに同じ順で言語が決まります。
-プロジェクトに配る rules は日英の両方を置き、hook が実行時に上と同じ順で選びます。
-skill だけは違います。`looptrack issue init` が導入時の言語の 1 本だけを置くので、言語を変えたら `looptrack issue init` をもう一度実行してください。
+プロジェクトに配る rules と skill は、`looptrack issue init` が導入時の言語（hook の文面と同じ決め方で、導入する接続先について決まる）の 1 本だけを置きます。
+言語を変えたら `looptrack issue init` をもう一度実行してください。
+hook の文面の言語は、hook が実行時に上と同じ順で選びます。
+hook はサーバに問い合わせないので、CLI が `LOOPTRACK_API_URL` のサーバから最後に受け取った表示の言語を使います。`LANG` の無いデスクトップアプリのセッションでも効きます。`LANG` より強いので、hook だけを英語にしたいときは `LOOPTRACK_LANG=en` を指定してください。

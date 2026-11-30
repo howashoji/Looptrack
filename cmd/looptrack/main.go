@@ -83,7 +83,8 @@ func run(args []string, stdio cli.IO, e env.Env) int {
 	case "issue":
 		return cli.Main(args[1:], stdio, e)
 	case "hook":
-		// 名前が無い・知らない名前も loop.Main が何もせず 0 で返す（fail-open）
+		// 名前が無い・知らない名前は loop.Main が何も出さず 0 で返す（fail-open）。名前なしは記録も stdin の読み取りもしない。
+		// 知らない名前（空でない）は error として判定の記録に残る
 		name := ""
 		if len(args) > 1 {
 			name = args[1]

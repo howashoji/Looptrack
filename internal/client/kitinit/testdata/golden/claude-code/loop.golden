@@ -8,11 +8,6 @@ kit の取得元: 実行ファイルに埋め込んだ kit（looptrack dev）
 配線: looptrack hook <名前> --agent <AI>
 導入セット: core + loop（hook 25 本を配線）
   作成         .claude/rules/looptrack-loop/background-process.md
-  作成         .claude/rules/looptrack-loop/en/background-process.md
-  作成         .claude/rules/looptrack-loop/en/iteration-discipline.md
-  作成         .claude/rules/looptrack-loop/en/output-discipline.md
-  作成         .claude/rules/looptrack-loop/en/secrets-discipline.md
-  作成         .claude/rules/looptrack-loop/en/working-discipline.md
   作成         .claude/rules/looptrack-loop/iteration-discipline.md
   作成         .claude/rules/looptrack-loop/output-discipline.md
   作成         .claude/rules/looptrack-loop/secrets-discipline.md
@@ -77,11 +72,6 @@ verify: 配線 35 件・looptrack dev（headless・test）・rules の注入 3 �
       }
     }
 .claude/rules/looptrack-loop/background-process.md (0644) = kit kit/loop/rules/background-process.md
-.claude/rules/looptrack-loop/en/background-process.md (0644) = kit kit/loop/rules/en/background-process.md
-.claude/rules/looptrack-loop/en/iteration-discipline.md (0644) = kit kit/loop/rules/en/iteration-discipline.md
-.claude/rules/looptrack-loop/en/output-discipline.md (0644) = kit kit/loop/rules/en/output-discipline.md
-.claude/rules/looptrack-loop/en/secrets-discipline.md (0644) = kit kit/loop/rules/en/secrets-discipline.md
-.claude/rules/looptrack-loop/en/working-discipline.md (0644) = kit kit/loop/rules/en/working-discipline.md
 .claude/rules/looptrack-loop/iteration-discipline.md (0644) = kit kit/loop/rules/iteration-discipline.md
 .claude/rules/looptrack-loop/output-discipline.md (0644) = kit kit/loop/rules/output-discipline.md
 .claude/rules/looptrack-loop/secrets-discipline.md (0644) = kit kit/loop/rules/secrets-discipline.md

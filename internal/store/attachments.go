@@ -91,6 +91,13 @@ func IssueAttachments(ctx context.Context, q execQuerier, issueID int64) ([]Atta
 	return scanAttachments(q.QueryContext(ctx, "SELECT "+attachmentColumns+attachmentFrom+" WHERE a.issue_id = ? ORDER BY a.id", issueID))
 }
 
+// HasIssueAttachment はイシューに添付が 1 件以上あるか（消去済みも含む。添付したという事実を見る）。
+func HasIssueAttachment(ctx context.Context, q execQuerier, issueID int64) (bool, error) {
+	var n int
+	err := q.QueryRowContext(ctx, "SELECT COUNT(*) FROM attachments a WHERE a.issue_id = ?", issueID).Scan(&n)
+	return n > 0, err
+}
+
 // ProjectAttachments はプロジェクトの添付を id の順に返す（消去済みも含む。transfer の書き出しが使う）。
 func ProjectAttachments(ctx context.Context, q execQuerier, projectID int64) ([]Attachment, error) {
 	return scanAttachments(q.QueryContext(ctx, "SELECT "+attachmentColumns+attachmentFrom+" WHERE a.project_id = ? ORDER BY a.id", projectID))

@@ -346,6 +346,56 @@ func TestHandoff(t *testing.T) {
 		steps: []step{
 			{name: "判定コマンドが 1（古い）なら差し戻す", do: putMarker("c1"), mk: cmdStop("c1", "exit 1"), want: wantStop("BLOCK")},
 			{name: "判定コマンドが 3（判定できない）なら通す", mk: cmdStop("c1", "exit 3"), want: wantQuiet},
+			{name: "1（古い）のとき、標準出力の理由を差し戻しの文に添える（マスクも確かめる）",
+				do: putMarker("c3"),
+				mk: cmdStop("c3", `echo "引き継ぎが指す master: aaa / 到達点: bbb"; echo "token=hunter2secret"; exit 1`),
+				want: func(t *testing.T, s *sandbox, g got) {
+					wantStop("BLOCK")(t, s, g)
+					for _, w := range []string{"判定コマンド（LOOPTRACK_LOOP_HANDOFF_CHECK_CMD）が「古い」と返しました\n  引き継ぎが指す master: aaa / 到達点: bbb", "token=***"} {
+						if !strings.Contains(g.res.Block, w) {
+							t.Errorf("差し戻しの文に「%s」が無い:\n%s", w, g.res.Block)
+						}
+					}
+					if strings.Contains(g.res.Block, "hunter2secret") {
+						t.Errorf("資格情報がマスクされていない:\n%s", g.res.Block)
+					}
+				}},
+			{name: "色つき（ANSI）の出力と単独の \\r は取り除いて添える（対照: 文字そのものは残る）",
+				mk: cmdStop("c3", `printf '\033[31mred\033[0m line\rtail\n\033]0;title\007ok\r\n'; exit 1`),
+				want: func(t *testing.T, s *sandbox, g got) {
+					wantStop("BLOCK")(t, s, g)
+					if !strings.Contains(g.res.Block, "\n  red linetail\n  ok") {
+						t.Errorf("文字が残っていない:\n%q", g.res.Block)
+					}
+					if strings.ContainsAny(g.res.Block, "\x1b\r\x07") {
+						t.Errorf("制御文字が残った:\n%q", g.res.Block)
+					}
+				}},
+			{name: "出力が空（空白だけ）なら従来の文面のまま",
+				mk: cmdStop("c3", `printf ' \n\n'; exit 1`),
+				want: func(t *testing.T, s *sandbox, g got) {
+					wantStop("BLOCK")(t, s, g)
+					if !strings.Contains(g.res.Block, "と返しました\n\n") || strings.Contains(g.res.Block, "と返しました\n  ") {
+						t.Errorf("空の出力に何かが添えられた:\n%s", g.res.Block)
+					}
+				}},
+			{name: "出力は 5 行・400 字で切る（対照: 5 行目までは出る）",
+				mk: cmdStop("c3", `for i in 1 2 3 4 5 6 7; do echo "行$i"; done; exit 1`),
+				want: func(t *testing.T, s *sandbox, g got) {
+					wantStop("BLOCK")(t, s, g)
+					if !strings.Contains(g.res.Block, "行5…") || strings.Contains(g.res.Block, "行6") {
+						t.Errorf("5 行で切れていない:\n%s", g.res.Block)
+					}
+				}},
+			{name: "1 行が 400 字を超えても切る",
+				mk: cmdStop("c3", `for i in $(seq 1 1000); do printf 'あ'; done; exit 1`),
+				want: func(t *testing.T, s *sandbox, g got) {
+					wantStop("BLOCK")(t, s, g)
+					if n := strings.Count(g.res.Block, "あ"); n != 400 || !strings.Contains(g.res.Block, "あ…") {
+						t.Errorf("あ が %d 個（400 のはず）:\n%s", n, g.res.Block)
+					}
+				}},
+			{name: "0（新しい）のときは出力があっても通す", mk: cmdStop("c3", `echo 古い理由; exit 0`), want: wantQuiet},
 			{name: "マーカーのパスを LOOPTRACK_LOOP_HANDOFF_PENDING で渡す・0 なら通してマーカーを畳む",
 				mk:   cmdStop("c1", `[ -f "$LOOPTRACK_LOOP_HANDOFF_PENDING" ] && exit 0 || exit 1`),
 				want: all(wantQuiet, wantExists(pend("c1"), false))},

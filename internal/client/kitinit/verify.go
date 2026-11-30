@@ -12,8 +12,10 @@ import (
 	"strings"
 	"time"
 
+	"github.com/howashoji/looptrack/internal/client/env"
 	"github.com/howashoji/looptrack/internal/client/hook/core"
 	"github.com/howashoji/looptrack/internal/client/hook/loop"
+	"github.com/howashoji/looptrack/internal/client/hookstate"
 	"github.com/howashoji/looptrack/internal/client/jsonorder"
 	"github.com/howashoji/looptrack/internal/i18n"
 )
@@ -287,8 +289,8 @@ func (in *installer) verifyRules(ctx context.Context, agent string, r *verifyRep
 		vars[k] = v
 	}
 	// hook が読むのと同じ本文（EN なら en/ の訳）から見出しを取る。言語の判定も hook と同じ環境・同じ関数で行う
-	// （cleanEnv は LOOPTRACK_* を落とすので、LC_ALL / LC_MESSAGES / LANG で決まる）。
-	lang := i18n.FromEnv(func(k string) string { return vars[k] })
+	// （cleanEnv は利用者の LOOPTRACK_* を落としてから LOOPTRACK_LANG に r.lang を渡し直すので、r.lang で決まる）。
+	lang := hookstate.Lang(env.FromMap(vars))
 	var headings []string
 	for _, n := range names {
 		for _, c := range loop.RuleFilePaths(dir, n, lang) {

@@ -117,7 +117,13 @@ func removeIfUnchangedAny(p *Plan, rel string, recorded []string, kept *[]string
 // isLoopSkill は name が kit/loop の skill のファイルか。
 func isLoopSkill(name string) bool { return strings.HasPrefix(name, "kit/loop/skills/") }
 
-// skillSums は skill の正本の位置に init が置きうる本文のハッシュ（kit の今の日英・前回の記録の日英）。
+// isLoopOneLang は name が導入時の言語の 1 本だけを置くもの（kit/loop の rules と skill）か。
+// どちらも AI のハーネスが置き場の md を読むので、日英の両方を置くと両方が毎セッション文脈に入る。
+func isLoopOneLang(name string) bool {
+	return isLoopSkill(name) || strings.HasPrefix(name, "kit/loop/rules/")
+}
+
+// skillSums は rules・skill の正本の位置に init が置きうる本文のハッシュ（kit の今の日英・前回の記録の日英）。
 // 導入時の言語を切り替えて打ち直したとき、前の言語の本文を「手で変えたもの」と取り違えないため。
 func skillSums(files, prevFiles map[string]string, name string) []string {
 	tr := kit.TranslatedName(name)
@@ -133,8 +139,8 @@ func skillSums(files, prevFiles map[string]string, name string) []string {
 // planLoopFiles は kit/loop の rules・skill を実体で置く。
 // kit へのディレクトリ単位の symlink は消して実体に置き換える。
 // 実体は、前回置いたときのハッシュ（prevFiles）から変わっていれば手で変えたものとして上書きしない。
-// rules は日英の両方を置く（hook が実行時に選ぶ）。skill は AI のハーネスが固定のパスで読むので、
-// 導入時の言語の本文 1 本だけを正本の位置に置き、以前の init が置いた訳（en/）は片付ける。
+// rules と skill は AI のハーネスが置き場の md を読むので、導入時の言語の本文 1 本だけを正本の位置に置き、
+// 以前の init が置いた訳（en/）は片付ける（言語を変えたら init を打ち直す）。
 func (in *installer) planLoopFiles(files, prevFiles map[string]string) {
 	p := in.plan
 	roots := append([]string{loopRulesDir}, loopSkillDirs(files)...)
@@ -161,14 +167,14 @@ func (in *installer) planLoopFiles(files, prevFiles map[string]string) {
 			}
 			continue
 		}
-		skill := isLoopSkill(name)
-		if skill && kit.IsTranslation(name) {
+		oneLang := isLoopOneLang(name)
+		if oneLang && kit.IsTranslation(name) {
 			continue // 訳は置かない（下で片付ける）
 		}
 		body := files[name]
 		asIs := func(cur string) bool { return placedAsIs(cur, files[name], prevFiles[name]) }
-		if skill {
-			body, _ = pickLang(files, name, p.Lang)
+		if oneLang {
+			body, _ = pickLang(files, name, in.kitLang)
 			sums := skillSums(files, prevFiles, name)
 			asIs = func(cur string) bool {
 				s := sha(cur)
@@ -191,10 +197,11 @@ func (in *installer) planLoopFiles(files, prevFiles map[string]string) {
 			p.Note(i18n.T(p.Lang, "kitinit.loop.note.modified", "file", dest))
 		}
 	}
-	// 以前の init が置いた skill の訳（.claude/skills/<名前>/en/…）。init の置いたままなら消し、手で変えたものは残す
+	// 以前の init が置いた訳（.claude/rules/looptrack-loop/en/…・.claude/skills/<名前>/en/…）。
+	// init の置いたままなら消し、手で変えたものは残す
 	var keptTr []string
 	for _, name := range sortedKeys(files) {
-		if !isLoopSkill(name) || !kit.IsTranslation(name) {
+		if !isLoopOneLang(name) || !kit.IsTranslation(name) {
 			continue
 		}
 		if d := loopDest(name); d != "" {
@@ -255,7 +262,7 @@ func removeLoop(c *cli.Ctx, o *Options, target string) error {
 		d := loopDest(name)
 		switch {
 		case d == "":
-		case isLoopSkill(name) && !kit.IsTranslation(name):
+		case isLoopOneLang(name) && !kit.IsTranslation(name):
 			// 正本の位置には導入時の言語の本文が置かれている（日英のどちらの記録とも照らす）
 			removeIfUnchangedAny(p, d, []string{files[name], files[kit.TranslatedName(name)]}, &kept)
 		default:

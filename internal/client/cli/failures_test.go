@@ -407,3 +407,49 @@ func TestFailuresFromAndDaysExitCode(t *testing.T) {
 		t.Errorf("--from だけで止まった（対照）: exit %d\n%s\n%s", code, out, errs)
 	}
 }
+
+// TestTallyHookLogReadsErrorFileAndOldForm は、集計が main の記録と error・timeout の別のファイル（それぞれの .1 も）の
+// 両方を数えることと、更新の前の形（main に error が混ざっている）もそのまま数えることを確かめる。
+// 対照として、別のファイルを読まなければ error と timeout は 0 になる（読む側を外すと落ちる）。
+func TestTallyHookLogReadsErrorFileAndOldForm(t *testing.T) {
+	dir := t.TempDir()
+	main := filepath.Join(dir, "hook-log.jsonl")
+	errs := hookio.ErrorLogPath(main)
+	line := func(hook, dec string) string {
+		return `{"ts":"2026-11-10T12:00:00+09:00","hook":"` + hook + `","event":"e","decision":"` + dec + `"}`
+	}
+	writeFailLog(t, main+".1", line("g", "ask"), line("old", "error")) // 更新の前の形: main に error が混ざる
+	writeFailLog(t, main, line("g", "deny"))
+	writeFailLog(t, errs+".1", line("sum", "error"))
+	writeFailLog(t, errs, line("sum", "error"), line("sum", "timeout"))
+	got := tallyHookLog([]string{main}, "2026-11-01", "2026-11-30", failJST)
+	if len(got.Files) != 4 || got.Counted != 6 {
+		t.Fatalf("files %v counted %d, want 4 files and 6 lines", got.Files, got.Counted)
+	}
+	want := map[string]map[string]int{"g": {"ask": 1, "deny": 1}, "old": {"error": 1}, "sum": {"error": 2, "timeout": 1}}
+	for h, m := range want {
+		for d, n := range m {
+			if got.Counts[h][d] != n {
+				t.Errorf("%s %s = %d, want %d", h, d, got.Counts[h][d], n)
+			}
+		}
+	}
+	// 同じ置き場を別の書き方で 2 回渡しても二重に数えない
+	if again := tallyHookLog([]string{main, main}, "2026-11-01", "2026-11-30", failJST); again.Counted != 6 {
+		t.Errorf("同じパスを 2 回渡して %d 行", again.Counted)
+	}
+	// 対照: error と timeout の別のファイルを置かない同じ main だけの置き場では、sum の error と timeout は 0 になる
+	// （別のファイルを読む処理を外すと、上の 6 行の数え方が落ちることの裏返し）
+	bare := filepath.Join(dir, "bare", "hook-log.jsonl")
+	writeFailLog(t, bare+".1", line("g", "ask"), line("old", "error"))
+	writeFailLog(t, bare, line("g", "deny"))
+	if b := tallyHookLog([]string{bare}, "2026-11-01", "2026-11-30", failJST); b.Counted != 3 || b.Counts["sum"]["error"] != 0 || b.Counts["sum"]["timeout"] != 0 {
+		t.Errorf("別のファイルが無い置き場: counted %d %v", b.Counted, b.Counts)
+	}
+	// 対照: error の別のファイルが無い（古い形だけ）なら、main の中の error は数える
+	only := filepath.Join(dir, "old", "hook-log.jsonl")
+	writeFailLog(t, only, line("old", "error"), line("g", "deny"))
+	if o := tallyHookLog([]string{only}, "2026-11-01", "2026-11-30", failJST); o.Counted != 2 || o.Counts["old"]["error"] != 1 {
+		t.Errorf("古い形: %v", o.Counts)
+	}
+}

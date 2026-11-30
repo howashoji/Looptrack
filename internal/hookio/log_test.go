@@ -34,8 +34,26 @@ func logRunOpts(t *testing.T, mode string, path string) RunOptions {
 
 func readLogLines(t *testing.T, path string) []map[string]any {
 	t.Helper()
-	b, err := os.ReadFile(path)
-	if err != nil {
+	// main の記録に、error と timeout を別に書く記録（ErrorLogPath）を足して読む
+	return readOnly(t, path, ErrorLogPath(path))
+}
+
+// readOnly は paths のうち読めたファイルの行を順に返す（どれも読めなければ失敗）。1 つのファイルだけを見たいときはそれだけを渡す。
+func readOnly(t *testing.T, paths ...string) []map[string]any {
+	t.Helper()
+	var b []byte
+	var err error
+	found := false
+	for _, p := range paths {
+		x, e := os.ReadFile(p)
+		if e != nil {
+			err = e
+			continue
+		}
+		found = true
+		b = append(b, x...)
+	}
+	if !found {
 		t.Fatalf("記録が読めない: %v", err)
 	}
 	var out []map[string]any
@@ -399,5 +417,86 @@ func TestResultKindNotRendered(t *testing.T) {
 	b, _ := json.Marshal(Result{Deny: "d", Kind: "k"})
 	if strings.Contains(string(b), `"k"`) {
 		t.Errorf("Result の JSON に Kind が出た: %s", b)
+	}
+}
+
+// TestErrorLogPath は、error と timeout の記録の置き場が main の隣の別のファイルになること（拡張子が無くても main と別の名前）。
+func TestErrorLogPath(t *testing.T) {
+	cases := []struct{ in, want string }{
+		{filepath.Join("d", ".looptrack-freshness", "hook-log.jsonl"), filepath.Join("d", ".looptrack-freshness", "hook-log-errors.jsonl")},
+		{filepath.Join("d", "x"), filepath.Join("d", "x-errors")},
+		{"", ""},
+	}
+	for _, c := range cases {
+		got := ErrorLogPath(c.in)
+		if got != c.want {
+			t.Errorf("ErrorLogPath(%q) = %q, want %q", c.in, got, c.want)
+		}
+		if c.in != "" && got == c.in {
+			t.Errorf("ErrorLogPath(%q) が main と同じ", c.in)
+		}
+	}
+}
+
+// TestHookLogErrorsDoNotPushOutDeny は、error を上限まで書き続けても main の記録（deny の行）が残り回らないこと。
+// error と timeout は別のファイルへ書き、そちらが同じ上限と 1 世代で回る。対照として、deny は main へ書く。
+// 壊すと（error を main へ戻すと）main が回って deny の行が消え、落ちる。
+func TestHookLogErrorsDoNotPushOutDeny(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "hook-log.jsonl")
+	errPath := ErrorLogPath(path)
+	failing := func(Event) (Result, error) { return Result{Failure: "x: unreachable"}, nil }
+
+	Run(strings.NewReader(logPreToolInput), &bytes.Buffer{}, nil, logRunOpts(t, "", path), denyWithKind)
+	mainBefore, err := os.ReadFile(path)
+	if err != nil || len(mainBefore) == 0 {
+		t.Fatalf("前提が崩れています（deny が main に書かれていない）: %v", err)
+	}
+	for round := 0; round < 3; round++ {
+		// error の記録を上限の手前まで埋めてから 1 回動かすと、error の記録だけが回る
+		if err := os.WriteFile(errPath, bytes.Repeat([]byte("e"), HookLogMax-10), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		Run(strings.NewReader(logPreToolInput), &bytes.Buffer{}, nil, logRunOpts(t, "", path), failing)
+		if lines := readOnly(t, errPath); len(lines) != 1 || lines[0]["decision"] != DecisionError {
+			t.Fatalf("回 %d: error の記録 %v", round, lines)
+		}
+		if fi, err := os.Stat(errPath + ".1"); err != nil || fi.Size() != int64(HookLogMax-10) {
+			t.Errorf("回 %d: error の記録が .1 へ回っていない（%v）", round, err)
+		}
+	}
+	mainAfter, err := os.ReadFile(path)
+	if err != nil || !bytes.Equal(mainBefore, mainAfter) {
+		t.Errorf("error を書いたら main の記録が変わった: %v", err)
+	}
+	if _, err := os.Stat(path + ".1"); err == nil {
+		t.Error("error のせいで main が回った")
+	}
+	if fi, err := os.Stat(errPath); err != nil || fi.Size() > HookLogMax {
+		t.Errorf("error の記録が上限を超えた: %v", err)
+	}
+}
+
+// TestHookLogTimeoutGoesToErrorFile は、timeout も error と同じ別のファイルへ書くこと。
+// panic・deny・ask・block と、HookLogEnv=1 のときの pass は main のまま（対照）。
+func TestHookLogTimeoutGoesToErrorFile(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "hook-log.jsonl")
+	opts := logRunOpts(t, "1", path)
+	order := []string{DecisionTimeout, DecisionPanic, DecisionDeny, DecisionAsk, DecisionBlock, DecisionPass, DecisionError}
+	for _, d := range order {
+		(&hookLog{opts: opts, decision: d, kind: "k"}).write()
+	}
+	got := func(p string) (out []string) {
+		for _, m := range readOnly(t, p) {
+			out = append(out, m["decision"].(string))
+		}
+		return
+	}
+	if g := got(ErrorLogPath(path)); !reflect.DeepEqual(g, []string{DecisionTimeout, DecisionError}) {
+		t.Errorf("error の記録 %v, want [timeout error]", g)
+	}
+	if g := got(path); !reflect.DeepEqual(g, []string{DecisionPanic, DecisionDeny, DecisionAsk, DecisionBlock, DecisionPass}) {
+		t.Errorf("main の記録 %v, want [panic deny ask block pass]", g)
 	}
 }

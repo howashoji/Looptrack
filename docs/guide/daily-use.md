@@ -213,6 +213,8 @@ Here an agent has attached a screenshot of the screen it built and is asking for
 On an issue whose body has verify commands, the server rejects Done unless the latest verify record for the current body carries an attachment. It rejects a missing record too.
 Run `verify` with `--attach-output` or `--attach` and it goes through. An attachment added with `issue attach` alone isn't on the verify record, so it doesn't count.
 To turn this off for a project, set the project rule `verify.require_evidence` to `false` ([Administration](server/admin.md#setting-project-rules)).
+A bug without verify commands isn't rejected. Move it to In Review or Done with neither an attachment nor a verify record, and a note line comes back.
+Attach a file with `issue attach`, or write the section and record it with `verify --attach-output`, and the note stops.
 
 ## Comment types
 
@@ -369,16 +371,18 @@ export LOOPTRACK_LANG=ja                 # this shell
 | Order | Command line | Web pages and MCP |
 | -- | -- | -- |
 | 1 | `LOOPTRACK_LANG` | `?lang=ja` / `?lang=en`, for that one request |
-| 2 | `LC_ALL`, then `LC_MESSAGES`, then `LANG` | `LOOPTRACK_LANG`, which the CLI sends as an explicit choice |
-| 3 | English | The display language you pick on `/account` (it can be left unset) |
-| 4 | — | `Accept-Language` |
+| 2 | The display language the server declares (the hooks use the one the CLI last received from that server) | `LOOPTRACK_LANG`, which the CLI sends as an explicit choice |
+| 3 | `LC_ALL`, then `LC_MESSAGES`, then `LANG` | The display language you pick on `/account` (it can be left unset) |
+| 4 | English | `Accept-Language` |
 | 5 | — | English |
 
 Pick a display language on `/account`, and even a connection that can't send headers (MCP) comes back in it.
 Set it back to unset and it follows your browser and terminal again, exactly as before.
 
 The same goes for what an AI agent reads. The MCP `instructions`, the `guide` bodies and the tool
-descriptions come back in the same language, picked for each connection. The rules installed into
-your project ship in both languages, and the hooks pick one at run time by the
-same order. Skills are the exception. `looptrack issue init` installs only the one in the language
-of the installation, so run it again after changing the language.
+descriptions come back in the same language, picked for each connection. For the rules and skills
+installed into your project, `looptrack issue init` places only the one in the language of the
+installation (decided the same way as the hooks' messages, for the server you install against). Run it again after changing the language.
+The hooks pick the language of their own messages at run time by the same order. The hooks never ask the server, so they use the display language the CLI last received from
+the server in `LOOPTRACK_API_URL`. That works in a session started from the desktop app, which has no `LANG`.
+It also beats `LANG`, so to get the hooks in English, set `LOOPTRACK_LANG=en`.

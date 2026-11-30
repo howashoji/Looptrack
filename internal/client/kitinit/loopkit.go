@@ -387,8 +387,8 @@ func pickLang(files map[string]string, name string, lang i18n.Lang) (string, boo
 // loopAgentsText は AGENTS.md の loop 節（以前の CLI（1.0.0 より前）と同じ）。
 //
 // Codex・Copilot は rules を hook で注入せず、この節に写す。写す本文は導入時の言語で選ぶ
-// （AGENTS.md は生成物なので、言語を変えたら `looptrack issue init --loop` を打ち直す。
-// Claude Code の経路は hook が実行時に選ぶので打ち直しは要らない）。
+// （AGENTS.md は生成物なので、言語を変えたら `looptrack issue init` を打ち直す。
+// Claude Code の経路も、置く rules が導入時の言語の 1 本だけなので打ち直しが要る）。
 func loopAgentsText(files map[string]string, entries []loopEntry, agent string, lang i18n.Lang) string {
 	parts := []string{i18n.T(lang, "kitinit.loop.agents.header") + "\n"}
 	var skills []string

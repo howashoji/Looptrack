@@ -102,19 +102,36 @@ func TestSessionScope(t *testing.T) {
 		{name: "小さいセッションは警告なし", mk: run("sg5", "進めて。", "small.jsonl", ""), want: wantScope("QUIET")},
 		{name: "中くらいのセッションは既定では警告なし", mk: run("sg7", "進めて。", "mid.jsonl", ""), want: wantScope("QUIET")},
 		{name: "LOOPTRACK_LOOP_SCOPE_WARN で閾値を変えられる", mk: run("sg8", "進めて。", "mid.jsonl", "", "LOOPTRACK_LOOP_SCOPE_WARN", "120000"), want: wantScope("OUT")},
-		{name: "通知は対象外", mk: run("sg9", "<task-notification>進めて</task-notification>", "big.jsonl", ""), want: wantScope("QUIET")},
-		{name: "Copilot の Stop の差し戻しの理由は対象外",
-			mk: run("sg10", "[Stop hook の差し戻し] 引き継ぎが作業の完了に追いついていません。", "big.jsonl", ""), want: wantScope("QUIET")},
-		// 他のセッションからの連絡。利用者の発話ではないので判定の対象にしない
-		{name: "他セッションからの連絡は対象外",
+		// 通知でも判定する。測るのは会話記録の大きさで、プロンプトの語は読まない（task-mode とは違い通知の判定を当てない）。
+		// 他セッションからの連絡だけで動く子のセッションに警告が届かなかったので、通知の種類ごとに OUT を固定する。
+		{name: "タスクの通知でも膨らんだセッションは警告する",
+			mk: run("sg9", "<task-notification>進めて</task-notification>", "big.jsonl", ""), want: wantScope("OUT")},
+		{name: "Copilot の Stop の差し戻しの理由でも警告する",
+			mk: run("sg10", "[Stop hook の差し戻し] 引き継ぎが作業の完了に追いついていません。", "big.jsonl", ""), want: wantScope("OUT")},
+		{name: "他セッションからの連絡でも警告する",
 			mk: run("sg11", "Another Claude session sent a message:\n"+
 				`<cross-session-message from="local_89abcdef" name="2. 別の作業">ABC-0123 を live で確認してください。</cross-session-message>`,
-				"big.jsonl", ""), want: wantScope("QUIET")},
-		// サブエージェントの最終報告。同じく利用者の発話ではないので対象にしない（notificationRe を共有している）
-		{name: "サブエージェントの報告は対象外",
+				"big.jsonl", ""), want: wantScope("OUT")},
+		{name: "サブエージェントの報告でも警告する",
 			mk: run("sg12", "Another Claude session sent a message:\n"+
 				`<agent-message from="worker-1">差分を確認しました。</agent-message>`,
-				"big.jsonl", ""), want: wantScope("QUIET")},
+				"big.jsonl", ""), want: wantScope("OUT")},
+		// git の作業ツリー（<本体>/.claude/worktrees/<名前>）で連絡だけを受けて動く子のセッション。状態は作業ツリーの側に置く
+		{name: "作業ツリーの子が連絡を受けても警告する",
+			mk: run("sg14", "Another Claude session sent a message:\n"+
+				`<cross-session-message from="local_89abcdef" name="2. 別の作業">ABC-0123 を live で確認してください。</cross-session-message>`, "big.jsonl", "proj/.claude/worktrees/wt"),
+			want: all(wantScope("OUT"), func(t *testing.T, s *sandbox, _ got) {
+				t.Helper()
+				if !isFile(s.p("proj", ".claude", "worktrees", "wt", ".claude", "session-scope", "sg14")) {
+					t.Errorf("作業ツリーの側に警告の状態が無い")
+				}
+			})},
+		{name: "作業ツリーの子が同じ大きさで連絡を受けても再警告しない",
+			mk: run("sg14", "Another Claude session sent a message:\n"+
+				`<cross-session-message from="local_89abcdef" name="2. 別の作業">ABC-0123 を live で確認してください。</cross-session-message>`, "big.jsonl", "proj/.claude/worktrees/wt"), want: wantScope("QUIET")},
+		{name: "対照: 小さいセッションは連絡を受けても黙る",
+			mk: run("sg15", "Another Claude session sent a message:\n"+
+				`<cross-session-message from="local_89abcdef" name="2. 別の作業">ABC-0123 を live で確認してください。</cross-session-message>`, "small.jsonl", ""), want: wantScope("QUIET")},
 		{name: "対照: 報告でない同じ文は膨らんだセッションで警告する",
 			mk: run("sg13", "差分を確認しました。", "big.jsonl", ""), want: wantScope("OUT")},
 	}}.run(t)

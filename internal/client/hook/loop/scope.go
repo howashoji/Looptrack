@@ -31,8 +31,10 @@ import (
 // SessionScopeGuard は文脈の大きさを警告する（UserPromptSubmit）。何も止めない。
 func SessionScopeGuard(ctx context.Context, ev hookio.Event) (hookio.Result, error) {
 	e := envFrom(ctx)
-	prompt := ev.Prompt
-	if prompt == "" || notificationRe.MatchString(prompt) {
+	// 通知（タスクの完了・他セッションからの連絡・サブエージェントの報告）でも判定する。測るのは会話記録の大きさで、
+	// プロンプトの語は読まない。通知を除くと、他セッションからの連絡だけで動くセッション（取りまとめ役が動かす子）には
+	// 文脈がどれだけ膨らんでも警告が届かない。語を読んで判定する task-mode とは事情が違うので、通知の判定は当てない。
+	if ev.Prompt == "" {
 		return hookio.Result{}, nil
 	}
 	scopeDir := sessionScopeDir(ev, e)

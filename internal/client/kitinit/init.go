@@ -31,6 +31,7 @@ import (
 	"github.com/howashoji/looptrack/internal/client/api"
 	"github.com/howashoji/looptrack/internal/client/cli"
 	"github.com/howashoji/looptrack/internal/client/env"
+	"github.com/howashoji/looptrack/internal/client/hookstate"
 	"github.com/howashoji/looptrack/internal/client/jsonorder"
 	"github.com/howashoji/looptrack/internal/i18n"
 	"github.com/howashoji/looptrack/kit"
@@ -206,7 +207,7 @@ func Run(c *cli.Ctx, v *cli.Values) error {
 		c.Println(otherGuidance(c.Lang, url, o.Project, false, GoCLI))
 		return nil
 	}
-	in := &installer{c: c, o: o, url: url, target: target, plan: &Plan{Root: target, Lang: c.Lang}}
+	in := &installer{c: c, o: o, url: url, target: target, plan: &Plan{Root: target, Lang: c.Lang}, kitLang: kitLang(c.Env, url)}
 	return in.run()
 }
 
@@ -222,6 +223,15 @@ type installer struct {
 	bin    binRef
 	loop   []loopEntry // loop を配線する（nil は触らない）
 	loopOn bool
+	// kitLang は配る rules と skill の本文の言語。端末に出す文面の言語（c.Lang）とは別に持つ。
+	kitLang i18n.Lang
+}
+
+// kitLang は導入する rules と skill の言語。hook が実行時に文面の言語を決めるのと同じ hookstate.Lang を、
+// この導入の接続先の URL で引く（LOOPTRACK_LANG → そのサーバについて CLI が残した表示の言語 → LC_ALL・LC_MESSAGES・LANG → EN）。
+// i18n.FromEnv だけで選ぶと、言語の環境変数の無い端末で、hook の文面と置いた rules の言語が割れる。
+func kitLang(e env.Env, url string) i18n.Lang {
+	return hookstate.Lang(env.Overlay(e, map[string]string{env.Name(env.APIURL): url}))
 }
 
 // binRef は配線での looptrack の指し方。
@@ -969,7 +979,7 @@ func (in *installer) planAgentsMD() {
 		if has(o.agents, "codex") {
 			agent = "codex"
 		}
-		body := loopAgentsText(in.files, in.loop, agent, in.c.Lang)
+		body := loopAgentsText(in.files, in.loop, agent, in.kitLang)
 		upsertLoopBlock(p, "AGENTS.md", &body)
 	}
 }
@@ -1151,10 +1161,10 @@ func stamp() string { return now().UTC().Format("2006-01-02T15:04:05Z") }
 
 // planCoreSkill は kit/core の skill を .claude/skills/<名前>/SKILL.md に 1 本だけ置く。本文は導入時の言語で選ぶ
 // （pickLang。EN なら en/ の訳、無ければ正本の日本語）。skill は AI のハーネスが固定のパスで読み、実行時に言語を
-// 選ぶ主体がいないため、rules と違って日英の両方は置かない（言語を変えたら looptrack issue init を打ち直す）。
+// 選ぶ主体がいないため、日英の両方は置かない（言語を変えたら looptrack issue init を打ち直す。kit/loop の rules も同じ）。
 // 以前の init が併置した en/SKILL.md は、init の印があれば片付ける。
 func (in *installer) planCoreSkill(name, kitName string, required bool) {
-	body, ok := pickLang(in.files, kitName, in.plan.Lang)
+	body, ok := pickLang(in.files, kitName, in.kitLang)
 	in.planCoreSkillFile(".claude/skills/"+name+"/SKILL.md", name, kitName, body, ok, required)
 	in.cleanupCoreSkillTranslation(".claude/skills/" + name + "/" + kit.LangDir + "/SKILL.md")
 }

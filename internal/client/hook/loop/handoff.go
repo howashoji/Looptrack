@@ -22,11 +22,13 @@ import (
 	"regexp"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/howashoji/looptrack/internal/client/agentdirs"
 	clientenv "github.com/howashoji/looptrack/internal/client/env"
 	"github.com/howashoji/looptrack/internal/client/hook/hookcmd"
 	"github.com/howashoji/looptrack/internal/client/hookstate"
+	"github.com/howashoji/looptrack/internal/domain"
 	"github.com/howashoji/looptrack/internal/hookio"
 	"github.com/howashoji/looptrack/internal/i18n"
 )
@@ -790,7 +792,7 @@ func stopHandoffFreshness(ctx context.Context, ev hookio.Event, e *Env) (hookio.
 			break
 		}
 		c, cancel := context.WithTimeout(ctx, 8*time.Second)
-		_, rc, err := e.run(c, r, []string{"LOOPTRACK_LOOP_HANDOFF_PENDING=" + pend}, "bash", "-c", cmd)
+		out, rc, err := e.run(c, r, []string{"LOOPTRACK_LOOP_HANDOFF_PENDING=" + pend}, "bash", "-c", cmd)
 		cancel()
 		if err != nil || (rc != 0 && rc != 1) {
 			hookio.NoteFailure(ctx, "handoff: check_failed") // 判定のコマンドが起動できない・時間切れ・0 と 1 のほかで終わった
@@ -799,6 +801,11 @@ func stopHandoffFreshness(ctx context.Context, ev hookio.Event, e *Env) (hookio.
 		}
 		fresh = rc == 0
 		where = i18n.T(lang, "loop.handoff.where.command")
+		if !fresh {
+			if reason := checkCmdReason(string(out)); reason != "" {
+				where += "\n" + reason // 判定コマンドが書いた「何が古いか」を、差し戻しの文に添える
+			}
+		}
 	case "auto-memory", "file":
 		// 後方互換: 引き継ぎに印が 1 つも無いファイル（印を知らない既存のプロジェクト）は、従来どおり
 		// 更新時刻で判定する。印が 1 つでも入っているファイルだけ「自分の印のある更新か」で厳密に見る。
@@ -921,6 +928,53 @@ func stopHandoffFreshness(ctx context.Context, ev hookio.Event, e *Env) (hookio.
 		reason += "\n\n" + notice
 	}
 	return hookio.Result{Block: reason, Kind: "handoff: stale"}, nil
+}
+
+// 判定コマンドの出力を差し戻しの文に添えるときの上限。AI の文脈を使いすぎないための値で、
+// 理由を 1〜数行で書くコマンドが収まる大きさにしてある。
+const (
+	checkCmdMaxLines = 5
+	checkCmdMaxRunes = 400
+)
+
+// checkCmdReason は判定コマンドの標準出力を、差し戻しの文に添える形（各行を字下げ・行数と字数に上限）にする。
+// 出力に資格情報が混ざりうるので、先に domain.MaskSecrets を通す。空（空白だけを含む）なら "" を返す。
+func checkCmdReason(out string) string {
+	var lines []string
+	for _, l := range strings.Split(stripControl(domain.MaskSecrets(out)), "\n") {
+		if l = strings.TrimRight(l, " \t\r"); strings.TrimSpace(l) != "" {
+			lines = append(lines, l)
+		}
+	}
+	if len(lines) == 0 {
+		return ""
+	}
+	cut := len(lines) > checkCmdMaxLines
+	if cut {
+		lines = lines[:checkCmdMaxLines]
+	}
+	text := strings.Join(lines, "\n")
+	if runeLen(text) > checkCmdMaxRunes {
+		text, cut = string([]rune(text)[:checkCmdMaxRunes]), true
+	}
+	if cut {
+		text += "…"
+	}
+	return "  " + strings.ReplaceAll(text, "\n", "\n  ")
+}
+
+// ansiSeq は端末の制御列（CSI と OSC）。色つきの出力がそのまま AI の文脈に入らないよう取り除く。
+var ansiSeq = regexp.MustCompile("\x1b\\[[0-9;?]*[ -/]*[@-~]|\x1b\\][^\x07\x1b]*(?:\x07|\x1b\\\\)?|\x1b.?")
+
+// stripControl は制御列と、改行・タブ以外の制御文字（単独の \r を含む）を取り除く。\r\n は \n として残す。
+func stripControl(s string) string {
+	s = ansiSeq.ReplaceAllString(s, "")
+	return strings.Map(func(r rune) rune {
+		if r == '\n' || r == '\t' || !unicode.IsControl(r) {
+			return r
+		}
+		return -1
+	}, s)
 }
 
 // 引き継ぎを「誰が書いたか」の判定（LOOPTRACK_LOOP_HANDOFF_WRITER）。

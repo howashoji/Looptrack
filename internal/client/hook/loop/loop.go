@@ -25,6 +25,8 @@ import (
 	"sort"
 	"time"
 
+	clientenv "github.com/howashoji/looptrack/internal/client/env"
+	"github.com/howashoji/looptrack/internal/client/hookstate"
 	"github.com/howashoji/looptrack/internal/client/proc"
 	"github.com/howashoji/looptrack/internal/hookio"
 	"github.com/howashoji/looptrack/internal/i18n"
@@ -109,14 +111,18 @@ func Registry() map[string]Hook {
 }
 
 // Main は `looptrack hook <名前> [--agent …] [--event …] [--no-block] [hook ごとの引数…]` の本体。戻り値は終了コード（常に 0 か
-// hookio.Render の終了コード）。知らない名前・読めない引数・本体のエラー・panic・時間切れは何も出さずに 0（fail-open）。
+// hookio.Render の終了コード）。知らない名前・読めない引数・本体のエラー・panic（Run に入る前も）・時間切れは何も出さずに 0（fail-open）。
+// 名前なし（空）は何もせず 0 で、記録も stdin の読み取りもしない。知らない名前（空でない）は error として判定の記録（既定の範囲）に残り、
+// LOOPTRACK_HOOK_DEBUG=1 なら stderr に知らせる。記録に残らないのは、読めない引数（置き場が決まらない）・LOOPTRACK_LOOP_HOOK_LOG=0・
+// Claude Code 以外が Claude Code 向けの配線を起動した回（Foreign）。hook_event_name の無い入力や読めない JSON は、event を空にして残る。
 // env が nil なら実際の環境（os.Getenv・os.Getwd・os/exec・proc.List）を使う。
 func Main(ctx context.Context, name string, args []string, stdin io.Reader, stdout, stderr io.Writer, env *Env) int {
 	return mainWith(ctx, name, args, stdin, stdout, stderr, env, nil)
 }
 
 // mainWith は Main に、読んだ引数の後で RunOptions を直す口を足したもの（テストが実物確認用の TrustUnconfirmed を立てる）。
-func mainWith(ctx context.Context, name string, args []string, stdin io.Reader, stdout, stderr io.Writer, env *Env, adjust func(*hookio.RunOptions)) int {
+func mainWith(ctx context.Context, name string, args []string, stdin io.Reader, stdout, stderr io.Writer, env *Env, adjust func(*hookio.RunOptions)) (code int) {
+	defer hookio.Recover(&code, nil) // hookio.Run に入る前の panic も 0 にする（fail-open）
 	if env == nil {
 		env = &Env{}
 	}
@@ -130,10 +136,18 @@ func mainWith(ctx context.Context, name string, args []string, stdin io.Reader, 
 	}
 	entry, ok := Lookup(name)
 	if !ok {
-		if opts.Debug && stderr != nil {
-			io.WriteString(stderr, i18n.T(env.lang(), "loop.err.unknown_hook", "name", name)+"\n")
+		if name == "" {
+			return 0 // 名前なし（配線の誤りではなく端末での空打ち）は、記録も stdin の読み取りもしない
 		}
-		return 0
+		// 知らない名前も hookio.Run を通し、error として記録に残す（出力は何も出さず 0。配線の綴り違いを後から見つけられるようにする）。
+		// デバッグの知らせは Run が要求の言語の文面にして stderr に書く。
+		opts.HookName = name
+		opts.Parse.Getwd = e.Getwd
+		opts.LogPath = func(ev hookio.Event) string { return HookLogPath(ev, e.Getenv, e.Getwd) }
+		opts.Now = e.Now
+		return hookio.Run(stdin, stdout, stderr, opts, func(hookio.Event) (hookio.Result, error) {
+			return hookio.Result{}, i18n.Errorf("loop.err.unknown_hook", "name", name)
+		})
 	}
 	e.Args = append([]string(nil), rest...)
 	e.noBlock = opts.Render.NoBlock
@@ -245,6 +259,6 @@ func (e *Env) withDefaults() *Env {
 
 func (e *Env) env(k string) string { return e.Getenv(k) }
 
-// lang は利用者に見せる文面の言語（LOOPTRACK_LANG・LC_ALL・LANG の順に見る）。
-// hook は 1 回ごとに独立して動くので、そのつど環境から決める（グローバルに持たない）。
-func (e *Env) lang() i18n.Lang { return i18n.FromEnv(e.Getenv) }
+// lang は利用者に見せる文面の言語（決め方は hookstate.Lang の 1 か所。CLI と同じく LOOPTRACK_LANG → CLI が残したそのサーバの表示の言語 → LC_ALL・LC_MESSAGES・LANG → EN）。
+// hook は 1 回ごとに独立して動くので、そのつど決める（グローバルに持たない）。
+func (e *Env) lang() i18n.Lang { return hookstate.Lang(clientenv.FromFunc(e.Getenv)) }

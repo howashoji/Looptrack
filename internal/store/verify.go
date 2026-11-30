@@ -68,6 +68,13 @@ func LastVerify(ctx context.Context, q execQuerier, issueID int64) (*VerifyEvent
 	return &ev, nil
 }
 
+// HasVerify はイシューに verify の記録が 1 件以上あるか（本文の版も成否も問わない）。着手時の赤（verify_red）も数える。
+func HasVerify(ctx context.Context, q execQuerier, issueID int64) (bool, error) {
+	var n int
+	err := q.QueryRowContext(ctx, "SELECT COUNT(*) FROM issue_events WHERE issue_id = ? AND kind IN ('verify', 'verify_red')", issueID).Scan(&n)
+	return n > 0, err
+}
+
 // SelfReportedInReview は In Review のイシューのうち、直近の verify の記録が MCP の自己申告（経路 mcp）のものの
 // display_id を返す（summary の ② に印を付ける）。直近 1 件だけを見る（規則 verify.require_on_close と同じ）。
 func SelfReportedInReview(ctx context.Context, q execQuerier, projectID int64) (map[string]bool, error) {

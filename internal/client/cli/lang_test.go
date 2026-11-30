@@ -5,10 +5,13 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/howashoji/looptrack/internal/client/env"
+	"github.com/howashoji/looptrack/internal/client/hookstate"
+	"github.com/howashoji/looptrack/internal/i18n"
 )
 
 // サーバが宣言した言語（Content-Language）を手元の描画に使うこと。
@@ -78,5 +81,77 @@ func TestServerLangDrivesLocalOutput(t *testing.T) {
 				t.Errorf("標準エラー %q（%q で始まるはず）", stderr, c.wantPrefix)
 			}
 		})
+	}
+}
+
+// サーバが宣言した言語を、hook が読む写し（hookstate.StoredLang。接続先のサーバごと）に残すこと。LOOPTRACK_LANG の明示があれば残さない
+// （useServerLang が配線しないので、環境が勝つ CLI の動作と同じ）。
+func TestServerLangIsStoredForHooks(t *testing.T) {
+	for _, c := range []struct {
+		name         string
+		contentLang  string
+		looptrackEnv string
+		want         i18n.Lang
+		wantStored   bool
+	}{
+		{name: "宣言 ja を残す", contentLang: "ja", want: i18n.JA, wantStored: true},
+		{name: "宣言 en を残す", contentLang: "en", want: i18n.EN, wantStored: true},
+		{name: "宣言が無ければ残さない", contentLang: ""},
+		{name: "LOOPTRACK_LANG の明示があれば残さない", contentLang: "ja", looptrackEnv: "en"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			srv := langServer(t, c.contentLang)
+			home := t.TempDir()
+			m := map[string]string{"LOOPTRACK_API_URL": srv.URL + "/im", "LOOPTRACK_TOKEN": "imp_t", "LOOPTRACK_PROJECT": "demo",
+				"HOME": home, "USERPROFILE": home, "XDG_CONFIG_HOME": filepath.Join(home, "cfg"), "APPDATA": filepath.Join(home, "appdata")}
+			if c.looptrackEnv != "" {
+				m["LOOPTRACK_LANG"] = c.looptrackEnv
+			}
+			var out, errb bytes.Buffer
+			e := env.FromMap(m)
+			m["CLAUDE_PROJECT_DIR"] = t.TempDir()
+			if code := Main([]string{"list"}, IO{Stdin: strings.NewReader(""), Stdout: &out, Stderr: &errb}, env.FromMap(m)); code != 1 {
+				t.Fatalf("終了コード %d（1 のはず）: %q", code, errb.String())
+			}
+			got, ok := hookstate.StoredLang(e, srv.URL+"/im")
+			if ok != c.wantStored || (ok && got != c.want) {
+				t.Errorf("StoredLang = %q, %v（%q, %v のはず）", got, ok, c.want, c.wantStored)
+			}
+			// 書いたのは接続先のサーバの写しだけ（別のサーバの hook には効かない）
+			if _, other := hookstate.StoredLang(e, "https://other.example.invalid/im"); other {
+				t.Error("接続先でないサーバの写しが書かれた")
+			}
+		})
+	}
+}
+
+// login --url で接続先（LOOPTRACK_API_URL）と別のサーバへ要求を出したとき、そのサーバの宣言を接続先の写しに入れないこと。
+// 対照として、同じ環境で接続先へ要求を出せば接続先の写しに入る。
+func TestServerLangOfOtherServerIsNotStoredUnderBase(t *testing.T) {
+	declA := langServer(t, "en") // 接続先
+	declB := langServer(t, "ja") // login --url の先
+	home := t.TempDir()
+	m := map[string]string{"LOOPTRACK_API_URL": declA.URL + "/im", "LOOPTRACK_PROJECT": "demo",
+		"HOME": home, "USERPROFILE": home, "XDG_CONFIG_HOME": filepath.Join(home, "cfg"), "APPDATA": filepath.Join(home, "appdata"),
+		"CLAUDE_PROJECT_DIR": t.TempDir()}
+	e := env.FromMap(m)
+	var out, errb bytes.Buffer
+	code := Main([]string{"login", "--url", declB.URL + "/im"}, IO{Stdin: strings.NewReader("tok\n"), Stdout: &out, Stderr: &errb}, e)
+	if code != 1 {
+		t.Fatalf("終了コード %d（1 のはず）: %q", code, errb.String())
+	}
+	if !strings.HasPrefix(errb.String(), "エラー: ") {
+		t.Fatalf("前提が崩れています: login の要求が --url のサーバ（ja を宣言）に届いていない: %q", errb.String())
+	}
+	if got, ok := hookstate.StoredLang(e, declA.URL+"/im"); ok {
+		t.Errorf("--url のサーバの宣言が接続先の写しに入った（%q）", got)
+	}
+	m["LOOPTRACK_TOKEN"] = "imp_t"
+	errb.Reset()
+	if code := Main([]string{"list"}, IO{Stdin: strings.NewReader(""), Stdout: &out, Stderr: &errb}, env.FromMap(m)); code != 1 {
+		t.Fatalf("終了コード %d（1 のはず）: %q", code, errb.String())
+	}
+	if got, ok := hookstate.StoredLang(e, declA.URL+"/im"); !ok || got != i18n.EN {
+		t.Errorf("前提が崩れています: 接続先への要求の宣言が接続先の写しに入らない（%q, %v）", got, ok)
 	}
 }

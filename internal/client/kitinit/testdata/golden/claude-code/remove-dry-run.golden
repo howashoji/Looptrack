@@ -5,11 +5,6 @@
 #### stdout
 init --remove-loop: $TMP/ws（dry-run）
   削除         .claude/rules/looptrack-loop/background-process.md
-  削除         .claude/rules/looptrack-loop/en/background-process.md
-  削除         .claude/rules/looptrack-loop/en/iteration-discipline.md
-  削除         .claude/rules/looptrack-loop/en/output-discipline.md
-  削除         .claude/rules/looptrack-loop/en/secrets-discipline.md
-  削除         .claude/rules/looptrack-loop/en/working-discipline.md
   削除         .claude/rules/looptrack-loop/iteration-discipline.md
   削除         .claude/rules/looptrack-loop/output-discipline.md
   削除         .claude/rules/looptrack-loop/secrets-discipline.md
@@ -307,11 +302,6 @@ dry-run のため何も書いていません。反映は --dry-run を外して�
       }
     }
 .claude/rules/looptrack-loop/background-process.md (0644) = kit kit/loop/rules/background-process.md
-.claude/rules/looptrack-loop/en/background-process.md (0644) = kit kit/loop/rules/en/background-process.md
-.claude/rules/looptrack-loop/en/iteration-discipline.md (0644) = kit kit/loop/rules/en/iteration-discipline.md
-.claude/rules/looptrack-loop/en/output-discipline.md (0644) = kit kit/loop/rules/en/output-discipline.md
-.claude/rules/looptrack-loop/en/secrets-discipline.md (0644) = kit kit/loop/rules/en/secrets-discipline.md
-.claude/rules/looptrack-loop/en/working-discipline.md (0644) = kit kit/loop/rules/en/working-discipline.md
 .claude/rules/looptrack-loop/iteration-discipline.md (0644) = kit kit/loop/rules/iteration-discipline.md
 .claude/rules/looptrack-loop/output-discipline.md (0644) = kit kit/loop/rules/output-discipline.md
 .claude/rules/looptrack-loop/secrets-discipline.md (0644) = kit kit/loop/rules/secrets-discipline.md

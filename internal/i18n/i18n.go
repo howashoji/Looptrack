@@ -13,8 +13,8 @@
 //
 // 長い本文（kit の rules と skill・guide の共通規則）は対訳表ではなくファイルで持つ。日本語を今の場所
 // （kit/loop/rules/x.md・internal/guide/common.md）に、英語を同じディレクトリの en/（kit/loop/rules/en/x.md・
-// internal/guide/en/common.md）に置く（kit/README.ja.md「本文の言語」）。どちらを読むかは実行時に決め
-// （kit は hook が FromEnv、guide はサーバが要求の言語）、訳が無ければ日本語に戻る。
+// internal/guide/en/common.md）に置く（kit/README.ja.md「本文の言語」）。kit は init が導入時の言語の 1 本だけを置き
+// （置き場が無いときは hook が FromEnv で選ぶ）、guide はサーバが要求の言語で選ぶ。訳が無ければ日本語に戻る。
 package i18n
 
 import (

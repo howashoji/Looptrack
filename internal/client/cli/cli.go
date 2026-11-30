@@ -18,6 +18,7 @@ import (
 
 	"github.com/howashoji/looptrack/internal/client/api"
 	"github.com/howashoji/looptrack/internal/client/env"
+	"github.com/howashoji/looptrack/internal/client/hookstate"
 	"github.com/howashoji/looptrack/internal/client/jsonorder"
 	"github.com/howashoji/looptrack/internal/i18n"
 	"github.com/howashoji/looptrack/internal/setupwiz"
@@ -138,7 +139,14 @@ func (c *Ctx) useServerLang(cl *api.Client) {
 	if _, ok := i18n.Parse(c.Env.Get("LOOPTRACK_LANG")); ok {
 		return
 	}
-	cl.OnLang = func(lang i18n.Lang) { c.Lang = lang }
+	cl.OnLang = func(lang i18n.Lang, target string) {
+		c.Lang = lang
+		// hook はサーバに要求しないので、受け取った言語を接続先のサーバの写しに残す（hook が読む。hookstate.Lang）。
+		// 接続先（BaseURL）と別のサーバへの要求（login --url）の宣言は、接続先の鍵に入れない。
+		if cl.OwnServer(target) {
+			hookstate.SaveLang(c.Env, cl.BaseURL, lang)
+		}
+	}
 }
 
 // Client は API の Client（1 回だけ作る）。

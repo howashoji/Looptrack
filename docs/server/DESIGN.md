@@ -796,7 +796,7 @@ setup の直後はプロジェクトが 0 件です。プロジェクトを作�
   Event は Agent・Name・SessionID・TranscriptPath・CWD・Tool などを持ちます。hook の本体は Event だけを見ます。
   結果は共通の Result（Block・Deny・Context・SystemMessage）から AI ごとの出力の形と終了コードに直します。
 - どの AI から呼ばれたかは**配線で `--agent` を必ず渡します**。入力からの推測は予備にとどめます（誤判定すると出力の形を間違えるためです）。
-- 判定の記録: 既定で入です。deny・ask・block・error・timeout と panic の判定を 1 回 1 行の JSONL で `hook-log.jsonl` に追記し、記録は手元に置きます。
+- 判定の記録: 既定で入です。deny・ask・block と panic の判定を 1 回 1 行の JSONL で `hook-log.jsonl` に、error と timeout の判定を隣の `hook-log-errors.jsonl`（`hookio.ErrorLogPath`）に追記し、記録は手元に置きます。どちらも 1 MiB で `.1` へ 1 世代だけ回ります。届かない状態が続いても deny と ask の行を押し出さないためです。`looptrack issue failures` は 2 本とその `.1` を合わせて数えます。
   `LOOPTRACK_LOOP_HOOK_LOG=1` なら pass を含むすべての判定を記録し、`0` なら何も記録しません。ほかの値は未設定と同じに読みます。
   項目は時刻・hook・イベント・判定・セッション・サブエージェント・理由の種類の語の 7 欄だけで、コマンド・プロンプト・理由の文面・パスは入れません。
   error には hook の本体が内部の失敗で通した回も入ります。本体は判定をそのまま続けて `hookio.NoteFailure` で失敗の語を控え、hook の枠がそれを Result の Failure に写します。
@@ -2027,6 +2027,7 @@ guide では「作業の進め方（ループの 1 周）」の後に「エビ�
 > - **CLI での送り方**: `looptrack issue attach <ID> <ファイル>...` で添付すると、添付の ID が出ます。verify の記録には `looptrack issue verify <ID> --attach <ファイル>` で付けられます。`--attach-output` を足すと切る前の出力の全文が付きます。
 > - **MCP での送り方**: MCP のツールはファイルを受け取りません。CLI の `looptrack issue attach` で送り、返った ID を `report_verify` の `attachments` に渡します。
 > - **添付が無いと Done にできない**: 本文に検証コマンドが 1 つ以上あるイシューでは、いまの本文に対する最新の verify の記録に添付が 1 つも無いと Done は拒否されます。記録そのものが無いときも拒否されます。既定で入っているプロジェクト別ルール `verify.require_evidence` の働きです。上書き（`--override "理由"`。MCP は `override_reason`）は利用者のはっきりした指示があるときだけ使います。このキーを切にしたプロジェクトでは拒否の代わりに注意だけが返ります。
+> - **検証コマンドの無い bug にも証跡を残す**: bug の本文には、直ったことを確かめるコマンドを「## 検証コマンド」節に書きます。検証コマンドの無い bug を添付も verify の記録も無いまま In Review か Done にすると、拒否はされずに注意の行が返ります。注意が出たら `looptrack issue attach <ID> <ファイル>` でテストの出力を添付するか、節を書いて `looptrack issue verify <ID> --attach-output` で記録してください。
 > - 秘密（トークン・パスワード・`.env` の値）が写ったファイルは添付しません。
 
 MCP の instructions では、ループの 1 周の行の次に下の 1 行を置きます。
@@ -2224,6 +2225,18 @@ verify の記録の後に添付を消去しても、その記録は「添付あ�
 
 旧版のクライアント（rc.5 まで）は添付を送れないので、この網の掛かるイシューは上書きでしか Done にできません。
 このキーを知らない旧版のサーバは、キーを含む rules を `project rules set` で拒否します。DB に残ったまま旧版へ戻すと、そのプロジェクトのルールが読めずに操作が失敗します。詳しくは DEPLOY.md の更新の節にあります。
+
+##### 検証コマンドが無い bug の注意
+
+本文に検証コマンドの無い bug を In Review か Done にするとき、そのイシューに添付が 1 件も無く、verify の記録も 1 件も無ければ注意を返します。
+**拒否はしません。** 遷移も記録も Done の判定も変えません。上の網は検証コマンドのあるイシューしか見ないので、検証コマンドを書かない運用では関門が 1 回も働かないまま bug が閉じます。その穴にその場で気づけるようにするための注意です。
+
+- 対象の型は bug だけです。ルールで変える口は設けていません。
+- 添付は消去済みのものも数えます。verify の記録は本文の版も成否も問いません。どちらか 1 件でもあれば出しません。
+- verify の記録には着手時の赤（`issue_events` kind `verify_red`）も含めます。赤だけを記録した bug にも注意は出しません。
+- 判定は `domain.NoCommandsEvidenceNotice` で、呼ぶのは `internal/service` の `checkEvidence` の 1 か所です。検証コマンドのあるイシューは上の網が見るので、2 つが同時に出ることはありません。「## 検証コマンド」節があってもコマンドが 0 行ならこの注意の対象です。
+- 注意は上の網の注意と同じ `EvidenceNotice` に載ります。REST の `messages` と `evidence_notice`・MCP の本文と `evidence_notice`・CLI の出力・Web の状態の変更フォームの下です。プロジェクト別ルールで切る口はありません。
+- 起票で In Review か Done にした場合は、起票の応答に載せる欄が無いので出しません。
 
 ##### 着手時の赤（`--expect-fail`・`verify.require_red_first`）
 
@@ -3110,12 +3123,12 @@ PDF の既定の保存先はリポジトリの外の `~/Documents/トークン�
 
 言語の決め方（優先順）:
 
-| 順 | CLI・hook・デスクトップ版（`i18n.FromEnv`） | サーバ（Web・REST・MCP。`langFor`） |
+| 順 | CLI・hook・デスクトップ版 | サーバ（Web・REST・MCP。`langFor`） |
 | -- | -- | -- |
 | 1 | 環境変数 `LOOPTRACK_LANG`（`ja` / `en`） | 問い合わせの `?lang=`（その要求だけ。画面を両方の言語で見るため。HTTP だけ） |
-| 2 | `LC_ALL` → `LC_MESSAGES` → `LANG` | `X-Looptrack-Lang`（利用者が明示した指定。CLI が送る） |
-| 3 | 上のどれも日本語を示さなければ **英語**（既定） | **利用者の設定**（`users.lang`。`/account` で選ぶ。NULL は設定なし） |
-| 4 | — | `Accept-Language`（`q` を比べ、同値なら先に現れたほう） |
+| 2 | CLI は応答の `Content-Language`（要求を出したときだけ。下の「応答の `Content-Language`」）。hook は CLI が残したそのサーバの写し（`hookstate.Lang`。下の「hook が読む言語の写し」）。デスクトップ版の画面はこの段を飛ばす | `X-Looptrack-Lang`（利用者が明示した指定。CLI が送る） |
+| 3 | `LC_ALL` → `LC_MESSAGES` → `LANG`（`i18n.FromEnv`） | **利用者の設定**（`users.lang`。`/account` で選ぶ。NULL は設定なし） |
+| 4 | 上のどれも日本語を示さなければ **英語**（既定） | `Accept-Language`（`q` を比べ、同値なら先に現れたほう） |
 | 5 | — | 上のどれも日本語を示さなければ **英語**（既定） |
 
 優先順を決める処理はサーバに 1 つだけ置きます（`internal/server/lang.go` の `langFor`）。
@@ -3142,7 +3155,8 @@ MCP ではヘッダに頼らず、サーバ側の状態（利用者の設定）�
   そのためそちらでは「利用者が明示したのか、既定で英語になっただけか」を見分けられません。
 - ログインを経ない要求（ログイン画面・認証の失敗）は利用者が分からないので、従来どおり `Accept-Language` で決まります。
 - CLI が手元で組み立てる文面（枠・表・案内・エラーの接頭辞）も、この設定に従います（下の「応答の `Content-Language`」）。
-- hook・PDF のレポート・デスクトップ版の文面はクライアント側で作るので、サーバの設定は効きません（`i18n.FromEnv` のまま）。
+- PDF のレポート・デスクトップ版の文面はクライアント側で作るので、サーバの設定は効きません（`i18n.FromEnv` のまま）。
+  hook も要求を出さずに文面を作りますが、言語の環境変数が無いときは CLI が残した写しを読みます（下の「hook が読む言語の写し」）。
   CLI でも要求を 1 本も出さずに終わる出力は `i18n.FromEnv` のままです。コマンド木・`--help`・引数の誤り・`issue init`・サーバの設定が無い案内がこれに当たります。
   宣言を受け取る応答がそもそも無いからです。
 
@@ -3171,6 +3185,29 @@ MCP ではヘッダに頼らず、サーバ側の状態（利用者の設定）�
   「明示したか」の判定は新しく作らず、`X-Looptrack-Lang` を送るかを決めている判定と同じ形を使います。
 - 配る順序の縛りはありません。 古いサーバはヘッダを返さないので、新しい CLI は環境の言語を使います。古い CLI は新しいサーバの
   ヘッダを読まないだけです。
+
+hook が読む言語の写し:
+
+hook はサーバに要求を出さないので、宣言を受け取れません。デスクトップアプリから起動したセッションには `LANG` も無く、
+環境だけで決めると日本語の利用者にも注入と block の文面が英語で出ます。そこで CLI が宣言を受け取ったとき
+（`useServerLang` の `OnLang`）に言語の語（`ja` / `en`）だけを写しに残します。hook はその写しを読みます。
+
+- 決め方は `internal/client/hookstate` の `Lang` の 1 か所です。順は CLI と同じ `LOOPTRACK_LANG` → 写し → `LC_ALL` → `LC_MESSAGES` → `LANG` → 英語です。
+  hook の core（`internal/client/hook/core`）と loop（`internal/client/hook/loop`）の `lang()` がどちらもこれを呼びます。
+  hook だけを英語にしたいときは、`LANG` ではなく `LOOPTRACK_LANG=en` を使います（写しは `LANG` より強いため）。
+- 置き場は資格情報と同じ looptrack の置き場（`usagesnap.StateDir`）の `display-lang/<鍵>` です。鍵は `usagesnap.ServerKey`
+  （API の URL の SHA-256 の先頭 32 桁）で、URL そのものはファイル名に入りません。前後の空白・末尾の `/` と `/api/v1` は `ProjectKey` と同じく除きます。
+  そのうえで scheme とホストを小文字にし、既定のポート（http の 80・https の 443）を落とします。パスの大文字小文字は区別したままです。
+  CLI は書くときの接続先（`api.Client` の `BaseURL`）で、hook は自分の環境の `LOOPTRACK_API_URL` で引きます。どちらも同じ `ServerKey` を通ります。
+  CLI が書くのは `BaseURL` の下への要求で受けた宣言だけです（`Client.OwnServer`）。`login --url` のように別のサーバへ出した要求の宣言は、接続先の鍵に入れません。
+  別の言語のサーバに CLI を実行しても、その言語はほかのサーバのプロジェクトの hook に効きません。サーバで分けるのはそのためです。
+- 作業ツリーでは分けません。表示の言語は利用者ごとの設定なので、`git worktree add` で作った作業ツリーのセッションも本体と同じ言語になります。
+- hook の環境に `LOOPTRACK_API_URL` が無いときは写しを引かず、`LC_ALL` → `LC_MESSAGES` → `LANG` で決めます。
+  CLI も接続先が無ければ要求を出さず、端末の設定で決めます（写しも書きません）。`issue init` は導入先の設定に `LOOPTRACK_API_URL` を書くので、
+  導入した hook には接続先があります。
+- 書くのは値が変わったときだけです。書けなくても CLI の動作は変えません。`LOOPTRACK_LANG` を明示した実行は `OnLang` を配線しないので書きません。
+- 読めない写し（通常のファイルでない・16 バイトを超える・`ja` と `en` のどちらでもない）は写しが無いのと同じに扱います。
+  開く前に通常のファイルかを確かめます。FIFO を開くと書き手が来るまで戻らず、hook の持ち時間を越えるからです。
 
 置き場と形:
 
@@ -3281,9 +3318,9 @@ kit の rules と skill:
 | 範囲 | `kit/` に配る rules と skill の本文を**全部**。加えて、**`kit/README.md` も英訳する**（2026-09-20 の利用者の決定）。配り物ではないが、kit の構成を読んで直すのは英語圏の貢献者も同じなので範囲に含める |
 | `kit/README.md` の置き場（例外） | **ルートと同じ 2 本立て**にする（`kit/README.md` が英語・`kit/README.ja.md` が日本語。互いへのリンクは H1 の直後に 1 行）。下の `en/` の規約を当てはめないのは、**`kit/README.md` が配布物ではない**ため（`kit/embed.go` が配るのは `core/` と `loop/` の下だけ）。`docscheck` の `kitMD` は、この 1 対だけを明示して登録する（下の「検査」）。実装は `kit/README.md` を英語に書き直し、日本語を `kit/README.ja.md` に移した |
 | 置き場 | **日本語が正本で今の場所のまま**、英語は同じディレクトリの `en/` に同じファイル名（`kit/loop/rules/background-process.md` ↔ `kit/loop/rules/en/background-process.md`）。正本を動かさないのは、kit のパスを `manifest.json`・hook の配線・`internal/client/kitinit` が参照しているため（`README.md` / `docs/guide/` は英語が上位だが、あちらは配線に使われていない） |
-| 配り方 | **rules は導入で日英の両方を置く**（`.claude/rules/looptrack-loop/` と同 `en/`）。rules では導入時に片方だけを選ぶ形にはしない。**skill は導入時の言語の 1 本だけを `.claude/skills/<名>/SKILL.md` に置く**（`en/SKILL.md` は併置しない。下の「読む側」） |
-| 読む側 | rules は hook（`session-start-rules`・`user-prompt-rules`）が **実行時に** `i18n.FromEnv` と同じ順（`LOOPTRACK_LANG` → `LC_ALL` → `LC_MESSAGES` → `LANG`）で選ぶ。訳の無いファイルは正本の日本語に戻る。**skill は実行時に選べない**（AI のハーネスが固定のパス `.claude/skills/<名>/SKILL.md` を読み、looptrack が割り込む余地が無い）ので、init が**導入時の**言語（同じ順）で本文を選んで置く。以前の init が置いた `en/SKILL.md` は次の init と `--remove-loop` で片付ける（手で変えたものは残す） |
-| 例外 | Codex・Copilot の `AGENTS.md` は生成物なので、写す本文は**導入時の**言語で決まる（言語を変えたら `looptrack issue init --loop` を打ち直す）。skill も同じく導入時の言語で決まる（言語を変えたら `looptrack issue init` を打ち直す） |
+| 配り方 | **rules も skill も導入時の言語の 1 本だけを置く**。rules は `.claude/rules/looptrack-loop/<名>.md`、skill は `.claude/skills/<名>/SKILL.md` で、どちらも `en/` は置かない。Claude Code は `.claude/rules/` の下の md を階層ごと読むので、rules の日英の両方を置くと両方が毎セッション文脈に入る（2026-11-30 の利用者の決定。導入先で英語の 5 本だけで 99,360 字が入った）。言語を変えたら init を打ち直す |
+| 読む側 | init が**導入時の**言語（hook の文面と同じ決め方で、導入する接続先について決まる。下の `hookstate.Lang` の順を、導入する接続先の URL で引く）の本文を置く。rules の hook（`session-start-rules`・`user-prompt-rules`）は、**実行時に** `hookstate.Lang` の順（CLI と同じ `LOOPTRACK_LANG` → `LOOPTRACK_API_URL` のサーバの写し → `LC_ALL` → `LC_MESSAGES` → `LANG`）で決めた言語が EN なら `en/` を先に探し、無ければ正本の位置のものを読む。導入先では正本の位置に導入時の言語の本文があるので、求めた言語にかかわらず置かれている本文を注入する。導入先に置き場が無いときは kit に埋め込んだ日英から選ぶ。以前の init が置いた `en/`（rules と skill）は次の init と `--remove-loop` で片付ける（配布物と同じ内容のときだけ。手で変えたものは残して注意を出す） |
+| 例外 | Codex・Copilot の `AGENTS.md` は生成物なので、写す本文は**導入時の**言語で決まる（言語を変えたら `looptrack issue init` を打ち直す）。skill も同じく導入時の言語で決まる（言語を変えたら `looptrack issue init` を打ち直す） |
 | 検査 | `go test ./internal/docscheck/` の `TestKitStructure` が、見出しの階層の並び・コードブロックの数・表の数・注入の印（`<!-- looptrack:inject … -->`）・相対リンクの一致を確かめる（`docs/guide/` と同じ関数を使い回す）。訳の無いファイルは落とさない（訳した分だけ検査するラチェット）。**`kit/README.ja.md` と `kit/README.md` もこの検査の対象**（`kit_test.go` の `kitMD` が、`en/` の規約の外にあるこの 1 対だけを明示して登録する。正本が `kit/README.ja.md`・訳が `kit/README.md` で向きが逆なので、`en/` の振り分けには任せられない） |
 
 Web の画面:
