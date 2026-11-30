@@ -104,7 +104,8 @@ func TestRulesInject(t *testing.T) {
 		}}.run(t)
 
 	// 日本語が正本、英語は同じディレクトリの en/（kit/README.ja.md「本文の言語」）。
-	// 訳の無いファイルは正本の日本語に戻る。導入では日英の両方を置くので、言語を変えれば注入も切り替わる。
+	// 訳の無いファイルは正本の日本語に戻る。導入先には init が導入時の言語の 1 本だけを置くが、日英の両方がある置き場
+	// （kit に埋め込んだ rules・以前の init が両方を置いた導入先）では言語で選ぶ。
 	scenario{name: "言語で選ぶ（日本語が正本・英語は en/）",
 		setup: func(s *sandbox) {
 			s.write(s.p("i18n", "x.md"), "## 要点\n<!-- looptrack:inject session -->\n日本語の本文 X\n")

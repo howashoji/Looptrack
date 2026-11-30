@@ -14,6 +14,7 @@ package usagesnap
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"net/url"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -30,14 +31,54 @@ const sendPromptsDir = "usage-send-prompts"
 // 作業名を送るかの記録と、送れなかった payload の置き場（SpoolDir）がこの鍵でプロジェクトを分ける。
 // API の URL かプロジェクトが無ければ ""。
 func ProjectKey(apiURL, project string) string {
-	base := strings.TrimRight(trimSpace(apiURL), "/")
-	base = strings.TrimSuffix(base, "/api/v1")
+	base := serverBase(apiURL)
 	project = trimSpace(project)
 	if base == "" || project == "" {
 		return ""
 	}
 	sum := sha256.Sum256([]byte(base + "|" + project))
 	return hex.EncodeToString(sum[:])[:32]
+}
+
+// ServerKey はサーバ（API の URL）ごとの鍵（16 進 32 桁）。API の URL が無ければ ""。
+// 利用者ごとの設定をサーバで分けて手元に残す置き場（hook が読む表示の言語の写し）が使い、書く側と読む側がどちらもこれを通る。
+// ProjectKey と同じく前後の空白・末尾の / と /api/v1 を除いたうえで、同じサーバを指す綴りをそろえる
+// （serverCanonical。scheme とホストの大文字小文字・既定のポート）。パスの大文字小文字は区別したまま。
+// ProjectKey にはこのそろえ方を入れない（鍵が変わると、既に書いた送信待ちの置き場などが読めなくなる）。
+func ServerKey(apiURL string) string {
+	base := serverCanonical(serverBase(apiURL))
+	if base == "" {
+		return ""
+	}
+	sum := sha256.Sum256([]byte(base))
+	return hex.EncodeToString(sum[:])[:32]
+}
+
+// serverCanonical は URL の scheme とホストを小文字にし、既定のポート（http の 80・https の 443）を落とす。
+// URL として読めない・scheme かホストが無いときは、受け取った文字列のまま返す。
+func serverCanonical(base string) string {
+	u, err := url.Parse(base)
+	if err != nil || u.Scheme == "" || u.Host == "" {
+		return base
+	}
+	u.Scheme = strings.ToLower(u.Scheme)
+	host, port := strings.ToLower(u.Hostname()), u.Port()
+	if (u.Scheme == "http" && port == "80") || (u.Scheme == "https" && port == "443") {
+		port = ""
+	}
+	if strings.Contains(host, ":") {
+		host = "[" + host + "]" // IPv6 の literal
+	}
+	if port != "" {
+		host += ":" + port
+	}
+	u.Host = host
+	return u.String()
+}
+
+// serverBase は鍵を作る前の API の URL の正規化（ProjectKey と ServerKey で同じ規則にする）。
+func serverBase(apiURL string) string {
+	return strings.TrimSuffix(strings.TrimRight(trimSpace(apiURL), "/"), "/api/v1")
 }
 
 // sendPromptsFile は覚えた値のファイル。API の URL かプロジェクトが無ければ ""。

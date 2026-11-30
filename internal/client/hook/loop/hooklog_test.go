@@ -153,7 +153,7 @@ func TestHookLogMarkupUnreadableIsError(t *testing.T) {
 	if out.Len() != 0 {
 		t.Errorf("読めないときの出力が変わった: %s", out.String())
 	}
-	b, err := os.ReadFile(logPath)
+	b, err := os.ReadFile(hookio.ErrorLogPath(logPath)) // error は別のファイルへ書く
 	if err != nil {
 		t.Fatalf("読めずに通したのに記録が無い: %v", err)
 	}

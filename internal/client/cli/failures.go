@@ -59,13 +59,18 @@ type hookLogLine struct {
 	Decision string `json:"decision"`
 }
 
-// tallyHookLog は paths の記録（と、回した <名前>.1）を読み、期間 [from, to]（loc の日付・両端を含む）で数える。
+// tallyHookLog は paths の記録と、error・timeout を分けて書く隣の記録（hookio.ErrorLogPath）を、
+// それぞれ回した <名前>.1 も含めて読み、期間 [from, to]（loc の日付・両端を含む）で数える。
 // 無いファイルは飛ばす。JSON として読めない行・hook か decision が無い行・時刻が読めない行は Skipped に数える。
 func tallyHookLog(paths []string, from, to string, loc *time.Location) hookTally {
 	t := hookTally{Counts: map[string]map[string]int{}}
 	seen := map[string]bool{}
 	for _, base := range paths {
-		for _, p := range []string{base + ".1", base} {
+		if base == "" {
+			continue
+		}
+		eb := hookio.ErrorLogPath(base)
+		for _, p := range []string{base + ".1", base, eb + ".1", eb} {
 			if p == "" || seen[p] {
 				continue
 			}

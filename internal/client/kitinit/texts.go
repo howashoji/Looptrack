@@ -9,7 +9,8 @@ import (
 // 文面（init が CLAUDE.md / AGENTS.md に入れる案内節と、その部品）。
 //
 // 案内節は日本語が正本で、英語版を同じ並びの定数（…EN）で持つ。どちらを入れるかは init の言語
-// （端末に出す案内と同じ cli.Ctx.Lang）で決める。skill と同じく導入時の言語で決まるので、言語を変えたら
+// （端末に出す案内と同じ cli.Ctx.Lang。init を実行した環境の言語）で決める。rules・skill・AGENTS.md の loop 節は
+// これと別に、hook の文面と同じ決め方（installer.kitLang）で選ぶ。どちらも導入時に決まるので、言語を変えたら
 // init を打ち直す（節は印で見分けて丸ごと差し替えるので、言語が変わっても二重にはならない）。
 //
 // 案内節・skill・rules は kit の本文をそのまま置く（kit 自身が looptrack の呼び方で書かれている。

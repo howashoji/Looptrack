@@ -42,6 +42,7 @@ import (
 
 	"github.com/howashoji/looptrack/internal/client/env"
 	"github.com/howashoji/looptrack/internal/client/hook/loop"
+	"github.com/howashoji/looptrack/internal/client/hookstate"
 	"github.com/howashoji/looptrack/internal/hookio"
 	"github.com/howashoji/looptrack/internal/i18n"
 )
@@ -116,10 +117,10 @@ type Env struct {
 	Sleep func(time.Duration)
 }
 
-// lang は利用者に見せる文面の言語（LOOPTRACK_LANG・LC_ALL・LC_MESSAGES・LANG の順に見る）。
-// hook は 1 回ごとに独立して動くので、そのつど環境から決める（グローバルに持たない）。
+// lang は利用者に見せる文面の言語（決め方は hookstate.Lang の 1 か所。CLI と同じく LOOPTRACK_LANG → CLI が残したそのサーバの表示の言語 → LC_ALL・LC_MESSAGES・LANG → EN）。
+// hook は 1 回ごとに独立して動くので、そのつど決める（グローバルに持たない）。
 // withDefaults の後に呼ぶ（Vars が埋まっている）。
-func (e *Env) lang() i18n.Lang { return i18n.FromEnv(e.Vars.Get) }
+func (e *Env) lang() i18n.Lang { return hookstate.Lang(*e.Vars) }
 
 func (e *Env) withDefaults() *Env {
 	c := Env{}

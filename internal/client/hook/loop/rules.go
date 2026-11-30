@@ -8,8 +8,10 @@ package loop
 // kit/loop/rules（bash 版の「hook の隣の ../rules」に当たる）。
 //
 // 言語: 日本語が正本で、英語は同じディレクトリの en/ に同じファイル名で置く。i18n.FromEnv が EN と決めたときだけ
-// en/ の本文を使い、訳が無いファイルは正本（日本語）に戻す。導入では日英の両方を置くので、LOOPTRACK_LANG を
-// 切り替えれば次のセッションから注入される文面も切り替わる。
+// en/ の本文を使い、訳が無いファイルは正本の位置のものに戻す。導入（looptrack issue init）は導入時の言語の本文
+// 1 本だけを正本の位置に置き、en/ は置かない（Claude Code は .claude/rules/ の下の md を階層ごと読むので、両方を
+// 置くと両方が毎セッション文脈に入る）。そのため導入先では、求めた言語にかかわらず置かれている本文を注入する。
+// 言語を切り替えたら init を打ち直す。kit に埋め込んだ rules（導入先に置き場が無いとき）は日英の両方を持つ。
 //
 // bash 版との違い: 今の AI は配線の --agent（Event.Agent）で決める（bash 版は LOOPTRACK_LOOP_AGENT・CODEX_THREAD_ID から推した）。
 // 抜き出しの規則は internal/client/kitinit の injectSections と同じ（変えるときは両方を直す）。

@@ -38,6 +38,9 @@ func flLogPath(proj string) string {
 	return filepath.Join(proj, ".claude", ".looptrack-freshness", "hook-log.jsonl")
 }
 
+// flErrLogPath は error と timeout を別に書く記録（deny などは flLogPath の main に書く）。
+func flErrLogPath(proj string) string { return hookio.ErrorLogPath(flLogPath(proj)) }
+
 // flEnv はプロジェクト proj の hook の環境（vars は足す環境変数。CLAUDE_PROJECT_DIR と言語は既定で入れる）。
 func flEnv(proj string, vars map[string]string, mod func(*Env)) *Env {
 	m := map[string]string{"CLAUDECODE": "1", "CLAUDE_PROJECT_DIR": proj, "LOOPTRACK_LANG": "ja", "HOME": proj, "USERPROFILE": proj,
@@ -85,8 +88,8 @@ func flRun(t *testing.T, proj, hook string, args []string, in map[string]any, va
 // flWant は記録が decision error・kind の 1 行だけであることを確かめ、記録を消す。kind が "" なら記録が無いことを確かめる。
 func flWant(t *testing.T, proj, hook, kind string) {
 	t.Helper()
-	b, err := os.ReadFile(flLogPath(proj))
-	defer os.Remove(flLogPath(proj))
+	b, err := os.ReadFile(flErrLogPath(proj))
+	defer os.Remove(flErrLogPath(proj))
 	if kind == "" {
 		if err == nil {
 			t.Errorf("%s: 正常に通した回なのに記録した: %s", hook, b)

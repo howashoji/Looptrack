@@ -209,17 +209,16 @@ CLI・ウィザード・画面・エラー・hook の文面・デスクトップ
 | 順 | コマンドライン | 画面・MCP |
 | -- | -- | -- |
 | 1 | `LOOPTRACK_LANG`（`ja` / `en`） | URL の `?lang=ja` / `?lang=en`（その要求だけ） |
-| 2 | `LC_ALL` → `LC_MESSAGES` → `LANG` | `LOOPTRACK_LANG`（CLI が明示の指定として送る） |
-| 3 | 英語 | `/account` で選ぶ「表示の言語」（設定なしにもできる） |
-| 4 | — | `Accept-Language` |
+| 2 | サーバが宣言した表示の言語（hook は CLI がそのサーバから最後に受け取った言語） | `LOOPTRACK_LANG`（CLI が明示の指定として送る） |
+| 3 | `LC_ALL` → `LC_MESSAGES` → `LANG` | `/account` で選ぶ「表示の言語」（設定なしにもできる） |
+| 4 | 英語 | `Accept-Language` |
 | 5 | — | 英語 |
 
 `/account` で言語を選んでおけば、ヘッダを送れない MCP の接続でもその言語で返ります。
 端末で `LOOPTRACK_LANG` を指定したときはそちらが優先です。
 
 AI だけが読む文も接続ごとに同じ順で言語が決まります。MCP の `instructions`・`guide` の本文・ツールと入力項目の説明がそうです。
-プロジェクトに配る rules は日英の両方を置いておき、hook が実行時に選びます。
-skill はそうはいきません。実行時に選べないので、`looptrack issue init` が導入時の言語の 1 本だけを置きます。
+プロジェクトに配る rules と skill は、`looptrack issue init` が導入時の言語（hook の文面と同じ決め方で、導入する接続先について決まる）の 1 本だけを置きます。
 言語を変えたら `looptrack issue init` をもう一度実行してください。
 
 ## サーバが提供するもの

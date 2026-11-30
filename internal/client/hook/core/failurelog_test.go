@@ -17,8 +17,15 @@ import (
 // coreLog は sandbox の hook の判定の記録の行（無ければ nil）。
 func coreLog(t *testing.T, s *sandbox) []map[string]any {
 	t.Helper()
-	b, err := os.ReadFile(filepath.Join(s.proj, ".claude", ".looptrack-freshness", "hook-log.jsonl"))
-	if err != nil {
+	// deny などの main の記録に、error と timeout を別に書く記録（hookio.ErrorLogPath）を足して読む
+	mainLog := filepath.Join(s.proj, ".claude", ".looptrack-freshness", "hook-log.jsonl")
+	var b []byte
+	for _, p := range []string{mainLog, hookio.ErrorLogPath(mainLog)} {
+		if x, err := os.ReadFile(p); err == nil {
+			b = append(b, x...)
+		}
+	}
+	if len(b) == 0 {
 		return nil
 	}
 	var out []map[string]any
@@ -56,7 +63,9 @@ func wantOneFailure(t *testing.T, s *sandbox, hook, kind string) {
 	if len(lines) != 1 || lines[0]["hook"] != hook || lines[0]["decision"] != hookio.DecisionError || lines[0]["kind"] != kind {
 		t.Errorf("%s: 記録 %v, want decision error kind %q の 1 行", hook, lines, kind)
 	}
-	os.Remove(filepath.Join(s.proj, ".claude", ".looptrack-freshness", "hook-log.jsonl"))
+	mainLog := filepath.Join(s.proj, ".claude", ".looptrack-freshness", "hook-log.jsonl")
+	os.Remove(mainLog)
+	os.Remove(hookio.ErrorLogPath(mainLog))
 }
 
 func wantNoLog(t *testing.T, s *sandbox, what string) {

@@ -41,6 +41,7 @@ In Review のイシューがあれば、**次の `next` の前に**利用者に�
 - **CLI での送り方**: `looptrack issue attach <ID> <ファイル>...` で添付すると、添付の ID が出ます。verify の記録には `looptrack issue verify <ID> --attach <ファイル>` で付けられます。`--attach-output` を足すと切る前の出力の全文が付きます。
 - **MCP での送り方**: MCP のツールはファイルを受け取りません。CLI の `looptrack issue attach` で送り、返った ID を `report_verify` の `attachments` に渡します。
 - **添付が無いと Done にできない**: 本文に検証コマンドが 1 つ以上あるイシューでは、いまの本文に対する最新の verify の記録に添付が 1 つも無いと Done は拒否されます。記録そのものが無いときも拒否されます。既定で入っているプロジェクト別ルール `verify.require_evidence` の働きです。上書き（`--override "理由"`。MCP は `override_reason`）は利用者のはっきりした指示があるときだけ使います。このキーを切にしたプロジェクトでは拒否の代わりに注意だけが返ります。
+- **検証コマンドの無い bug にも証跡を残す**: bug の本文には、直ったことを確かめるコマンドを「## 検証コマンド」節に書きます。検証コマンドの無い bug を添付も verify の記録も無いまま In Review か Done にすると、拒否はされずに注意の行が返ります。注意が出たら `looptrack issue attach <ID> <ファイル>` でテストの出力を添付するか、節を書いて `looptrack issue verify <ID> --attach-output` で記録してください。
 - 秘密（トークン・パスワード・`.env` の値）が写ったファイルは添付しません。
 
 ### 起票・編集

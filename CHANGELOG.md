@@ -23,6 +23,61 @@ Nothing yet.
 
 まだありません。
 
+## [1.8.0-rc.1] - 2026-11-30
+
+First release candidate for 1.8.0. It is published as a pre-release, so
+`v1.7.0` stays the Latest release on GitHub Releases and keeps the `latest`
+tag on GHCR. The changes below are relative to `v1.7.0`.
+
+This version is mostly fixes to the hooks. Their messages now follow your
+display language, the context size warning reaches sessions driven by other
+sessions, and the hook record keeps its `deny` and `ask` lines through a long
+offline spell. One default changes: `looptrack issue init` places the loop
+rules in one language only, so run it again in each project. No migrations
+were added after 1.7.0, so upgrading from 1.7.0 needs no extra steps.
+
+### Changed
+
+- When the handoff freshness check runs with the `command` backend and the
+  command answers "stale" (exit code 1), the block message now carries the
+  command's standard output after the fixed line, so the agent can read what
+  is stale. The output is masked for credentials and cut at 5 lines and 400
+  characters; an empty output leaves the message as before.
+- `looptrack issue init` now places the loop rules in the language of the installation only, as `.claude/rules/looptrack-loop/<name>.md`, and no longer places `en/`. Claude Code reads every md under `.claude/rules/`, subdirectories included, so with both languages in place both entered the context in every session (the five English files alone are about 100,000 characters). The next init removes an `en/` left by an earlier init when it still matches the kit, and keeps one edited by hand with a note. The language of the installation is decided the same way as the hooks' messages: `LOOPTRACK_LANG`, then the display language last received from that server, then `LC_ALL`, `LC_MESSAGES` and `LANG`, then English. Run `looptrack issue init` again after changing the language.
+
+### Fixed
+
+- The context size warning now reaches a session that runs only on messages from other sessions. It used to skip every prompt that was a task notification, a message from another session, a subagent's report or a Stop hook's send-back, so a child session started by a coordinating session got no warning however large its context grew. The warning measures the transcript and never reads the words of the prompt, so it now judges those prompts as well. It still warns again only after the context grows by another 100,000 tokens.
+- A long offline spell no longer pushes the `deny` and `ask` lines out of the hook verdict record. The hooks now write `error` and `timeout` lines to their own file, `hook-log-errors.jsonl`, next to `hook-log.jsonl`, and each file is rotated separately at 1 MiB. `looptrack issue failures` reads both files, and the lines already in `hook-log.jsonl` are still counted.
+- The hooks' injections and block messages now follow your display language on the server, as the CLI already did. They used to decide from the environment alone, so a session without `LANG` (one started from the desktop app, for instance) got them in English even when your display language was Japanese. The CLI keeps the language each server declares, and the hooks read the one for the server in their `LOOPTRACK_API_URL`. The order is now the same as the CLI's: `LOOPTRACK_LANG`, then that language, then `LC_ALL`, `LC_MESSAGES` and `LANG`. To get the hooks in English, set `LOOPTRACK_LANG=en`.
+- `looptrack hook <name>` with a name the binary does not know no longer crashes when `LOOPTRACK_HOOK_DEBUG=1` is set. It used to exit with code 2, which Claude Code treats as a block. An unknown name still passes with exit code 0 and prints nothing, and it is now recorded as an `error` in the hook log, so a misspelled hook name in the wiring can be found afterwards.
+
+### Added
+
+- Moving a bug with no verify commands to In Review or Done now returns a note when the issue has neither an attachment nor a verify record. Nothing is rejected, and the record and the Done check stay the same. The evidence check only looks at issues with verify commands, so a project that never writes them used to close bugs without the check ever firing. The note names the two ways to clear it: attach the test output with `looptrack issue attach <ID> <file>`, or write the section and record it with `looptrack issue verify <ID> --attach-output`. It arrives in the same places as the other evidence note: `messages` and `evidence_notice` over REST, the text and `evidence_notice` over MCP, the CLI output, and the web form. The guide's "Evidence" section now asks for the section on a bug as well.
+
+---
+
+1.8.0 の最初のリリース候補です。プレリリースとして公開するので、GitHub Releases の Latest と GHCR の `latest` は `v1.7.0` のままです。以下は `v1.7.0` からの変更です。
+
+この版は hook の修正が中心です。hook の文面が表示の言語に従うようになり、文脈の大きさの警告は他のセッションからの連絡だけで動くセッションにも届きます。オフラインが続いても hook の記録から `deny` と `ask` の行が押し出されません。既定の動きが 1 つ変わります。`looptrack issue init` が loop の rules を 1 つの言語だけ置くようになったので、各プロジェクトで `looptrack issue init` をやり直してください。1.7.0 の後に足したマイグレーションは無いので、1.7.0 から上げるときに追加の手順は要りません。
+
+### 変更
+
+- 引き継ぎの鮮度ガードが `command` バックエンドで、判定コマンドが「古い」（終了コード 1）と答えたとき、差し戻しの文に固定の 1 行に続けて判定コマンドの標準出力を添えるようにしました。何が古いのかを AI が読めます。出力は資格情報をマスクして 5 行・400 字で切ります。出力が空なら文面は従来のままです。
+- `looptrack issue init` は loop の rules を導入時の言語の 1 本だけ `.claude/rules/looptrack-loop/<名前>.md` に置き、`en/` を置かなくなりました。Claude Code は `.claude/rules/` の下の md を階層ごと読むので、両方を置くと両方が毎セッション文脈に入っていました（英語の 5 本だけで約 10 万字）。以前の init が置いた `en/` は配布物と同じ内容なら次の init で片付けます。手で変えたものは残して注意を出します。導入時の言語は hook の文面と同じ決め方で、`LOOPTRACK_LANG` → その接続先から最後に受け取った表示の言語 → `LC_ALL`・`LC_MESSAGES`・`LANG` → 英語の順に決まります。言語を変えたら `looptrack issue init` をもう一度実行してください。
+
+### 修正
+
+- 文脈の大きさの警告が他のセッションからの連絡だけで動くセッションにも届くようになりました。タスクの通知・他セッションからの連絡・サブエージェントの報告・Stop の差し戻しの理由をプロンプトとして受けたときは判定しない作りでした。だから取りまとめ役が起こした子のセッションには、文脈がどれだけ膨らんでも警告が出ませんでした。警告は会話記録の大きさを測るだけでプロンプトの語は読まないので、これらのプロンプトでも判定します。再警告はこれまでどおり 10 万トークン増えるごとです。
+- オフラインが続いても hook の判定の記録から deny と ask の行が押し出されなくなりました。`error` と `timeout` の行は `hook-log.jsonl` の隣の `hook-log-errors.jsonl` に書き、1 MiB で回すのもファイルごとです。`looptrack issue failures` は両方を読みます。すでに `hook-log.jsonl` にある行も数えます。
+- hook の注入と block の文面が、CLI と同じくサーバの表示の言語に従うようになりました。これまでは環境変数だけで決めていたので、`LANG` の無いセッション（デスクトップアプリから起動したセッションなど）では表示の言語が日本語でも英語で出ていました。CLI がサーバごとに宣言された言語を残し、hook は自分の `LOOPTRACK_API_URL` のサーバの分を読みます。順は CLI と同じ `LOOPTRACK_LANG` → その言語 → `LC_ALL`・`LC_MESSAGES`・`LANG` です。hook だけを英語にしたいときは `LOOPTRACK_LANG=en` を指定してください。
+- `looptrack hook <名前>` に実行ファイルの知らない名前を渡したとき、`LOOPTRACK_HOOK_DEBUG=1` を立てていても落ちなくなりました。以前は終了コード 2 で終わり、Claude Code はこれを差し戻しとして扱っていました。知らない名前はこれまでどおり何も出さずに終了コード 0 で通ります。今回から hook の記録に `error` として残るので、配線の名前の打ち間違いを後から見つけられます。
+
+### 追加
+
+- 検証コマンドが無い bug を In Review か Done にしたとき、そのイシューに添付も verify の記録も無ければ注意を返すようにしました。拒否はせず記録と Done の判定も変わりません。エビデンスの関門は検証コマンドのあるイシューしか見ないので、検証コマンドを書かないプロジェクトでは関門が 1 回も働かないまま bug が閉じていました。注意には消し方を 2 つ書いています。`looptrack issue attach <ID> <ファイル>` でテストの出力を添付するか節を書いて `looptrack issue verify <ID> --attach-output` で記録します。届く場所はほかのエビデンスの注意と同じで、REST の `messages` と `evidence_notice`・MCP の本文と `evidence_notice`・CLI の出力・Web のフォームです。guide の「エビデンス」にも、bug に節を書くよう促す 1 項目を足しました。
+
 ## [1.7.0] - 2026-11-29
 
 1.7.0 adds two ways to keep an AI agent inside its task: an issue's change
@@ -2489,7 +2544,8 @@ over MCP. MCP behind nginx no longer stalls.
 - **プロンプトを 1 つ貼るだけでリモートのサーバにつなげます。** 「AI ごとの手引き」のガイドに、Claude Code・Codex・GitHub Copilot（VS Code）・Copilot CLI 向けの貼るだけのプロンプトが加わりました。用意するもの・まだ手を動かす必要がある所・うまくいかないときに確かめることも書いています。手を動かす所は auto モードでも Claude Code で要るインストールのコマンド・認可の後の Copilot CLI の 2 回目の再起動・再起動の前の Codex でのトークンの確認です。プロンプトは `setup` のツールに `project` を渡します。Codex は 1 つの MCP の設定をプロジェクトの間で共有するためです。トークンはエージェントに決して渡しません（サインインには `looptrack issue login --browser` を使う）。
 - 新しいガイド「更新」。更新するとき何が自動で何が手作業かは、CLI（`self-update` と、更新された配布スクリプトについてのお知らせ）・サーバ（`install.sh --upgrade`、または `looptrack setup` だけで用意したサーバ）・利用者に配る looptrack のそれぞれについて説明します。
 
-[Unreleased]: https://github.com/howashoji/looptrack/compare/v1.7.0...HEAD
+[Unreleased]: https://github.com/howashoji/looptrack/compare/v1.8.0-rc.1...HEAD
+[1.8.0-rc.1]: https://github.com/howashoji/looptrack/releases/tag/v1.8.0-rc.1
 [1.7.0]: https://github.com/howashoji/looptrack/releases/tag/v1.7.0
 [1.6.2]: https://github.com/howashoji/looptrack/releases/tag/v1.6.2
 [1.6.1]: https://github.com/howashoji/looptrack/releases/tag/v1.6.1

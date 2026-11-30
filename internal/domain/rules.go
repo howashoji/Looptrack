@@ -608,6 +608,32 @@ func (r *Rules) CheckEvidence(lang i18n.Lang, c EvidenceCheck) (override *Overri
 	return nil, v, ""
 }
 
+// NoCommandsEvidenceCheck は、本文に検証コマンドが無いイシューを In Review か Done にするときの判定材料。
+type NoCommandsEvidenceCheck struct {
+	ID            string
+	Type          string
+	To            string
+	HasCommands   bool // 本文に検証コマンドが 1 件以上ある（あれば CheckEvidence の側で見る）
+	HasAttachment bool // イシューに添付が 1 件以上ある
+	HasVerify     bool // イシューに verify の記録（着手時の赤を含む）が 1 件以上ある
+}
+
+// NoCommandsEvidenceApplies は、検証コマンドの無いイシューのエビデンスの注意を判定する対象か（bug を In Review か Done にするとき）。
+// 対象外なら添付と verify の記録を引かずに済む。
+func NoCommandsEvidenceApplies(typ, to string) bool {
+	return typ == "bug" && (to == "In Review" || to == "Done")
+}
+
+// NoCommandsEvidenceNotice は、検証コマンドが無い bug を In Review か Done にするとき、添付も verify の記録も
+// 無ければ注意の文面（lang の言語）を返す。止めない（遷移も記録も Done の判定も変えない）。
+// 節のあるイシューは CheckEvidence の関門が見るので、ここでは何も返さない。どちらか 1 つでもあれば空。
+func NoCommandsEvidenceNotice(lang i18n.Lang, c NoCommandsEvidenceCheck) string {
+	if !NoCommandsEvidenceApplies(c.Type, c.To) || c.HasCommands || c.HasAttachment || c.HasVerify {
+		return ""
+	}
+	return i18n.T(lang, "domain.rules.no_commands_evidence_notice", "id", c.ID, "status", c.To, "command", VerifyCommand(c.ID))
+}
+
 var checkbox = regexp.MustCompile(`[-*]\s*\[[ xX]\]`)
 
 // checkboxHits は text の中で規則に当たるチェックボックスの区間（前後の空白を除く）を返す。

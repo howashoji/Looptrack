@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strings"
 	"time"
 )
 
@@ -39,6 +40,25 @@ func hookLogModeOf(v string) HookLogMode {
 
 // HookLogMax は記録のファイルの上限（バイト）。超えたら 1 世代だけ <名前>.1 へ回す（前の .1 は消える）。
 const HookLogMax = 1 << 20
+
+// ErrorLogPath は、内部の失敗（error）と時間切れ（timeout）の判定を書く記録のパス（main の記録 path の隣）。
+// サーバやリモートに届かない状態が続くと同じ error の行が積み重なる。同じファイルに書くと、上限（HookLogMax）で
+// 古い deny と ask の行を先に押し出してしまうため、別のファイルにして、それぞれが同じ上限と 1 世代で回る。
+// 名前は main の名前から決める（hook-log.jsonl → hook-log-errors.jsonl。.jsonl が無ければ -errors を後ろに付ける）。
+func ErrorLogPath(path string) string {
+	if path == "" {
+		return ""
+	}
+	if base, ok := strings.CutSuffix(path, ".jsonl"); ok {
+		return base + "-errors.jsonl"
+	}
+	return path + "-errors"
+}
+
+// separateLogged は decision を main の記録でなく ErrorLogPath のほうへ書く判定か（panic は main のまま）。
+func separateLogged(decision string) bool {
+	return decision == DecisionError || decision == DecisionTimeout
+}
 
 // 判定の語（記録の decision）。Render が実際に出す形（Normalize の後）から決める。
 const (
@@ -168,6 +188,9 @@ func (l *hookLog) write() {
 	b, err := json.Marshal(rec)
 	if err != nil {
 		return
+	}
+	if separateLogged(l.decision) {
+		path = ErrorLogPath(path)
 	}
 	appendLog(path, append(b, '\n'))
 }

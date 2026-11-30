@@ -168,7 +168,8 @@ type Client struct {
 	// OnLang は、サーバが応答で宣言した言語（Content-Language）を受け取る（nil なら何もしない）。
 	// サーバは利用者の設定（users.lang。クライアントは知らない）まで見て決めるので、送った値の反響ではない。
 	// 呼ばれるのは応答のヘッダを読めた要求ごとに 1 回。要求を出す側と同じ goroutine で呼ぶ。
-	OnLang    func(i18n.Lang)
+	// target はその要求の URL（login --url のように BaseURL と別のサーバへ出す要求があるので、宣言したサーバを見分けるのに使う）。
+	OnLang    func(lang i18n.Lang, target string)
 	transport http.RoundTripper
 	mu        sync.Mutex
 	localMode map[string]bool // URL ごとの「サーバがローカルモードか」（LocalMode が 1 回だけ引いて覚える）
@@ -399,6 +400,11 @@ func (c *Client) once(r Request, base, token string) (*Response, error) {
 	return res, nil
 }
 
+// OwnServer は target が BaseURL のサーバへの要求か（BaseURL そのものか、その下のパス）。BaseURL が空なら false。
+func (c *Client) OwnServer(target string) bool {
+	return c.BaseURL != "" && (target == c.BaseURL || strings.HasPrefix(target, c.BaseURL+"/"))
+}
+
 // langHeader は、利用者が言語を明示したときにサーバへ送るヘッダ（サーバ側は internal/server/lang.go）。
 const langHeader = "X-Looptrack-Lang"
 
@@ -450,7 +456,7 @@ func (c *Client) send(method, target string, body io.Reader, headers map[string]
 	// 古いサーバで i18n.Parse の既定の英語に倒れ、日本語の利用者に英語が出る）。
 	if c.OnLang != nil {
 		if lang, ok := i18n.Parse(res.Header.Get(contentLanguageHeader)); ok {
-			c.OnLang(lang)
+			c.OnLang(lang, target)
 		}
 	}
 	raw, err := readIdle(res.Body, c.Timeout, cancel)

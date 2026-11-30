@@ -33,7 +33,7 @@ func TestOnLangReadsContentLanguage(t *testing.T) {
 			cl := newClient(t, map[string]string{"LOOPTRACK_API_URL": f.URL + "/im", "LOOPTRACK_TOKEN": "imp_t"})
 			var got i18n.Lang
 			calls := 0
-			cl.OnLang = func(l i18n.Lang) { got, calls = l, calls+1 }
+			cl.OnLang = func(l i18n.Lang, _ string) { got, calls = l, calls+1 }
 			if _, err := cl.Do(Request{Method: "GET", Path: "/me"}); err != nil {
 				t.Fatal(err)
 			}

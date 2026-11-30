@@ -9,16 +9,6 @@ kit の取得元: 実行ファイルに埋め込んだ kit（looptrack dev）
 導入セット: core + loop（hook 25 本を配線）
   作成         .claude/rules/looptrack-loop/background-process.md
       （kit kit/loop/rules/background-process.md の全文を作成する差分。省略）
-  作成         .claude/rules/looptrack-loop/en/background-process.md
-      （kit kit/loop/rules/en/background-process.md の全文を作成する差分。省略）
-  作成         .claude/rules/looptrack-loop/en/iteration-discipline.md
-      （kit kit/loop/rules/en/iteration-discipline.md の全文を作成する差分。省略）
-  作成         .claude/rules/looptrack-loop/en/output-discipline.md
-      （kit kit/loop/rules/en/output-discipline.md の全文を作成する差分。省略）
-  作成         .claude/rules/looptrack-loop/en/secrets-discipline.md
-      （kit kit/loop/rules/en/secrets-discipline.md の全文を作成する差分。省略）
-  作成         .claude/rules/looptrack-loop/en/working-discipline.md
-      （kit kit/loop/rules/en/working-discipline.md の全文を作成する差分。省略）
   作成         .claude/rules/looptrack-loop/iteration-discipline.md
       （kit kit/loop/rules/iteration-discipline.md の全文を作成する差分。省略）
   作成         .claude/rules/looptrack-loop/output-discipline.md

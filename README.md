@@ -272,9 +272,9 @@ in this order. If nothing matches, it's English:
 | Order | Command line | Web pages and MCP |
 | -- | -- | -- |
 | 1 | `LOOPTRACK_LANG` (`ja` or `en`) | `?lang=ja` / `?lang=en` on the URL, for that one request |
-| 2 | `LC_ALL`, then `LC_MESSAGES`, then `LANG` | `LOOPTRACK_LANG`, which the CLI sends as an explicit choice |
-| 3 | English | The display language you pick on `/account` (it can be left unset) |
-| 4 | — | `Accept-Language` |
+| 2 | The display language the server declares (the hooks use the one the CLI last received from that server) | `LOOPTRACK_LANG`, which the CLI sends as an explicit choice |
+| 3 | `LC_ALL`, then `LC_MESSAGES`, then `LANG` | The display language you pick on `/account` (it can be left unset) |
+| 4 | English | `Accept-Language` |
 | 5 | — | English |
 
 Pick a language on `/account`, and even a connection that can't send headers
@@ -282,11 +282,9 @@ Pick a language on `/account`, and even a connection that can't send headers
 
 Text that only an AI agent reads gets its language per connection too, in the
 same order: the MCP `instructions`, the `guide` bodies, and the descriptions of
-the MCP tools and their inputs. The rules installed into your project ship in
-both languages, and the hooks pick one at run time, again in the same order.
-Skills are different. A skill can't be picked at run time, so
-`looptrack issue init` installs only the one in the language of the installation
-(same order). Changed the language? Run it again.
+the MCP tools and their inputs. For the rules and skills installed into your
+project, `looptrack issue init` places only the one in the language of the
+installation (decided the same way as the hooks' messages, for the server you install against). Changed the language? Run it again.
 
 ## What the server offers
 

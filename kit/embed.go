@@ -10,7 +10,8 @@
 // 本文の言語: 日本語が正本で、今の場所のまま置く。英語は同じディレクトリの en/ に同じファイル名で置く
 // （kit/loop/rules/background-process.md ↔ kit/loop/rules/en/background-process.md）。正本を動かさないのは、
 // kit のパスが manifest・hook の配線・internal/client/kitinit から参照されているため（DESIGN.md §9-6）。
-// 配るのは日英の両方で、どちらを読むかは hook と skill が実行時に決める（i18n.FromEnv と同じ決め方）。
+// 配るのは日英の両方で、導入先には init が導入時の言語（i18n.FromEnv と同じ決め方）の 1 本だけを rules と skill に置く。
+// 導入先に rules の置き場が無いときは、hook がここに埋め込んだ日英から実行時に選ぶ。
 package kit
 
 import (

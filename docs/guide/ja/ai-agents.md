@@ -34,7 +34,7 @@ loop に入っているのは次のものです。
 | 背景プロセスの検知 | セッションが残した終わらない子プロセスを見つけて知らせます |
 | 別リポジトリ・別プロジェクトへの変更 | 変更する前に利用者の確認を求めます |
 
-規則文は日本語と英語の両方が同梱されていて、hook が実行時にどちらかを選びます。
+規則文には日本語と英語があり、`looptrack issue init` が導入時の言語の 1 本だけを置きます。言語を変えたら `looptrack issue init` をもう一度実行してください。
 確認モードが反応するのは英語の依頼（check、investigate、review など / implement、fix、add など）と日本語の依頼（「確認して」 / 「実装して」）の両方です。1 つの依頼に両方の語が入っていたら、日本語の語で決まります。
 独自の言い回しを足したいときはエージェントの設定の `env` で `LOOPTRACK_LOOP_TASK_MODE_INVEST_RE` と `LOOPTRACK_LOOP_TASK_MODE_EXEC_RE` にパターンを足します。
 注意点が 1 つあります。これらは Go の正規表現（RE2）なので、先読み・後読み（`(?!…)` など）は使えません。`LOOPTRACK_LOOP_RUNAWAY_ALLOW`（背景プロセスの検知から外すプロセス）も同じです。読めないパターンは無視して既定の語だけで動きます。そのときは hook が変数名と誤りをメッセージで知らせます。
@@ -57,10 +57,10 @@ looptrack issue failures                                           # 今日ま�
 looptrack issue failures --from 2026-11-01 --to 2026-11-30 --json
 ```
 
-hook の判定の記録は既定で入です。deny・ask・block・error・timeout の判定を状態の置き場の `hook-log.jsonl` に残し、記録は手元から出ません。
+hook の判定の記録は既定で入です。deny・ask・block の判定を状態の置き場の `hook-log.jsonl` に、error と timeout の判定をその隣の `hook-log-errors.jsonl` に残します。記録は手元から出ません。
 1 行に入るのは `ts`・`hook`・`event`・`decision`・`session`・`subagent`・`kind` の 7 欄です。コマンド・プロンプト・理由の文面・パスは入りません。
 error には hook が内部の失敗で何もせずに通した回も入ります。ファイルを読めない・サーバに届かないといった失敗で、`kind` に種類の語が入ります。サーバや git の設定が無いことは失敗に数えません。
-オフラインの環境ではサーバを使う hook がセッションとターンのたびに error を残します。1 行は 190 バイトほどで、1 世代に入るのは 5,500 行ほどです。
+オフラインの環境ではサーバを使う hook がセッションとターンのたびに error を残します。error と timeout は別のファイルなので、この行が deny と ask の行を押し出すことはありません。回すのもファイルごとで、`looptrack issue failures` は両方を読みます。1 行は 190 バイトほどで、1 世代に入るのは 5,500 行ほどです。
 pass の判定も残すには hook を動かす AI の環境変数に `LOOPTRACK_LOOP_HOOK_LOG=1` を入れます。`LOOPTRACK_LOOP_HOOK_LOG=0` なら何も記録しません。記録が無いときは 0 件であることと記録の戻し方を出します。
 集計は手元で行い、サーバへ新しく送るものはありません。bug の件数はサーバのイシューの一覧から読み、サーバに届かないときは hook の集計だけを出します。
 出力に載るのは件数だけです。

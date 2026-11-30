@@ -602,7 +602,8 @@ type StatusResult struct {
 	// 経路（REST・MCP・CLI・Web）はこれをそのまま応答に載せる。対象外なら空
 	AcceptanceNotice string
 	// EvidenceNotice は、verify.require_evidence を切にしたプロジェクトで、エビデンスの無いまま Done にしたときの注意
-	// （止めない。domain.Rules.CheckEvidence）。経路は AcceptanceNotice と同じく応答に載せる。対象外なら空
+	// （止めない。domain.Rules.CheckEvidence）と、検証コマンドが無い bug を添付も verify の記録も無いまま
+	// In Review か Done にしたときの注意（domain.NoCommandsEvidenceNotice）。経路は AcceptanceNotice と同じく応答に載せる。対象外なら空
 	EvidenceNotice string
 	// SecretNotice は、comment.reject_secret を切にしたプロジェクトで、同時のコメントが秘密の検査に当たったまま保存したときの注記
 	// （行番号と規則の語だけ。prepareComment）。経路は AcceptanceNotice と同じく応答に載せる。対象外なら空
@@ -750,7 +751,8 @@ func (s *Service) UsageNotice(ctx context.Context, lang i18n.Lang, a Actor, p st
 
 // checkStatus は状態変更をプロジェクト別ルールで判定する（変更はしない）。違反は ruleError。
 // 返すのは記録する上書き（遷移の規則と、クローズ時のトークン情報 usage.require_on_close・エビデンス）と、
-// 止めずに知らせる注意（verify.require_evidence を切にしたプロジェクトでエビデンスの無い Done。無ければ空）。
+// 止めずに知らせる注意（verify.require_evidence を切にしたプロジェクトでエビデンスの無い Done と、
+// 検証コマンドの無い bug を添付も verify の記録も無いまま In Review か Done にしたとき。無ければ空）。
 // next の候補の判定（In Progress 化）も同じ関数を通る。
 // エビデンスの網はルールを何も設定していないプロジェクトにも効く（既定は入）ので、ルールの判定とは別に最後に見る。
 func (s *Service) checkStatus(ctx context.Context, q store.Queryer, a Actor, rules *domain.Rules, p store.Project, issueID int64,
@@ -772,7 +774,11 @@ func (s *Service) checkStatus(ctx context.Context, q store.Queryer, a Actor, rul
 // 経路（AI・人・REST・MCP・CLI・Web）を問わない。Done への遷移はすべて setStatus を通るので、判定はここと起票（Create）の 2 か所だけ。
 func (s *Service) checkEvidence(ctx context.Context, q store.Queryer, a Actor, rules *domain.Rules, issueID int64,
 	doc *mdformat.Document, cur domain.Issue, status, overrideReason string) (*domain.Override, string, error) {
-	if status != "Done" || len(domain.VerifyCommands(doc.BodyMain)) == 0 {
+	if len(domain.VerifyCommands(doc.BodyMain)) == 0 {
+		notice, err := s.noCommandsEvidenceNotice(ctx, q, a, issueID, cur, status)
+		return nil, notice, err
+	}
+	if status != "Done" {
 		return nil, "", nil
 	}
 	last, err := store.LastVerify(ctx, q, issueID)
@@ -791,6 +797,25 @@ func (s *Service) checkEvidence(ctx context.Context, q store.Queryer, a Actor, r
 		return nil, "", ruleError(v)
 	}
 	return override, notice, nil
+}
+
+// noCommandsEvidenceNotice は、検証コマンドが無い bug を In Review か Done にするとき、添付も verify の記録も
+// 無ければ注意を返す（止めない。判定は domain.NoCommandsEvidenceNotice）。節があれば上の関門が見る。
+// 経路は CheckEvidence の注意と同じ EvidenceNotice で応答に載る。
+func (s *Service) noCommandsEvidenceNotice(ctx context.Context, q store.Queryer, a Actor, issueID int64, cur domain.Issue, status string) (string, error) {
+	if !domain.NoCommandsEvidenceApplies(cur.Type, status) {
+		return "", nil
+	}
+	attached, err := store.HasIssueAttachment(ctx, q, issueID)
+	if err != nil || attached {
+		return "", err
+	}
+	verified, err := store.HasVerify(ctx, q, issueID)
+	if err != nil {
+		return "", err
+	}
+	return domain.NoCommandsEvidenceNotice(a.Lang, domain.NoCommandsEvidenceCheck{ID: cur.ID, Type: cur.Type, To: status,
+		HasAttachment: attached, HasVerify: verified}), nil
 }
 
 // checkRules はプロジェクトが設定したルール（遷移・本文・受け入れ条件・verify.require_on_close・usage）の判定。
