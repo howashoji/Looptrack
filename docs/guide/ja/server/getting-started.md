@@ -220,6 +220,8 @@ PowerShell では `looptrack serve --env-file .\.env` を実行します。
 - `.env` と一緒に `compose.yaml` とそれが使う `Dockerfile`・`NOTICE` ができます。
   起動は `docker compose up -d`。イメージは手元で作り、レジストリからは取ってきません。
   Linux ではウィザードが自分自身を `looptrack` として複製します。ほかの OS では `linux/amd64` の実行ファイルを先に置いてください。
+- 起動したときに MySQL がまだ受け付けていなければ（ホストの再起動の直後など）、サーバは最大 60 秒待ち直し、待っていることをログに残します。
+  上限は `.env` の `LOOPTRACK_DB_WAIT_SEC` で変えます。`0` にすると待ちません。パスワードの誤り・DB が無いとき・名前の引けないホスト・ポート番号の誤りは待たずに失敗します。
 - 外からは Nginx などのリバースプロキシで `/looptrack/` を受け、`127.0.0.1:8090` へ渡します。接頭辞 `/looptrack` は外さずに渡します。
 - 手順 4 の管理コマンドは `looptrack …` の代わりに `docker compose run --rm --no-deps looptrack …` で実行します（例 `docker compose run --rm --no-deps looptrack user list`）。
 - `--yes` による非対話の実行や MySQL の権限の分け方は、[docs/server/DEPLOY.md](../../../server/DEPLOY.md) の「新しく立ち上げる」にあります。

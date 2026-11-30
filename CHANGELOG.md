@@ -23,6 +23,35 @@ Nothing yet.
 
 まだありません。
 
+## [1.8.1] - 2026-11-30
+
+1.8.1 fixes a server that failed to start when MySQL was not yet ready after
+a host reboot. It becomes the Latest release on GitHub Releases and takes the
+`latest` tag on GHCR. No migrations were added after 1.8.0, so upgrading from
+1.8.0 needs no extra steps. The desktop app is unchanged in this version.
+
+### Fixed
+
+- **`looptrack serve` now waits for MySQL to accept connections when it starts.**
+  Right after a host reboot, the systemd service could start before MySQL in
+  Docker and exit with `connection refused` or `invalid connection`. The server
+  now retries every few seconds for up to 60 seconds, logging that it is
+  waiting, and gives up with the last error as the reason. Set the limit with
+  `LOOPTRACK_DB_WAIT_SEC` (`0` turns the retry off). A wrong password, a
+  missing database, a host name that does not resolve, a mistyped port, and
+  SQLite still fail at once.
+
+---
+
+1.8.1 ではホストの再起動の直後に MySQL の準備が整っておらず、サーバが起動できなかった不具合を直しました。GitHub Releases の Latest と GHCR の `latest` はこの版になります。1.8.0 の後に足したマイグレーションは無いので、1.8.0 から上げるときに追加の手順は要りません。デスクトップ版はこの版で変わっていません。
+
+### 修正
+
+- **`looptrack serve` が起動時に MySQL の受け付けを待つようになりました。**
+  ホストの再起動の直後は systemd のサービスが Docker の MySQL より先に起動することがあり、`connection refused` や `invalid connection` で終了していました。
+  いまは数秒ごとに最大 60 秒まで待ち直し、待っていることをログに残します。上限を超えたら最後の誤りを理由に付けて終了します。
+  上限は `LOOPTRACK_DB_WAIT_SEC` で変えます。`0` にすると待ちません。パスワードの誤り・DB が無いとき・名前の引けないホスト・ポート番号の誤り・SQLite は、これまでどおり待たずに失敗します。
+
 ## [1.8.0] - 2026-11-30
 
 1.8.0 is a stable release. It carries the same changes as `v1.8.0-rc.1`, and
@@ -2545,7 +2574,8 @@ over MCP. MCP behind nginx no longer stalls.
 - **プロンプトを 1 つ貼るだけでリモートのサーバにつなげます。** 「AI ごとの手引き」のガイドに、Claude Code・Codex・GitHub Copilot（VS Code）・Copilot CLI 向けの貼るだけのプロンプトが加わりました。用意するもの・まだ手を動かす必要がある所・うまくいかないときに確かめることも書いています。手を動かす所は auto モードでも Claude Code で要るインストールのコマンド・認可の後の Copilot CLI の 2 回目の再起動・再起動の前の Codex でのトークンの確認です。プロンプトは `setup` のツールに `project` を渡します。Codex は 1 つの MCP の設定をプロジェクトの間で共有するためです。トークンはエージェントに決して渡しません（サインインには `looptrack issue login --browser` を使う）。
 - 新しいガイド「更新」。更新するとき何が自動で何が手作業かは、CLI（`self-update` と、更新された配布スクリプトについてのお知らせ）・サーバ（`install.sh --upgrade`、または `looptrack setup` だけで用意したサーバ）・利用者に配る looptrack のそれぞれについて説明します。
 
-[Unreleased]: https://github.com/howashoji/looptrack/compare/v1.8.0...HEAD
+[Unreleased]: https://github.com/howashoji/looptrack/compare/v1.8.1...HEAD
+[1.8.1]: https://github.com/howashoji/looptrack/releases/tag/v1.8.1
 [1.8.0]: https://github.com/howashoji/looptrack/releases/tag/v1.8.0
 [1.7.0]: https://github.com/howashoji/looptrack/releases/tag/v1.7.0
 [1.6.2]: https://github.com/howashoji/looptrack/releases/tag/v1.6.2

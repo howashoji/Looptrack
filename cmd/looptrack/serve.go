@@ -45,6 +45,8 @@ import (
 //	LOOPTRACK_CLIENT_MIN_VERSION 対応する looptrack の最低の版（これより古い導入に【配布スクリプトの更新】を出す。空なら判定しない）
 //	LOOPTRACK_UPDATE_CHECK     off で新しい版を確認しない（既定は起動時と 24 時間ごとに GitHub Releases を確かめ、新しい版を
 //	                    起動時のログ・管理者の帯・doctor で知らせる。LOOPTRACK_UPDATE_CHANNEL・LOOPTRACK_UPDATE_URL も効く。serve_update.go）
+//	LOOPTRACK_DB_WAIT_SEC      起動時に MySQL への接続が一時的な理由（接続の拒否・途中の切断）で失敗したとき、待ち直す上限の秒数
+//	                    （既定 60。0 で待たない。認証の失敗・DB が無い・SQLite は待たない。serve_dbwait.go）
 //	LOOPTRACK_LOCAL_MODE       1 でローカルモード（DESIGN.md §3-3）。待ち受けは 127.0.0.1 / ::1 / localhost だけ（それ以外は起動しない）。
 //	                    Web・REST API・MCP を認証なしで最初の管理者として通す。起動時にスキーマを最新にし、管理者が 0 人なら
 //	                    画面に初回設定を出す
@@ -58,7 +60,7 @@ func serve() int {
 	if err != nil {
 		return fail(err)
 	}
-	db, err := openDB()
+	db, err := openDBForServe(logger) // MySQL がまだ受け付けていない間だけ待ち直す（serve_dbwait.go）
 	if err != nil {
 		return fail(err)
 	}
