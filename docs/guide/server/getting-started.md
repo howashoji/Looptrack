@@ -222,6 +222,8 @@ Local mode listens on `127.0.0.1` only.
 - The wizard writes a `compose.yaml` next to `.env`, plus the `Dockerfile` and `NOTICE` it builds from.
   Start it with `docker compose up -d`. The image is built locally, not pulled.
   On Linux the wizard also copies itself there as `looptrack`; elsewhere, put a `linux/amd64` build there first.
+- If MySQL isn't accepting connections yet when the server starts (right after the host reboots, say), the server retries for up to 60 seconds and logs that it is waiting.
+  Change the limit with `LOOPTRACK_DB_WAIT_SEC` in `.env` (`0` turns the retry off). A wrong password, a missing database or a host name that does not resolve or a mistyped port fails at once.
 - Put a reverse proxy (Nginx, …) in front: receive `/looptrack/` and pass it to `127.0.0.1:8090`. Do not strip the `/looptrack` prefix.
 - For the admin commands in step 4, use `docker compose run --rm --no-deps looptrack …` instead of `looptrack …` (e.g. `docker compose run --rm --no-deps looptrack user list`).
 - Non-interactive runs (`--yes`) and how to split MySQL privileges are described under 「新しく立ち上げる」 in [docs/server/DEPLOY.md](../../server/DEPLOY.md).

@@ -33,6 +33,12 @@ Claude Code（各プロジェクト）                         example.com（ホ
 
 - 単一バイナリ `looptrack`: サーバの機能は `serve` / `setup` / `migrate` / `import` / `export` / `verify` / `user` / `token` / `project` などのサブコマンドです。クライアントの `issue` / `hook` などと同じ実行ファイルに入っています。
 - **ベースパス（URL の接頭辞）の下に作ります**。既定の `/looptrack` は `LOOPTRACK_BASE_PATH` で変えられます。既存の配置では `/im` を設定しています。リバースプロキシでは接頭辞を剥がさないでください。本書の経路は既定の `/looptrack` で書きます。
+- **起動時の DB の接続は、MySQL がまだ受け付けていない間だけ待ち直します**（`cmd/looptrack/serve_dbwait.go`）。
+  ホストの再起動の直後は、systemd の `looptrack.service` が Docker の MySQL より先に起動することがあるからです。
+  待つのは 3 つの場合だけで、3 秒ごとに試します。1 つ目は dial の誤りのうち errno が接続の拒否・リセット・宛先や網に届かない・時間切れ・unix ソケットがまだ無い（Windows は対応する WSAE の番号）ものです。
+  2 つ目は接続の途中の切断（`mysql.ErrInvalidConn`・`driver.ErrBadConn`・EOF）で、3 つ目は 1 回の Ping の締切（10 秒）を含む時間切れです。
+  上限は `LOOPTRACK_DB_WAIT_SEC`（既定 60 秒・0 で待たない・最大 86400 秒）で、超えたら最後の誤りを理由に付けて終了します。
+  認証の失敗（1045）・DB が無い（1049）・名前の引けない宛先・ポート番号や網の名前の誤り・SQLite は待たずに失敗します。管理のサブコマンドは待ちません。
 - メモリの目標は常駐 30MB 以下です（`GOMEMLIMIT=64MiB`、コンテナは `mem_limit: 96m`）。
 - イメージは手元で `linux/amd64` の静的リンクの実行ファイルから作ります（`deploy/build.sh`）。サーバではビルドしません。
 

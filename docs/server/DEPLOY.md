@@ -44,6 +44,7 @@ install.sh での順番は下の「保存先に MySQL を選ぶとき」を見�
 | `LOOPTRACK_TOTP_ISSUER` | `Looptrack` | TOTP の発行者名（認証アプリに表示される名前）。登録済みの認証アプリの表示を保つときは以前の名前を設定する |
 | `LOOPTRACK_COOKIE_SECURE`・`LOOPTRACK_TRUSTED_PROXIES` | `true`・`127.0.0.1/32,::1/128,172.16.0.0/12` | https 前提の Cookie・`X-Real-IP` を信用する接続元 |
 | `LOOPTRACK_ATTACH_DIR` | `$STATE_DIRECTORY/attachments`、無ければ SQLite の DB の隣の `attachments` | 添付の本体の置き場。どれにも当たらなければ添付だけが使えない（下の「添付の置き場とバックアップ」） |
+| `LOOPTRACK_DB_WAIT_SEC` | `60` | 起動時に MySQL へ接続できないとき、待ち直す上限の秒数（`0`〜`86400`。`0` なら待たない）。待つのは接続の拒否・届かない宛先・途中の切断・時間切れだけ。認証の失敗・DB が無い・名前の引けない宛先・ポート番号や網の名前の誤り・SQLite は待たずに失敗する |
 | `LOOPTRACK_TRANSCRIPT_DIR` | `$STATE_DIRECTORY/transcripts`、無ければ SQLite の DB の隣の `transcripts` | 会話記録の本体の置き場。どれにも当たらないか添付の置き場と入れ子なら会話記録だけが使えない（下の「会話記録の置き場」） |
 
 CLI（`looptrack issue`）の接続先は `LOOPTRACK_API_URL` か `init --url` / `login --url` で決まります。
