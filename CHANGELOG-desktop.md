@@ -23,11 +23,11 @@ Nothing yet.
 
 まだありません。
 
-## [1.8.0-rc.1] - 2026-11-30
+## [1.8.0] - 2026-11-30
 
-First release candidate for 1.8.0. It is published as a pre-release, so
-`v1.7.0` stays the Latest release on GitHub Releases. The changes below are
-relative to `v1.7.0`.
+1.8.0 is a stable release. It carries the same changes as `v1.8.0-rc.1`, and
+nothing was added after the release candidate. It becomes the Latest release
+on GitHub Releases. The changes below are relative to `v1.7.0`.
 
 This version is mostly fixes to the hooks. Their messages now follow your
 display language, the context size warning reaches sessions driven by other
@@ -58,7 +58,7 @@ rules in one language only, so run it again in each project. Upgrading from
 
 ---
 
-1.8.0 の最初のリリース候補です。プレリリースとして公開するので、GitHub Releases の Latest は `v1.7.0` のままです。以下は `v1.7.0` からの変更です。
+1.8.0 は正式版です。中身は `v1.8.0-rc.1` と同じで、リリース候補の後に足した変更はありません。GitHub Releases の Latest はこの版になります。以下は `v1.7.0` からの変更です。
 
 この版は hook の修正が中心です。hook の文面が表示の言語に従うようになり、文脈の大きさの警告は他のセッションからの連絡だけで動くセッションにも届きます。オフラインが続いても hook の記録から `deny` と `ask` の行が押し出されません。既定の動きが 1 つ変わります。`looptrack issue init` が loop の rules を 1 つの言語だけ置くようになったので、各プロジェクトで `looptrack issue init` をやり直してください。1.7.0 から上げるときに追加の手順は要りません。
 
@@ -1910,8 +1910,8 @@ without the CLI.
 - **デスクトップ版のガイド: 「CLI なしで利用を始める」。** 初回の設定のフォームに何を入れるか。それと、トレイの接続の設定からチャットだけで AI エージェントをつなぐ方法。
 - 新しいガイド「更新」。デスクトップ版を更新するとき、何が自動で何が手作業かを説明します。
 
-[Unreleased]: https://github.com/howashoji/looptrack/compare/v1.8.0-rc.1...HEAD
-[1.8.0-rc.1]: https://github.com/howashoji/looptrack/releases/tag/v1.8.0-rc.1
+[Unreleased]: https://github.com/howashoji/looptrack/compare/v1.8.0...HEAD
+[1.8.0]: https://github.com/howashoji/looptrack/releases/tag/v1.8.0
 [1.7.0]: https://github.com/howashoji/looptrack/releases/tag/v1.7.0
 [1.6.2]: https://github.com/howashoji/looptrack/releases/tag/v1.6.2
 [1.6.1]: https://github.com/howashoji/looptrack/releases/tag/v1.6.1

@@ -23,11 +23,12 @@ Nothing yet.
 
 まだありません。
 
-## [1.8.0-rc.1] - 2026-11-30
+## [1.8.0] - 2026-11-30
 
-First release candidate for 1.8.0. It is published as a pre-release, so
-`v1.7.0` stays the Latest release on GitHub Releases and keeps the `latest`
-tag on GHCR. The changes below are relative to `v1.7.0`.
+1.8.0 is a stable release. It carries the same changes as `v1.8.0-rc.1`, and
+nothing was added after the release candidate. It becomes the Latest release
+on GitHub Releases and takes the `latest` tag on GHCR. The changes below are
+relative to `v1.7.0`.
 
 This version is mostly fixes to the hooks. Their messages now follow your
 display language, the context size warning reaches sessions driven by other
@@ -58,7 +59,7 @@ were added after 1.7.0, so upgrading from 1.7.0 needs no extra steps.
 
 ---
 
-1.8.0 の最初のリリース候補です。プレリリースとして公開するので、GitHub Releases の Latest と GHCR の `latest` は `v1.7.0` のままです。以下は `v1.7.0` からの変更です。
+1.8.0 は正式版です。中身は `v1.8.0-rc.1` と同じで、リリース候補の後に足した変更はありません。GitHub Releases の Latest と GHCR の `latest` はこの版になります。以下は `v1.7.0` からの変更です。
 
 この版は hook の修正が中心です。hook の文面が表示の言語に従うようになり、文脈の大きさの警告は他のセッションからの連絡だけで動くセッションにも届きます。オフラインが続いても hook の記録から `deny` と `ask` の行が押し出されません。既定の動きが 1 つ変わります。`looptrack issue init` が loop の rules を 1 つの言語だけ置くようになったので、各プロジェクトで `looptrack issue init` をやり直してください。1.7.0 の後に足したマイグレーションは無いので、1.7.0 から上げるときに追加の手順は要りません。
 
@@ -2544,8 +2545,8 @@ over MCP. MCP behind nginx no longer stalls.
 - **プロンプトを 1 つ貼るだけでリモートのサーバにつなげます。** 「AI ごとの手引き」のガイドに、Claude Code・Codex・GitHub Copilot（VS Code）・Copilot CLI 向けの貼るだけのプロンプトが加わりました。用意するもの・まだ手を動かす必要がある所・うまくいかないときに確かめることも書いています。手を動かす所は auto モードでも Claude Code で要るインストールのコマンド・認可の後の Copilot CLI の 2 回目の再起動・再起動の前の Codex でのトークンの確認です。プロンプトは `setup` のツールに `project` を渡します。Codex は 1 つの MCP の設定をプロジェクトの間で共有するためです。トークンはエージェントに決して渡しません（サインインには `looptrack issue login --browser` を使う）。
 - 新しいガイド「更新」。更新するとき何が自動で何が手作業かは、CLI（`self-update` と、更新された配布スクリプトについてのお知らせ）・サーバ（`install.sh --upgrade`、または `looptrack setup` だけで用意したサーバ）・利用者に配る looptrack のそれぞれについて説明します。
 
-[Unreleased]: https://github.com/howashoji/looptrack/compare/v1.8.0-rc.1...HEAD
-[1.8.0-rc.1]: https://github.com/howashoji/looptrack/releases/tag/v1.8.0-rc.1
+[Unreleased]: https://github.com/howashoji/looptrack/compare/v1.8.0...HEAD
+[1.8.0]: https://github.com/howashoji/looptrack/releases/tag/v1.8.0
 [1.7.0]: https://github.com/howashoji/looptrack/releases/tag/v1.7.0
 [1.6.2]: https://github.com/howashoji/looptrack/releases/tag/v1.6.2
 [1.6.1]: https://github.com/howashoji/looptrack/releases/tag/v1.6.1
