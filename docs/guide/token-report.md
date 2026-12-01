@@ -176,6 +176,40 @@ With `--from-report`, these are copied from the figures JSON, along with the req
 - Watch out for late arrivals: a snapshot stamped before the previous data end appears in no report.
 - Writing to the ledger takes editor or above. A viewer can only read the figures.
 
+## Baseline figures (experimental)
+
+`looptrack issue baseline` adds up the records the server already holds into baseline figures for how work is split between people and AI agents.
+They are meant as the starting point for measuring the changes in v2, and the way they are counted is still experimental.
+The `definition_version` in the response goes up whenever the counting changes. Compare figures only within the same version.
+
+```bash
+looptrack issue baseline                                    # the last 4 completed weeks
+looptrack issue baseline --from 2026-11-02 --to 2026-11-30  # the --to day is not included
+looptrack issue baseline --json
+```
+
+Weeks start on Monday 0:00, read in the same time zone as the reports.
+Unlike the token report, `--to` does not include that day.
+The API is `GET /api/v1/projects/<slug>/baseline`, and a viewer can read it.
+
+| Value | Source | How it is counted |
+| -- | -- | -- |
+| Human instructions and waiting time | Conversation segments | A segment with the same conversation ID, start time and kind counts once, including the overlap of a resumed conversation |
+| Time in In Review and time to a decision | Status changes and issue creation | Each entry into In Review is paired with the exit that follows |
+| Send-backs and overrides | Comments with a lead word, and override records | Decision, changes requested and feedback comments, and overrides by rule |
+| From red to green | `verify_red` and `verify` | The first red is paired with the first passing run, separately for the two kinds of red |
+| Operations by channel | The channel of each operation | AI and human are told apart as in the missing-token-usage check |
+
+There are two metrics.
+"AI time per human input" divides the work time of human, intr and auto segments by the number of human utterances and interruptions.
+Segments that started with no human input (start) are left out of both, and their count and work time appear on a separate line.
+"Human utterances per recorded decision" divides by exits from In Review and by decision and changes-requested comments separately, and never adds the two.
+
+The result also carries "Limits of the data".
+It lists the first and last record of each value, weeks with no record, conversations with no segments, excluded conversations and comments with no timestamp.
+Things the current records cannot count, such as answers on a question screen, are listed there too.
+There is no breakdown by user.
+
 ## Settings
 
 | Setting | Where | Effect |

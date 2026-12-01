@@ -1,0 +1,23 @@
+# baseline-default/ok
+$ issue baseline
+
+#### exit 0
+
+#### stdout
+# 基準値 demo（実験的）
+
+期間: 2024-04-01 00:00 〜 2024-04-29 00:00
+
+## 1. 人の指示の回数と待ち時間
+
+会話での発言 3 件
+
+#### stderr
+
+#### requests (1)
+GET /im/api/v1/projects/demo/baseline?format=md
+  Authorization: Bearer imp_golden_token
+  X-Looptrack-Client: cli
+  X-Looptrack-Lang: ja
+
+#### files (0)

@@ -23,6 +23,33 @@ Nothing yet.
 
 まだありません。
 
+## [1.9.0] - 2026-12-01
+
+1.9.0 adds `looptrack issue baseline`, which reports baseline figures from the
+v1 records, and fixes how token usage counts human messages from Claude Code.
+It becomes the Latest release on GitHub Releases. The desktop app was unchanged
+in 1.8.1, so the changes below are relative to `v1.8.0`.
+
+### Added
+
+- **`looptrack issue baseline` reports baseline figures from the v1 records (experimental).** For a project and a period it adds up five values: human instructions and waiting time, time in In Review, send-backs and overrides, red to green, and operations by channel. Each value comes with its count, its first and last record and a weekly breakdown. Two metrics and the limits of the data are shown with them. The default period is the last four completed weeks, and weeks start on Monday. The same figures are available at `GET /api/v1/projects/{slug}/baseline`. The counting may still change, so the response carries the version of its definition.
+
+### Fixed
+
+- Token usage now counts a human message that Claude Code writes as a list of blocks. A message with an image attached, and one that Claude Code prefixed with a system reminder, were not treated as instructions. `human.pure` came out low, and the responses and work time that followed were added to the previous instruction. Token totals and conversation IDs do not change, so snapshots already sent stay in the same conversation. The count rises from the next snapshot a conversation sends, and older snapshots are not rewritten. Answers to a question dialog and messages from other sessions are still not counted.
+
+---
+
+1.9.0 では v1 の記録から基準値を集計する `looptrack issue baseline` を足し、トークン計測で Claude Code の人の発言を数え漏らしていた不具合を直しました。GitHub Releases の Latest はこの版になります。デスクトップ版は 1.8.1 で変わっていません。以下は `v1.8.0` からの変更です。
+
+### 追加
+
+- **`looptrack issue baseline` で v1 の記録から基準値を集計できるようになりました（実験的）。** プロジェクトと期間を指定すると 5 つの値を出します。人の指示の回数と待ち時間・In Review の滞留・差し戻しと上書き・赤から緑まで・操作の経路ごとの件数です。値ごとに件数と最初と最後の記録と週ごとの内訳が付き、2 つの指標とデータの限界も並びます。既定の期間は直近の完了した 4 週で、週は月曜に始まります。同じ集計は `GET /api/v1/projects/{slug}/baseline` からも読めます。数え方はまだ変わることがあるので、応答に定義の版を入れました。
+
+### 修正
+
+- Claude Code がブロックの並びで書く人の発言もトークン計測で 1 回の指示に数えるようになりました。画像を付けた発言と、Claude Code が system-reminder を前に付けた発言は指示として扱われていませんでした。そのため `human.pure` が実際より小さく出て、後に続く応答と所要は前の指示に付いていました。トークンの累計と会話 ID は変わらないので、送信済みのスナップショットは同じ会話のままです。件数は会話が次に送るスナップショットから増え、過去のスナップショットは書き換えません。質問の画面の回答とほかのセッションからの連絡は、これまでどおり数えません。
+
 ## [1.8.0] - 2026-11-30
 
 1.8.0 is a stable release. It carries the same changes as `v1.8.0-rc.1`, and
@@ -1910,7 +1937,8 @@ without the CLI.
 - **デスクトップ版のガイド: 「CLI なしで利用を始める」。** 初回の設定のフォームに何を入れるか。それと、トレイの接続の設定からチャットだけで AI エージェントをつなぐ方法。
 - 新しいガイド「更新」。デスクトップ版を更新するとき、何が自動で何が手作業かを説明します。
 
-[Unreleased]: https://github.com/howashoji/looptrack/compare/v1.8.0...HEAD
+[Unreleased]: https://github.com/howashoji/looptrack/compare/v1.9.0...HEAD
+[1.9.0]: https://github.com/howashoji/looptrack/releases/tag/v1.9.0
 [1.8.0]: https://github.com/howashoji/looptrack/releases/tag/v1.8.0
 [1.7.0]: https://github.com/howashoji/looptrack/releases/tag/v1.7.0
 [1.6.2]: https://github.com/howashoji/looptrack/releases/tag/v1.6.2

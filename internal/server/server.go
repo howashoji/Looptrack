@@ -295,6 +295,7 @@ func (s *Server) routes() {
 	api.HandleFunc("POST "+b+"/api/v1/projects/{slug}/usage/ledger", s.apiAddUsageLedger)
 	api.HandleFunc("GET "+b+"/api/v1/projects/{slug}/usage/coverage", s.apiUsageCoverage) // 付与漏れと充足率
 	api.HandleFunc("GET "+b+"/api/v1/projects/{slug}/usage/requests", s.apiUsageRequests) // レポートの作成依頼
+	api.HandleFunc("GET "+b+"/api/v1/projects/{slug}/baseline", s.apiBaseline)            // v1 の記録から出す基準値（実験的）
 	api.HandleFunc("POST "+b+"/api/v1/projects/{slug}/usage/requests", s.apiAddUsageRequest)
 	api.HandleFunc("PATCH "+b+"/api/v1/issues/{id}", s.apiUpdateIssue)
 	api.HandleFunc("POST "+b+"/api/v1/issues/{id}/comments", s.apiComment)

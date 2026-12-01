@@ -125,6 +125,11 @@ func IssueCommand(lang i18n.Lang) *Command {
 				{Name: "--log", Append: true, Metavar: "FILE", Help: i18n.T(lang, "cli.arg.failures.log")},
 				jsonArg(lang),
 			}},
+			{Name: "baseline", Help: i18n.T(lang, "cli.cmd.baseline"), Run: cmdBaseline, Args: []*Arg{
+				{Name: "--from", Dest: "date_from", Help: i18n.T(lang, "cli.arg.baseline.from")},
+				{Name: "--to", Dest: "date_to", Help: i18n.T(lang, "cli.arg.baseline.to")},
+				jsonArg(lang),
+			}},
 			{Name: "show", Help: i18n.T(lang, "cli.cmd.show"), Run: cmdShow, Args: []*Arg{{Name: "id"}, jsonArg(lang)}},
 			{Name: "comment", Help: i18n.T(lang, "cli.cmd.comment"), Run: cmdComment, Args: []*Arg{
 				{Name: "id"},

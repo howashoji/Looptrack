@@ -124,6 +124,10 @@ func specs() []spec {
 			rq("GET", pProj+"/issues", map[string]string{"type": "bug", "all": "1"}, ok(reportBugs))}},
 		{name: "usage-report-period", args: []string{"usage", "report", "--from", "2024-04-01", "--to", "2024-04-30 09:30"}, json: true, routes: []Route{
 			rq("GET", pProj+"/usage/report", map[string]string{"format": "md"}, text(reportMD)), r("GET", pProj+"/usage/report", ok(reportJSON))}},
+		{name: "baseline", args: []string{"baseline", "--from", "2024-04-01", "--to", "2024-04-29 09:30"}, json: true, routes: []Route{
+			rq("GET", pProj+"/baseline", map[string]string{"format": "md"}, text(baselineMD)), r("GET", pProj+"/baseline", ok(baselineJSON))}},
+		{name: "baseline-default", args: []string{"baseline"}, routes: []Route{
+			rq("GET", pProj+"/baseline", map[string]string{"format": "md"}, text(baselineMD))}},
 		{name: "usage-report-xlsx", args: []string{"usage", "report", "--request", "7", "--xlsx", "report.xlsx"},
 			routes: []Route{r("GET", pProj+"/usage/report.xlsx", xlsxResponse("12"))}},
 		{name: "usage-ledger-list", args: []string{"usage", "ledger", "list"}, json: true, routes: []Route{r("GET", pProj+"/usage/ledger", ok(ledgerList))}},

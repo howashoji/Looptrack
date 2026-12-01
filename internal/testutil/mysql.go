@@ -167,3 +167,26 @@ func migrated(t testing.TB) (*sql.DB, string, *mysql.Config) {
 	}
 	return db, name, c
 }
+
+// SQLiteDB は使い捨ての SQLite の DB をマイグレーション済みで返す（Dialect によらない）。
+// MySQL と SQLite で同じ結果になるかを 1 回の実行で比べるテストが、MySQLDB と対で使う。
+// LOOPTRACK_TEST_DB=skip のときは省略する。
+func SQLiteDB(t testing.TB) *sql.DB {
+	t.Helper()
+	if Dialect() == "" {
+		skipWithoutDB(t)
+	}
+	db, _ := sqliteDB(t)
+	return db
+}
+
+// MySQLDB は使い捨ての MySQL の DB をマイグレーション済みで返す（Dialect によらない）。
+// LOOPTRACK_TEST_DSN が無いとき・LOOPTRACK_TEST_DB=skip のときは省略する（SQLite に落とさない）。
+func MySQLDB(t testing.TB) *sql.DB {
+	t.Helper()
+	if Dialect() == "" {
+		skipWithoutDB(t)
+	}
+	db, _, _ := migrated(t) // LOOPTRACK_TEST_DSN が無ければ migrated が省略する
+	return db
+}

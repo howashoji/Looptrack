@@ -3,6 +3,7 @@ package usagesnap
 import (
 	"fmt"
 	"sort"
+	"strings"
 
 	"github.com/howashoji/looptrack/internal/client/agentdirs"
 	"github.com/howashoji/looptrack/internal/client/jsonorder"
@@ -157,6 +158,34 @@ func textOf(c any) string {
 	return ""
 }
 
+// listHumanText はブロックの並びで書かれた人の発言の文面。人の発言でなければ ok = false。
+// 文面は system-reminder で始まる text を除いた text をつなぐ（作業名に差し込みの文を出さない）。画像や文書だけなら "" で ok。
+// tool_result を含む並び（ツールの結果・質問の画面の回答）と、差し込みしか無い並びは人の発言として数えない。
+func listHumanText(blocks []any) (string, bool) {
+	var parts []string
+	found := false
+	for _, b := range blocks {
+		m := asMap(b)
+		if m == nil {
+			continue
+		}
+		switch m["type"] {
+		case "tool_result":
+			return "", false
+		case "text":
+			s := strOr(m["text"])
+			if strings.HasPrefix(strings.TrimSpace(s), "<system-reminder>") {
+				continue
+			}
+			parts = append(parts, s)
+			found = true
+		case "image", "document":
+			found = true
+		}
+	}
+	return strings.Join(parts, "\n"), found
+}
+
 // tsOf は d.get("timestamp") or "" の字面。
 func tsOf(v any) string {
 	if !truthy(v) {
@@ -284,8 +313,16 @@ func CollectClaudeCode(transcriptPath, sessionID string, o Options) (*jsonorder.
 			}
 			content := orMap(d["message"])["content"]
 			excl = excl || excluded(textOf(content))
-			if s, ok := content.(string); ok {
-				segments = append(segments, newSeg(s, ts, "human"))
+			switch c := content.(type) {
+			case string:
+				segments = append(segments, newSeg(c, ts, "human"))
+			case []any:
+				// 差し込みや画像が付いた発言はブロックの並びで書かれる。これも 1 回の指示なので区間にする
+				if text, ok := listHumanText(c); ok && !o.legacyListHuman {
+					seg := newSeg(text, ts, "human")
+					seg.listForm = true
+					segments = append(segments, seg)
+				}
 			}
 		case "attachment":
 			att := orMap(d["attachment"])

@@ -43,6 +43,9 @@ type Options struct {
 	Home string
 	// Now は現在時刻（会話記録に時刻が無いときの at・Codex の「直近」の判定）。
 	Now func() time.Time
+	// legacyListHuman は Claude Code のブロックの並びの発言を区間にしない以前の CLI の読み方。
+	// 以前の CLI の記録と比べるテストだけが立てる（その記録はこの読み方で取ってある）。
+	legacyListHuman bool
 }
 
 func (o Options) home() string {
@@ -103,6 +106,8 @@ type segment struct {
 	idle              *float64
 	work              float64
 	codexRaw          *[5]int64
+	// listForm は Claude Code のブロックの並びで書かれた発言から作った区間。会話 ID には使わない（finish）
+	listForm bool
 }
 
 func newSeg(text, ts, kind string) *segment {
@@ -233,8 +238,10 @@ func finish(a finishArgs, o Options) *jsonorder.Object {
 	}
 	human := humanMetrics(a.segments)
 	var firstHuman *segment
+	// ブロックの並びの発言は以前は区間にしていなかった。会話 ID をそこから作ると、送信済みのスナップショットと
+	// 別の会話になり、累計が 0 から数え直される。だから会話 ID は以前と同じ区間から作る
 	for _, s := range a.segments {
-		if s.kind != "start" {
+		if s.kind != "start" && !s.listForm {
 			firstHuman = s
 			break
 		}
