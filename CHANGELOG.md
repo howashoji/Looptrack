@@ -23,6 +23,25 @@ Nothing yet.
 
 まだありません。
 
+## [1.9.1] - 2026-12-02
+
+1.9.1 fixes the Japanese wording of the "Limits of the data" section of
+`looptrack issue baseline`. It becomes the Latest release on GitHub Releases
+and takes the `latest` tag on GHCR. No migrations were added after 1.9.0, so
+upgrading from 1.9.0 needs no extra steps.
+
+### Fixed
+
+- The Japanese text of the "Limits of the data" section of `looptrack issue baseline` no longer repeats the word for "record" after the name of the red-to-green value. Only the wording changed; the figures are the same.
+
+---
+
+1.9.1 では `looptrack issue baseline` の「データの限界」の日本語の文面を直しました。GitHub Releases の Latest と GHCR の `latest` はこの版になります。マイグレーションは 1.9.0 から増えていません。1.9.0 から上げるときに追加の手順は要りません。
+
+### 修正
+
+- `looptrack issue baseline` の「データの限界」で、「赤から緑までの記録の記録」のように「記録」が重なって出ていた日本語の文面を直しました。変わったのは文面だけで、数値は変わりません。
+
 ## [1.9.0] - 2026-12-01
 
 1.9.0 adds `looptrack issue baseline`, which reports baseline figures from the
@@ -2602,7 +2621,8 @@ over MCP. MCP behind nginx no longer stalls.
 - **プロンプトを 1 つ貼るだけでリモートのサーバにつなげます。** 「AI ごとの手引き」のガイドに、Claude Code・Codex・GitHub Copilot（VS Code）・Copilot CLI 向けの貼るだけのプロンプトが加わりました。用意するもの・まだ手を動かす必要がある所・うまくいかないときに確かめることも書いています。手を動かす所は auto モードでも Claude Code で要るインストールのコマンド・認可の後の Copilot CLI の 2 回目の再起動・再起動の前の Codex でのトークンの確認です。プロンプトは `setup` のツールに `project` を渡します。Codex は 1 つの MCP の設定をプロジェクトの間で共有するためです。トークンはエージェントに決して渡しません（サインインには `looptrack issue login --browser` を使う）。
 - 新しいガイド「更新」。更新するとき何が自動で何が手作業かは、CLI（`self-update` と、更新された配布スクリプトについてのお知らせ）・サーバ（`install.sh --upgrade`、または `looptrack setup` だけで用意したサーバ）・利用者に配る looptrack のそれぞれについて説明します。
 
-[Unreleased]: https://github.com/howashoji/looptrack/compare/v1.9.0...HEAD
+[Unreleased]: https://github.com/howashoji/looptrack/compare/v1.9.1...HEAD
+[1.9.1]: https://github.com/howashoji/looptrack/releases/tag/v1.9.1
 [1.9.0]: https://github.com/howashoji/looptrack/releases/tag/v1.9.0
 [1.8.1]: https://github.com/howashoji/looptrack/releases/tag/v1.8.1
 [1.8.0]: https://github.com/howashoji/looptrack/releases/tag/v1.8.0

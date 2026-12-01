@@ -92,10 +92,15 @@ func TestBaselineAPI(t *testing.T) {
 
 	// 表示用の文
 	code, _, body := v.do("GET", "/projects/req/baseline?from="+day(-1)+"&to="+day(1)+"&format=md", nil)
-	for _, want := range []string{"# 基準値 req（実験的）", "## 1. 人の指示の回数と待ち時間", "## データの限界", "質問の画面の回答"} {
+	for _, want := range []string{"# 基準値 req（実験的）", "## 1. 人の指示の回数と待ち時間", "## データの限界", "質問の画面の回答",
+		"- 赤から緑までの記録（記録が 1 件も無い週）: "} {
 		if code != 200 || !strings.Contains(string(body), want) {
 			t.Errorf("format=md に %q がありません: %d %s", want, code, body)
 		}
+	}
+	// 値の名前が「の記録」で終わっても、限界の行で「の記録」が重ならない（上の対照の行が出ていることが前提）
+	if strings.Contains(string(body), "記録の記録") {
+		t.Errorf("format=md の限界の行で「の記録」が重なっています: %s", body)
 	}
 
 	// 入力誤りと権限

@@ -23,6 +23,23 @@ Nothing yet.
 
 まだありません。
 
+## [1.9.1] - 2026-12-02
+
+1.9.1 fixes the Japanese wording of the "Limits of the data" section of
+`looptrack issue baseline`. It becomes the Latest release on GitHub Releases.
+
+### Fixed
+
+- The Japanese text of the "Limits of the data" section of `looptrack issue baseline` no longer repeats the word for "record" after the name of the red-to-green value. Only the wording changed; the figures are the same.
+
+---
+
+1.9.1 では `looptrack issue baseline` の「データの限界」の日本語の文面を直しました。GitHub Releases の Latest はこの版になります。
+
+### 修正
+
+- `looptrack issue baseline` の「データの限界」で、「赤から緑までの記録の記録」のように「記録」が重なって出ていた日本語の文面を直しました。変わったのは文面だけで、数値は変わりません。
+
 ## [1.9.0] - 2026-12-01
 
 1.9.0 adds `looptrack issue baseline`, which reports baseline figures from the
@@ -1937,7 +1954,8 @@ without the CLI.
 - **デスクトップ版のガイド: 「CLI なしで利用を始める」。** 初回の設定のフォームに何を入れるか。それと、トレイの接続の設定からチャットだけで AI エージェントをつなぐ方法。
 - 新しいガイド「更新」。デスクトップ版を更新するとき、何が自動で何が手作業かを説明します。
 
-[Unreleased]: https://github.com/howashoji/looptrack/compare/v1.9.0...HEAD
+[Unreleased]: https://github.com/howashoji/looptrack/compare/v1.9.1...HEAD
+[1.9.1]: https://github.com/howashoji/looptrack/releases/tag/v1.9.1
 [1.9.0]: https://github.com/howashoji/looptrack/releases/tag/v1.9.0
 [1.8.0]: https://github.com/howashoji/looptrack/releases/tag/v1.8.0
 [1.7.0]: https://github.com/howashoji/looptrack/releases/tag/v1.7.0
