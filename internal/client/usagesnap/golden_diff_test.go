@@ -37,7 +37,9 @@ type call struct {
 }
 
 func (c call) options() Options {
-	o := Options{WithSegments: c.WS, Env: env.FromMap(c.Env), Home: c.Env["HOME"]}
+	// 記録は、ブロックの並びの発言を区間にしない以前の CLI で取った。比べるときは同じ読み方にする
+	// （並びの発言を区間にする今の読み方の期待値は listhuman_test.go）
+	o := Options{WithSegments: c.WS, Env: env.FromMap(c.Env), Home: c.Env["HOME"], legacyListHuman: true}
 	if c.Now != nil {
 		n := *c.Now
 		o.Now = func() time.Time { return time.Unix(0, int64(n*1e9)) }

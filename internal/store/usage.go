@@ -253,6 +253,15 @@ func sqlStringList(words []string) string {
 	return "(" + strings.Join(quoted, ", ") + ")"
 }
 
+// usageAIEventCond は issue_events（別名 e）の操作が AI からのものかの条件（via = mcp、または via = cli でセッション ID あり）。
+// usageHumanEventCond は人がターミナルから打った操作かの条件（via = cli でセッション ID なし、かつ detail の "agent" が無い）。
+// どちらにも当たらない操作（セッション ID なしでも AI と分かる CLI の操作・web・api・admin・import）はどちらとも決めない。
+// 付与漏れの判定（UsageCoverage）と基準値の集計（BaselineReportEvents）が同じ判定を使うよう、ここに 1 か所だけ置く。
+const (
+	usageAIEventCond    = `(e.via = 'mcp' OR (e.via = 'cli' AND e.session_id IS NOT NULL))`
+	usageHumanEventCond = `(e.via = 'cli' AND e.session_id IS NULL AND JSON_EXTRACT(e.detail, '$.agent') IS NULL)`
+)
+
 // UsageCoverage は、期間 [since, now) の変更操作のうち AI からのもの（via = mcp、または via = cli でセッション ID あり）と、
 // それぞれにトークン情報が付いたかを新しい順に返す。計測を有効にしていない利用者の UsageOptInAgents（Copilot）の MCP の操作は含めない。付いた＝同じイシュー・同じ利用者のスナップショットが操作の後
 // UsageAttachWindow 以内に届いた（CLI 内蔵・フック）か、操作の後に手動の付与（usage attach・回収）が届いた。
@@ -275,7 +284,7 @@ func UsageCoverage(ctx context.Context, q execQuerier, projectID, userID int64, 
     AND (COALESCE(s.attempted_at, s.received_at) < e.at + INTERVAL ? SECOND OR s.trigger_kind = 'manual'))
 FROM issue_events e JOIN issues i ON i.id = e.issue_id LEFT JOIN users u ON u.id = e.actor_user_id
 WHERE e.project_id = ? AND e.at >= ? AND e.kind IN `+usageCountedKinds+`
-  AND (e.via = 'mcp' OR (e.via = 'cli' AND e.session_id IS NOT NULL))`+usageOptInCond()+usageHostSessionCond()+usageNotMessageCond+userCond+`
+  AND `+usageAIEventCond+usageOptInCond()+usageHostSessionCond()+usageNotMessageCond+userCond+`
 ORDER BY e.at DESC, e.id DESC`, args...)
 	if err != nil {
 		return nil, 0, err
@@ -297,8 +306,7 @@ ORDER BY e.at DESC, e.id DESC`, args...)
 		hargs = append(hargs, userID)
 	}
 	err = q.QueryRowContext(ctx, `SELECT COUNT(*) FROM issue_events e WHERE e.project_id = ? AND e.at >= ?
-  AND e.kind IN `+usageCountedKinds+` AND e.via = 'cli' AND e.session_id IS NULL
-  AND JSON_EXTRACT(e.detail, '$.agent') IS NULL`+usageNotMessageCond+userCond, hargs...).Scan(&humans)
+  AND e.kind IN `+usageCountedKinds+` AND `+usageHumanEventCond+usageNotMessageCond+userCond, hargs...).Scan(&humans)
 	return events, humans, err
 }
 

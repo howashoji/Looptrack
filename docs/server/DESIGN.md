@@ -2600,7 +2600,7 @@ AI を足すときに要るのはアダプタ 1 つと、あればフックの�
 | `attempted_at`（マイグレーション 0005） | 送り損ねて手元に退避し、後で再送したスナップショットだけが持つ「最初に送ろうとした時刻」（サーバの時計）。クライアントが付ける `resend_delay_sec`（退避してから再送するまでの経過秒。0〜8 日）を `received_at` から引いた値。再送でなければ NULL |
 | `issue_status`（32） | 受け取った時点のイシューの状態（サーバが埋める）。stop / session_end の区間を「直前に操作した未クローズのイシュー」へ寄せる判定に使う |
 | `client`（32）・`client_version` | `claude-code` / `codex` / `copilot` / `other`。集計は AI をまたいで合算でき、内訳も出せる |
-| `session_id`（128）・`conversation_id`（64） | 会話 ID は「最初の人間の指示の時刻（現地・秒）+ 内容の MD5 先頭 6 桁」（導入前の hook と同じ。再開しても変わらない）。人間の指示が無ければセッション ID の先頭 8 桁 |
+| `session_id`（128）・`conversation_id`（64） | 会話 ID は「最初の人間の指示の時刻（現地・秒）+ 内容の MD5 先頭 6 桁」（導入前の hook と同じ。再開しても変わらない）。人間の指示が無ければセッション ID の先頭 8 桁。Claude Code のブロックの並びの発言（下の `segments`）は会話 ID に使わない。以前は区間にしておらず、使うと送信済みのスナップショットと会話 ID が変わって累計を数え直すため |
 | `trigger_kind` | `issue_op` / `stop` / `session_end` / `manual` / `import` |
 | `issue_id`・`op` | `issue_op` のときの対象と操作（`create` / `update` / `comment` / `status`。issue_events.kind と同じ語）。それ以外は NULL |
 | `via` | その操作の経路（`cli` / `mcp`） |
@@ -2610,7 +2610,7 @@ AI を足すときに要るのはアダプタ 1 つと、あればフックの�
 | `by_model`（JSON） | モデル → 4 種のトークン・応答数・キャッシュ作成の 1 時間 / 5 分の別 |
 | `io`（JSON） | 読込回数・行数・KB、PDF / 画像の回数・KB、編集回数・追加行・削除行・書込 KB |
 | `human`（JSON） | 純指示数・自動再開数・割込数・待ち中央値分・待ち 5 分以内率・長時間中断数・AI 作業分 |
-| `segments`（JSON・NULL 可） | 区間（人間の指示ごと）の数値の一覧。**`stop` / `session_end` のときだけ**送る（毎回送ると重い。会話の最後の 1 件を使えば足りる） |
+| `segments`（JSON・NULL 可） | 区間（人間の指示ごと）の数値の一覧。Claude Code の人の発言は content が文字列の行と、ブロックの並びの行（画像つき・system-reminder つき）の両方を 1 区間にする。`tool_result` を含む並び（質問の画面の回答）と system-reminder だけの並びは区間にしない。**`stop` / `session_end` のときだけ**送る（毎回送ると重い。会話の最後の 1 件を使えば足りる） |
 | `branch` `branches`（JSON）`cwd_name` | ブランチ（最終と観測した全部。記録に無い AI は送信時の `git rev-parse`）、作業ディレクトリ名 |
 | `dedupe_key`（CHAR(64)・UNIQUE） | 下記 |
 
@@ -2895,6 +2895,7 @@ Claude Code on the web・Codex cloud・GitHub Copilot cloud agent（旧称 codin
 | `POST /projects/{slug}/usage/ledger` | 台帳に 1 行足す（editor 以上）。同じ名前は 409。`request_id` は同じプロジェクトの未完了の依頼だけ（無い依頼は 400・完了済みは 409） |
 | `GET /projects/{slug}/usage/requests[?all=1]` | レポートの作成依頼の一覧（新しい順。既定は未完了だけ。閲覧者も可）。各行に次に打つコマンド（`command`） |
 | `POST /projects/{slug}/usage/requests` | 依頼を登録（editor 以上。画面のフォームと同じ検証）。`{since_last | from, to?, target?, note?}` |
+| `GET /projects/{slug}/baseline?from=&to=` | v1 の記録から出す基準値（実験的。閲覧者も可）。from は含み to は含まない（日付だけならその日の 0:00）。既定は直近の完了した 4 週（`service.Service.Loc` の月曜始まり）。`?format=md` で表示用の文（CLI の `looptrack issue baseline` と同じ文）。集計は `internal/service` の `BaselineReport` の 1 か所で、JSON の列（`usage_snapshots.segments`・`issue_events.detail`）は MySQL と SQLite で同じ結果になるよう Go で解く。応答は `definition_version`・`experimental`・`weeks` と 5 つの値（`conversation`・`review`・`judgment`・`red_green`・`via`。それぞれに件数・`first_at`・`last_at`・`weeks`）、`metrics`・`limits`・`notes`。利用者ごとの内訳は出さない。MCP のツールは無い |
 
 MCP: スナップショットを**書く**ツールはありません。MCP のツールはトークンを知り得ないからです。MCP にあるのは次のツールです。
 

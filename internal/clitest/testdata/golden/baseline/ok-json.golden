@@ -1,0 +1,38 @@
+# baseline/ok-json
+$ issue baseline --from 2024-04-01 --to '2024-04-29 09:30' --json
+
+#### exit 0
+
+#### stdout
+{
+  "project": "demo",
+  "definition_version": 1,
+  "experimental": true,
+  "from": "2024-03-31T15:00:00Z",
+  "to": "2024-04-28T15:00:00Z",
+  "weeks": [
+    "2024-04-01",
+    "2024-04-08",
+    "2024-04-15",
+    "2024-04-22"
+  ],
+  "conversation": {
+    "count": 3
+  },
+  "notes": [
+    {
+      "code": "question_answers",
+      "text": "質問の画面の回答は区間にならない"
+    }
+  ]
+}
+
+#### stderr
+
+#### requests (1)
+GET /im/api/v1/projects/demo/baseline?from=2024-04-01&to=2024-04-29+09%3A30
+  Authorization: Bearer imp_golden_token
+  X-Looptrack-Client: cli
+  X-Looptrack-Lang: ja
+
+#### files (0)

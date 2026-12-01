@@ -176,6 +176,11 @@ const usageShowBudget = `{"issue":"DEMO-0001","total_tokens":123456,"stage_count
 const verifyPostedBudget = `{"issue":` + `{"id":"DEMO-0001"}` + `,"seq":2,"ok":true,"passed":1,"failed":0,"message":"verify を記録: DEMO-0001（1/1 成功）",` +
 	`"budget_notice":"注意: DEMO-0001 はトークンの上限を超えています（入力換算で 4,200,000・上限 3,000,000・超過 1,200,000）。続けるかを人に諮るなら次を実行してください: looptrack issue status DEMO-0001 \"In Review\""}`
 
+// baselineMD・baselineJSON は基準値（baseline）の応答。集計と文面はサーバが作るので、CLI はそのまま出す。
+const baselineMD = "# 基準値 demo（実験的）\n\n期間: 2024-04-01 00:00 〜 2024-04-29 00:00\n\n## 1. 人の指示の回数と待ち時間\n\n会話での発言 3 件\n\n"
+const baselineJSON = `{"project":"demo","definition_version":1,"experimental":true,"from":"2024-03-31T15:00:00Z","to":"2024-04-28T15:00:00Z",` +
+	`"weeks":["2024-04-01","2024-04-08","2024-04-15","2024-04-22"],"conversation":{"count":3},"notes":[{"code":"question_answers","text":"質問の画面の回答は区間にならない"}]}`
+
 const reportMD = "# トークン消費レポート（demo）\n\n期間: 2024-04-01 〜 2024-05-01\n\n| イシュー | トークン |\n| -- | --: |\n| DEMO-0001 | 123,456 |\n\n"
 const reportJSON = `{"project":"demo","from":"2024-04-01T00:00:00Z","to":"2024-05-01T00:00:00Z","data_end":"2024-04-30T12:00:00Z",` +
 	`"excluded_conversations":["c-1"],"total_tokens":123456,"request":{"id":7},"issues":[{"id":"DEMO-0001","tokens":123456}]}`
