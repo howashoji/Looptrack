@@ -1,0 +1,32 @@
+# vcs-record/off
+$ vcs record DEMO-0001 --pr https://github.com/acme/app/pull/12
+
+#### exit 1
+
+#### stdout
+
+#### stderr
+エラー: demo では PR・CI・マージの事実を取り込んでいません（プロジェクト別ルール vcs.facts が切です）
+
+#### requests (1)
+POST /im/api/v1/projects/demo/vcs/facts
+  Authorization: Bearer imp_golden_token
+  Content-Type: application/json; charset=utf-8
+  X-Looptrack-Client: cli
+  X-Looptrack-Lang: ja
+  body:
+    {
+      "facts": [
+        {
+          "host": "github.com",
+          "issue": "DEMO-0001",
+          "kind": "pr_open",
+          "pr_number": 12,
+          "repo": "acme/app",
+          "source": "manual",
+          "url": "https://github.com/acme/app/pull/12"
+        }
+      ]
+    }
+
+#### files (0)

@@ -41,6 +41,38 @@ var DefaultOffFeatures = []DefaultOffFeature{
 			return i18n.T(lang, "service.feature.session_transcripts.note", "env", "LOOPTRACK_SESSION_TRANSCRIPTS=1")
 		},
 	},
+	{
+		Key:     "decision.requests",
+		Since:   "2.0.0",
+		Snippet: `"decision": {"requests": true}`,
+		Enabled: func(r *domain.Rules) bool { return r.DecisionRequestsEnabled() },
+		Name:    func(lang i18n.Lang) string { return i18n.T(lang, "service.feature.decision_requests.name") },
+		Note:    func(lang i18n.Lang) string { return i18n.T(lang, "service.feature.decision_requests.note") },
+	},
+	{
+		Key:     "stages.view",
+		Since:   "2.0.0",
+		Snippet: `"stages": {"view": true}`,
+		Enabled: func(r *domain.Rules) bool { return r.StagesViewEnabled() },
+		Name:    func(lang i18n.Lang) string { return i18n.T(lang, "service.feature.stages_view.name") },
+		Note:    func(lang i18n.Lang) string { return i18n.T(lang, "service.feature.stages_view.note") },
+	},
+	{
+		Key:     "vcs.facts",
+		Since:   "2.0.0",
+		Snippet: `"vcs": {"facts": true}`,
+		Enabled: func(r *domain.Rules) bool { return r.VCSFactsEnabled() },
+		Name:    func(lang i18n.Lang) string { return i18n.T(lang, "service.feature.vcs_facts.name") },
+		Note:    func(lang i18n.Lang) string { return i18n.T(lang, "service.feature.vcs_facts.note") },
+	},
+	{
+		Key:     "gates.enforce",
+		Since:   "2.0.0",
+		Snippet: `"decision": {"requests": true}, "gates": {"enforce": true}`,
+		Enabled: func(r *domain.Rules) bool { return r.GatesEnforced() },
+		Name:    func(lang i18n.Lang) string { return i18n.T(lang, "service.feature.gates_enforce.name") },
+		Note:    func(lang i18n.Lang) string { return i18n.T(lang, "service.feature.gates_enforce.note") },
+	},
 }
 
 // FeatureCount は既定で切の機能 1 件の、入のプロジェクトの数（アーカイブ済みは数えない）。

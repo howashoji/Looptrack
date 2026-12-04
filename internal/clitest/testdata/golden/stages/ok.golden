@@ -1,0 +1,27 @@
+# stages/ok
+$ issue stages DEMO-0001
+
+#### exit 0
+
+#### stdout
+DEMO-0001 の工程: feature（イシューの型から）・いまの段: design・到達した段: red
+  solution: 通過
+    根拠: decision_request_events#41（web・2026-12-02 10:00）
+  design: 未通過
+  red: 通過
+    根拠: issue_events#9001（mcp・2026-12-02 11:30・MCP の自己申告）
+  implement: 未通過
+  green: 未通過
+  ci: 証跡の源なし（判定しない）
+  pr: 証跡の源なし（判定しない）
+  merge: 証跡の源なし（判定しない）
+
+#### stderr
+
+#### requests (1)
+GET /im/api/v1/issues/DEMO-0001/stages?project=demo
+  Authorization: Bearer imp_golden_token
+  X-Looptrack-Client: cli
+  X-Looptrack-Lang: ja
+
+#### files (0)

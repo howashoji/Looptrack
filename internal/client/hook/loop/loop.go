@@ -200,6 +200,8 @@ type Env struct {
 	// Spawn は実行中の looptrack を args で切り離して起動する（待たない。タイムラインのコミットの送信）。
 	// extra は環境に足す KEY=VALUE。nil なら自分を Environ（導入先の設定から補った接続先を含む）で起動する（spawnSelf）。
 	Spawn func(args []string, dir string, extra []string) error
+	// LookPath は PATH からコマンドを探す（有無だけを見る。nil なら exec.LookPath。gh が無い知らせ）。
+	LookPath func(name string) (string, error)
 
 	// noBlock は配線の --no-block（か LOOPTRACK_LOOP_NO_BLOCK=1）。差し戻しが利用者への知らせに落ちる（タイムラインの位置を進めない判断に使う）。
 	noBlock bool

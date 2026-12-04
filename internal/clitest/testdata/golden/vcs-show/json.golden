@@ -1,0 +1,95 @@
+# vcs-show/json
+$ vcs show DEMO-0001 --json
+
+#### exit 0
+
+#### stdout
+{
+  "id": "DEMO-0001",
+  "project": "demo",
+  "events": [
+    {
+      "id": 31,
+      "issue": "DEMO-0001",
+      "kind": "pr_open",
+      "host": "github.com",
+      "repo": "acme/app",
+      "pr_number": 12,
+      "url": "https://github.com/acme/app/pull/12",
+      "source": "manual",
+      "link_by": "explicit",
+      "observed_at": "2026-12-03T01:00:00Z",
+      "actor": "alice",
+      "via": "cli",
+      "created_at": "2026-12-03T01:00:00Z"
+    },
+    {
+      "id": 32,
+      "issue": "DEMO-0001",
+      "kind": "ci",
+      "host": "github.com",
+      "repo": "acme/app",
+      "pr_number": 12,
+      "head_sha": "3333333333333333333333333333333333333333",
+      "ci_state": "success",
+      "source": "gh",
+      "link_by": "branch",
+      "observed_at": "2026-12-03T02:00:00Z",
+      "actor": "alice",
+      "via": "cli",
+      "created_at": "2026-12-03T02:00:00Z"
+    },
+    {
+      "id": 33,
+      "issue": "DEMO-0001",
+      "kind": "merge",
+      "host": "github.com",
+      "repo": "acme/app",
+      "merge_sha": "2222222222222222222222222222222222222222",
+      "source": "git",
+      "link_by": "branch",
+      "observed_at": "2026-12-03T03:00:00Z",
+      "actor": "alice",
+      "via": "cli",
+      "created_at": "2026-12-03T03:00:00Z"
+    }
+  ],
+  "summary": {
+    "prs": [
+      {
+        "host": "github.com",
+        "repo": "acme/app",
+        "number": 12,
+        "url": "https://github.com/acme/app/pull/12",
+        "state": "open",
+        "event_id": 31,
+        "at": "2026-12-03T01:00:00Z",
+        "source": "manual"
+      }
+    ],
+    "ci": {
+      "head_sha": "3333333333333333333333333333333333333333",
+      "state": "success",
+      "event_id": 32,
+      "at": "2026-12-03T02:00:00Z",
+      "source": "gh"
+    },
+    "merge": {
+      "sha": "2222222222222222222222222222222222222222",
+      "event_id": 33,
+      "at": "2026-12-03T03:00:00Z",
+      "source": "git"
+    },
+    "merge_sha": "2222222222222222222222222222222222222222"
+  }
+}
+
+#### stderr
+
+#### requests (1)
+GET /im/api/v1/issues/DEMO-0001/vcs?project=demo
+  Authorization: Bearer imp_golden_token
+  X-Looptrack-Client: cli
+  X-Looptrack-Lang: ja
+
+#### files (0)

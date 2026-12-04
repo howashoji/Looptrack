@@ -1,0 +1,17 @@
+# vcs-show/unsupported
+$ vcs show DEMO-0001
+
+#### exit 1
+
+#### stdout
+
+#### stderr
+エラー: このサーバは PR・CI・マージの事実に対応していません（サーバを更新してください）
+
+#### requests (1)
+GET /im/api/v1/issues/DEMO-0001/vcs?project=demo  [フィクスチャなし → 404]
+  Authorization: Bearer imp_golden_token
+  X-Looptrack-Client: cli
+  X-Looptrack-Lang: ja
+
+#### files (0)

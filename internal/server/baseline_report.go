@@ -90,11 +90,16 @@ func (s *Server) baselineReport(ctx context.Context, lang i18n.Lang, pr store.Pr
 		return out, err
 	}
 	out.BaselineReport = rep
-	out.Period = i18n.T(lang, "server.api.report.period", "from", from.In(loc).Format("2006-01-02 15:04"), "to", to.In(loc).Format("2006-01-02 15:04"), "tz", tzLabel(lang, loc))
+	out.Period = baselinePeriodText(lang, from, to, loc)
 	for _, code := range rep.Limits.NotCounted {
 		out.Notes = append(out.Notes, baselineNote{Code: code, Text: baselineNoteText(lang, code)})
 	}
 	return out, nil
+}
+
+// baselinePeriodText は期間の表示（プロジェクトのローカル時刻。/baseline とダッシュボードで共用）。
+func baselinePeriodText(lang i18n.Lang, from, to time.Time, loc *time.Location) string {
+	return i18n.T(lang, "server.api.report.period", "from", from.In(loc).Format("2006-01-02 15:04"), "to", to.In(loc).Format("2006-01-02 15:04"), "tz", tzLabel(lang, loc))
 }
 
 func (s *Server) apiBaseline(w http.ResponseWriter, r *http.Request) {

@@ -1,0 +1,14 @@
+# decision-ask/missing
+$ decision ask DEMO-0001 どちらにしますか --option A --option B
+
+#### exit 2
+
+#### stdout
+
+#### stderr
+usage: looptrack decision ask [-h] [--option TEXT] --recommended N [--rationale TEXT] --on-timeout WHAT [--kind KIND] [--stage STAGE] [--approve-choice N] [--ttl DURATION] [--expires-at TIME] [--answerer LOGIN] [--json] issue question
+looptrack decision ask: error: the following arguments are required: --recommended, --on-timeout
+
+#### requests (0)
+
+#### files (0)

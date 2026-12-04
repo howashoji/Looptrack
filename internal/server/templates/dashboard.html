@@ -1,0 +1,155 @@
+{{define "dashboard.html"}}{{template "head" (headData .Lang (T .Lang "server.web.dashboard.title"))}}
+{{template "appbar_start" .}}
+    <span class="appbar-sep" aria-hidden="true">/</span>
+    <a class="appbar-crumb" href="{{base}}/p/{{.Slug}}/">{{.Name}}</a>
+    <span class="appbar-sep" aria-hidden="true">/</span>
+    <span class="appbar-title">{{T .Lang "server.web.dashboard.title"}}</span>
+    <a class="appbar-action" href="{{base}}/p/{{.Slug}}/" title="{{T .Lang "server.web.dashboard.back_title"}}">{{T .Lang "server.web.dashboard.back"}}</a>
+{{template "appbar_end" .}}
+<main class="wide">
+  <h1>{{T .Lang "server.web.dashboard.h1"}}</h1>
+  <p class="muted">{{T .Lang "server.web.dashboard.intro"}}</p>
+
+  <section class="panel" id="decisions" data-decisions-dashboard>
+    <h2>{{T .Lang "server.web.dashboard.decisions_h2"}}</h2>
+    <p><a href="{{base}}/p/{{.Slug}}/decisions">{{T .Lang "server.web.dashboard.decisions_link"}}</a></p>
+    {{if .DecisionsError}}
+    <p class="error">{{T .Lang "server.web.dashboard.decisions_error"}}</p>
+    {{else}}
+    {{if .DecisionsTruncated}}<p class="notice" role="status" data-decisions-truncated>{{T .Lang "server.web.decisions.truncated"}}</p>{{end}}
+    {{with .Decisions}}
+    <table class="list">
+      <thead><tr><th>{{T $.Lang "server.web.dashboard.th_request"}}</th><th>{{T $.Lang "server.web.decisions.th_issue"}}</th><th>{{T $.Lang "server.web.decisions.th_blocking"}}</th><th>{{T $.Lang "server.web.decisions.th_waiting"}}</th></tr></thead>
+      <tbody>
+      {{range .}}<tr data-decision="{{.Request.ID}}"><td class="name"><a href="{{base}}/p/{{$.Slug}}/decisions">{{.KindText}} #{{.Request.ID}}: {{.Request.Question}}</a>{{if .Expired}} <strong data-expired>{{T $.Lang "server.web.decisions.expired"}}</strong>{{if .ProceededText}}<br><span class="muted" data-proceeded>{{.ProceededText}}</span>{{end}}{{end}}</td><td><a href="{{base}}/p/{{$.Slug}}/#{{.Request.IssueDisplay}}">{{.Request.IssueDisplay}}</a></td><td>{{TN $.Lang "server.web.decisions.blocking" .Blocking "count" .Blocking}}</td><td>{{T $.Lang "server.web.decisions.waiting" "elapsed" .WaitingText "at" .Created}}</td></tr>
+      {{end}}
+      </tbody>
+    </table>
+    {{if gt $.DecisionsMore 0}}<p><a href="{{base}}/p/{{$.Slug}}/decisions" data-decisions-more>{{TN $.Lang "server.web.dashboard.decisions_more" $.DecisionsMore "count" $.DecisionsMore}}</a></p>{{end}}
+    {{else}}
+    <p class="muted">{{T .Lang "server.web.dashboard.decisions_none"}}</p>
+    {{end}}
+    {{end}}
+  </section>
+
+  <section class="panel" id="work">
+    <h2>{{T .Lang "server.web.dashboard.work_h2"}}</h2>
+    <p>{{T .Lang "server.web.dashboard.work_counts" "in_progress" .InProgressCount "ready" .ReadyCount}}</p>
+    <p class="muted">{{T .Lang "server.web.dashboard.top_note" "count" .Top}}</p>
+    <h3>{{T .Lang "server.web.dashboard.in_progress_h3"}}</h3>
+    {{with .InProgress}}
+    <table class="list">
+      <thead><tr><th>{{T $.Lang "server.web.dashboard.th_id"}}</th><th>{{T $.Lang "server.web.dashboard.th_priority"}}</th><th>{{T $.Lang "server.web.dashboard.th_title"}}</th></tr></thead>
+      <tbody>
+      {{range .}}<tr><td><a href="{{base}}/p/{{$.Slug}}/#{{.ID}}">{{.ID}}</a></td><td>{{.Priority}}</td><td class="name">{{.Title}}</td></tr>
+      {{end}}
+      </tbody>
+    </table>
+    {{else}}
+    <p class="muted">{{T .Lang "server.web.dashboard.in_progress_none"}}</p>
+    {{end}}
+    <h3>{{T .Lang "server.web.dashboard.ready_h3"}}</h3>
+    {{with .Ready}}
+    <table class="list">
+      <thead><tr><th>{{T $.Lang "server.web.dashboard.th_id"}}</th><th>{{T $.Lang "server.web.dashboard.th_status"}}</th><th>{{T $.Lang "server.web.dashboard.th_priority"}}</th><th>{{T $.Lang "server.web.dashboard.th_title"}}</th></tr></thead>
+      <tbody>
+      {{range .}}<tr data-ready="{{.ID}}"><td><a href="{{base}}/p/{{$.Slug}}/#{{.ID}}">{{.ID}}</a></td><td>{{.Status}}</td><td>{{.Priority}}</td><td class="name">{{.Title}}</td></tr>
+      {{end}}
+      </tbody>
+    </table>
+    {{else}}
+    <p class="muted">{{T .Lang "server.web.dashboard.ready_none"}}</p>
+    {{end}}
+  </section>
+
+  {{if .StagesOn}}
+  <section class="panel" id="stages">
+    <h2>{{T .Lang "server.web.dashboard.stages_h2"}}</h2>
+    {{if .StagesError}}
+    <p class="error">{{T .Lang "server.web.dashboard.stages_error"}}</p>
+    {{else}}
+    <p class="muted">{{T .Lang "server.web.dashboard.stages_intro" "count" .Top}}</p>
+    {{with .Stages}}
+    <table class="list">
+      <thead><tr><th>{{T $.Lang "server.web.dashboard.th_id"}}</th><th>{{T $.Lang "server.web.dashboard.th_title"}}</th><th>{{T $.Lang "server.web.dashboard.th_flow"}}</th><th>{{T $.Lang "server.web.dashboard.th_stages"}}</th></tr></thead>
+      <tbody>
+      {{range .}}<tr data-stages="{{.ID}}"><td><a href="{{base}}/p/{{$.Slug}}/#{{.ID}}">{{.ID}}</a></td><td class="name">{{.Title}}</td><td>{{if .Flow}}{{.Flow}}{{else}}-{{end}}</td><td class="name">{{with .Stages}}<ol class="stages">{{range .}}<li data-stage="{{.Key}}" data-state="{{.State}}">{{.Text}}</li>{{end}}</ol>{{else}}<span class="muted">{{T $.Lang "server.web.dashboard.stages_no_flow"}}</span>{{end}}</td></tr>
+      {{end}}
+      </tbody>
+    </table>
+    {{else}}
+    <p class="muted">{{T .Lang "server.web.dashboard.stages_none"}}</p>
+    {{end}}
+    {{end}}
+  </section>
+  {{end}}
+
+  <section class="panel" id="review">
+    <h2>{{T .Lang "server.web.dashboard.review_h2"}}</h2>
+    <p class="muted">{{T .Lang "server.web.dashboard.review_intro" "hours" .StaleHours}}</p>
+    {{with .Review}}
+    <table class="list">
+      <thead><tr><th>{{T $.Lang "server.web.dashboard.th_id"}}</th><th>{{T $.Lang "server.web.dashboard.th_title"}}</th><th>{{T $.Lang "server.web.dashboard.th_waiting"}}</th><th>{{T $.Lang "server.web.dashboard.th_mark"}}</th></tr></thead>
+      <tbody>
+      {{range .}}<tr data-review="{{.ID}}"><td><a href="{{base}}/p/{{$.Slug}}/#{{.ID}}">{{.ID}}</a></td><td class="name">{{.Title}}</td><td>{{.ReviewAge}}</td><td>{{if .ReviewStale}}<span class="stale">{{T $.Lang "server.web.dashboard.review_stale" "hours" $.StaleHours}}</span>{{end}}</td></tr>
+      {{end}}
+      </tbody>
+    </table>
+    {{else}}
+    <p class="muted">{{T .Lang "server.web.dashboard.review_none"}}</p>
+    {{end}}
+  </section>
+
+  <section class="panel" id="feedback">
+    <h2>{{T .Lang "server.web.dashboard.feedback_h2"}}</h2>
+    {{with .Feedback}}
+    <p class="muted">{{T $.Lang "server.web.dashboard.feedback_intro" "count" $.FeedbackCount "issues" $.FeedbackIssues}}</p>
+    <table class="list">
+      <thead><tr><th>{{T $.Lang "server.web.dashboard.th_id"}}</th><th>{{T $.Lang "server.web.dashboard.th_title"}}</th><th>{{T $.Lang "server.web.dashboard.th_pending"}}</th><th>{{T $.Lang "server.web.dashboard.th_first"}}</th><th>{{T $.Lang "server.web.dashboard.th_excerpt"}}</th></tr></thead>
+      <tbody>
+      {{range .}}<tr><td><a href="{{base}}/p/{{$.Slug}}/#{{.ID}}">{{.ID}}</a></td><td class="name">{{.Title}}</td><td>{{.Pending}}</td><td>{{.At}}</td><td class="name">{{.Excerpt}}</td></tr>
+      {{end}}
+      </tbody>
+    </table>
+    {{if gt $.FeedbackMore 0}}<p class="muted">{{T $.Lang "server.web.dashboard.feedback_more" "count" $.FeedbackMore}}</p>{{end}}
+    {{else}}
+    <p class="muted">{{T .Lang "server.web.dashboard.feedback_none"}}</p>
+    {{end}}
+  </section>
+
+  <section class="panel" id="sessions">
+    <h2>{{T .Lang "server.web.dashboard.sessions_h2"}}</h2>
+    <p class="muted">{{T .Lang "server.web.presence.intro" "minutes" .Minutes "hours" .Hours}}</p>
+    <p><a href="{{base}}/p/{{.Slug}}/presence">{{T .Lang "server.web.dashboard.sessions_link"}}</a></p>
+    {{with .Sessions}}
+    <table class="list">
+      <thead><tr><th>{{T $.Lang "server.web.presence.th_state"}}</th><th>{{T $.Lang "server.web.presence.th_user"}}</th><th>{{T $.Lang "server.web.presence.th_machine"}}</th><th>{{T $.Lang "server.web.presence.th_agent"}}</th><th>{{T $.Lang "server.web.presence.th_branch"}}</th><th>{{T $.Lang "server.web.presence.th_issues"}}</th><th>{{T $.Lang "server.web.presence.th_seen"}}</th></tr></thead>
+      <tbody>
+      {{range .}}<tr data-session="{{.SessionID}}" data-state="{{.State}}"><td>{{if eq .State "waiting"}}<a href="{{base}}/p/{{$.Slug}}/decisions">{{.StateText}}</a>{{else}}{{.StateText}}{{end}}</td><td>{{.UserLogin}}</td><td>{{.MachineLabel}}</td><td>{{.Agent}}</td><td class="name">{{.Branch}}{{if .Head}} <span class="muted">{{.Head}}</span>{{end}}</td><td>{{.IssueList}}</td><td>{{.Seen}}</td></tr>
+      {{end}}
+      </tbody>
+    </table>
+    {{else}}
+    <p class="muted">{{T .Lang "server.web.presence.none"}}</p>
+    {{end}}
+  </section>
+
+  <section class="panel" id="metrics">
+    <h2>{{T .Lang "server.web.dashboard.metrics_h2"}}</h2>
+    {{if .MetricsError}}
+    <p class="error">{{T .Lang "server.web.dashboard.metrics_error"}}</p>
+    {{else}}
+    <p class="muted">{{T .Lang "server.web.dashboard.metrics_intro"}}</p>
+    <p>{{T .Lang "server.web.dashboard.metrics_period" "period" .Period}}</p>
+    {{if .MetricsEmpty}}<p class="muted">{{T .Lang "server.web.dashboard.metrics_none"}}</p>{{end}}
+    <table class="list">
+      <thead><tr><th>{{T .Lang "server.web.dashboard.th_metric"}}</th><th>{{T .Lang "server.web.dashboard.th_result"}}</th><th>{{T .Lang "server.web.dashboard.th_n"}}</th></tr></thead>
+      <tbody>
+      {{range .Metrics}}<tr><td>{{.Name}}</td><td>{{if .Value}}{{.Value}}{{else}}<span class="muted">{{T $.Lang "server.web.dashboard.metric_na"}}</span>{{end}}</td><td>{{.N}}</td></tr>
+      {{end}}
+      </tbody>
+    </table>
+    {{end}}
+  </section>
+</main>
+{{template "foot"}}{{end}}

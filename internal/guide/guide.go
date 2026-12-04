@@ -235,6 +235,9 @@ func DescribeRules(lang i18n.Lang, raw json.RawMessage) []Rule {
 			RedFirst bool     `json:"require_red_first"`
 			RedTypes []string `json:"red_first_types"`
 			Repeat   *int     `json:"repeat_fail_threshold"`
+			Requests bool     `json:"requests"`
+			View     bool     `json:"view"`
+			Facts    bool     `json:"facts"`
 		}
 		_ = json.Unmarshal(m[name], &v)
 		st := strings.Join(v.Statuses, " / ")
@@ -342,6 +345,38 @@ func DescribeRules(lang i18n.Lang, raw json.RawMessage) []Rule {
 				break
 			}
 			d = i18n.T(lang, "guide.rule.comment.reject_secret")
+		case "decision": // 判断の依頼（判定は service の decisions.go。既定は切）
+			if !v.Requests {
+				d = rawDesc()
+				break
+			}
+			d = i18n.T(lang, "guide.rule.decision.requests")
+		case "stages": // 工程の段階（判定は domain の stages.go。読む時点で導く。既定は切）
+			if !v.View {
+				d = rawDesc()
+				break
+			}
+			d = i18n.T(lang, "guide.rule.stages.view")
+		case "vcs": // PR・CI・マージの事実（判定は service の vcs_facts.go。既定は切）
+			if !v.Facts {
+				d = rawDesc()
+				break
+			}
+			d = i18n.T(lang, "guide.rule.vcs.facts")
+		case "gates": // 工程の型ごとのゲート（判定は domain の gates.go。既定は切）
+			var g domain.GatesRule
+			if json.Unmarshal(m[name], &g) != nil || !g.Enforce {
+				d = rawDesc()
+				break
+			}
+			r := &domain.Rules{Gates: &g}
+			var flows []string
+			for _, f := range domain.FlowTypes {
+				if st := r.GateStages(f); len(st) > 0 {
+					flows = append(flows, f+": "+strings.Join(st, ", "))
+				}
+			}
+			d = i18n.T(lang, "guide.rule.gates.enforce", "flows", strings.Join(flows, i18n.T(lang, "guide.rule.sep")))
 		default:
 			d = rawDesc()
 		}

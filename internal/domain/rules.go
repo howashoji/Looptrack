@@ -36,6 +36,32 @@ type Rules struct {
 	// Irreversible は取り消せないコマンドの一覧。判定はサーバでなく kit/loop の PreToolUse hook が行い、
 	// 値は summary の応答 irreversible_commands で hook に届く。
 	Irreversible []IrreversibleRule `json:"irreversible,omitempty"`
+	// Decision は判断の依頼（AI のセッションが利用者に判断を求める。decision.go）の扱い。
+	Decision *DecisionRule `json:"decision,omitempty"`
+	// Stages は工程の段階（証跡から読む時点で導く。stages.go）の扱い。
+	Stages *StagesRule `json:"stages,omitempty"`
+	// VCS は PR・CI・マージの事実の取り込み（手元の gh と git で読んだものを記録する。service の vcs_facts.go）の扱い。
+	VCS *VCSRule `json:"vcs,omitempty"`
+	// Gates は工程の型ごとのゲート（Done に段の証跡を求める。gates.go）の扱い。
+	Gates *GatesRule `json:"gates,omitempty"`
+}
+
+// VCSRule は PR・CI・マージの事実の扱い。Facts が true のプロジェクトでだけ事実を送れて読める（既定は false）。
+// 既定を切にするのは、手元の hook が gh を呼んで事実を送る動きをプロジェクトごとに選んで入れるため。
+type VCSRule struct {
+	Facts bool `json:"facts"`
+}
+
+// StagesRule は工程の段階の扱い。View が true のプロジェクトでだけ段階を読める（既定は false）。
+// 既定を切にするのは、段階を見せる画面と経路をプロジェクトごとに選んで入れるため（既存の応答と区画は変えない）。
+type StagesRule struct {
+	View bool `json:"view"`
+}
+
+// DecisionRule は判断の依頼の扱い。Requests が true のプロジェクトでだけ依頼を出せる（既定は false）。
+// 既定を切にするのは、AI に依頼を出させる案内の文をプロジェクトごとに切り替えるため（使えば効くだけの形にしない）。
+type DecisionRule struct {
+	Requests bool `json:"requests"`
 }
 
 // IrreversibleRule は取り消せないコマンドの 1 件。Pattern は単純コマンド（語を空白 1 つでつないだもの）に
@@ -259,6 +285,9 @@ func ParseRules(raw []byte) (*Rules, error) {
 	if err := checkIrreversible(r.Irreversible); err != nil {
 		return nil, err
 	}
+	if err := checkGates(r.Gates, r.VCSFactsEnabled(), r.DecisionRequestsEnabled()); err != nil {
+		return nil, err
+	}
 	if f := r.Acceptance; f != nil {
 		if len(f.Statuses) == 0 { // 既定は Done だけ（Canceled は受け入れ条件を満たさずに終わらせる状態なので見ない）
 			f.Statuses = []string{"Done"}
@@ -338,6 +367,21 @@ func (r *Rules) DigestRequired() bool {
 // TranscriptsEnabled は会話記録の保存を許すプロジェクトか（session.transcripts）。未設定なら false。
 func (r *Rules) TranscriptsEnabled() bool {
 	return r != nil && r.Session != nil && r.Session.Transcripts
+}
+
+// DecisionRequestsEnabled は判断の依頼を出せるプロジェクトか（decision.requests）。未設定なら false。
+func (r *Rules) DecisionRequestsEnabled() bool {
+	return r != nil && r.Decision != nil && r.Decision.Requests
+}
+
+// StagesViewEnabled は工程の段階を読めるプロジェクトか（stages.view）。未設定なら false。
+func (r *Rules) StagesViewEnabled() bool {
+	return r != nil && r.Stages != nil && r.Stages.View
+}
+
+// VCSFactsEnabled は PR・CI・マージの事実を取り込むプロジェクトか（vcs.facts）。未設定なら false。
+func (r *Rules) VCSFactsEnabled() bool {
+	return r != nil && r.VCS != nil && r.VCS.Facts
 }
 
 // RejectCommentSecret は、秘密の検査に当たるコメントを拒むプロジェクトか（comment.reject_secret）。未設定は入。

@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/howashoji/looptrack/internal/domain"
 	"github.com/howashoji/looptrack/internal/i18n"
 	"github.com/howashoji/looptrack/internal/store"
 )
@@ -67,6 +68,14 @@ func NewProjectDefaults(p store.Project, opts ...ProjectDefaultOption) store.Pro
 	return p
 }
 
+// NewProjectRules は新しく作るプロジェクトに書き込むプロジェクト別ルール（2.0 の既定）。判断の依頼
+// （decision.requests）・工程の段階の表示（stages.view）・工程の型ごとのゲート（gates.enforce）を入にする。
+// ゲートの承認の段は判断の依頼への回答で通るので、この 3 つはそろえて入れる。PR・CI の事実（vcs.facts）は
+// 手元の CLI が gh と git で読んで送る機能で、送るかは導入先が決めるので入れない。会話記録（session.transcripts）も同じ。
+// 既定を変えるのは作る時点だけで、既にあるプロジェクトのルールには何も足さない（マイグレーションも無い）。
+// 作るすべての経路（CLI・MCP・Web・setup）が CreateProjectNoMember を通るので、ここ 1 か所に置く。
+const NewProjectRules = `{"decision":{"requests":true},"stages":{"view":true},"gates":{"enforce":true}}`
+
 // CreateProjectNoMember は空のプロジェクト（採番 0）を作る（既定値の穴埋め・規則の検査・挿入だけ。
 // 作った人を参加させない）。値の誤りは Invalid、slug か prefix の重複は Conflict（code project_exists）。
 // q は *sql.DB でも *sql.Tx でもよい（CLI は DB を直接、CreateProject と setup はトランザクションの中で使う）。
@@ -86,7 +95,14 @@ func CreateProjectNoMember(ctx context.Context, q store.Queryer, p store.Project
 	if err := store.EnsureTimelinePostHead(ctx, q, id, time.Now()); err != nil {
 		return store.Project{}, err
 	}
+	if _, err := domain.ParseRules([]byte(NewProjectRules)); err != nil {
+		return store.Project{}, err
+	}
+	if err := store.SetRules(ctx, q, id, []byte(NewProjectRules)); err != nil {
+		return store.Project{}, err
+	}
 	p.ID = id
+	p.Rules = []byte(NewProjectRules)
 	return p, nil
 }
 

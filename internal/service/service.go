@@ -9,6 +9,8 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"log/slog"
+	"net/http"
 	"slices"
 	"strconv"
 	"strings"
@@ -181,6 +183,16 @@ type Service struct {
 	// AttachPlaced は、添付が本体を置いた後・記録を確定する前に、本体の sha256 を渡して呼ばれる（nil なら呼ばない）。
 	// テストが別のプロセスの添付をその間で止め、整合の検査と取り合わせるためだけにある（本番では設定しない）
 	AttachPlaced func(sum string)
+	// DecisionsRead は、判断の依頼の届けが未届のものを読んだ後・届いた記録を付ける前に呼ばれる（nil なら呼ばない）。
+	// テストが同じセッションの別の経路の届けをその間に挟み、同じ依頼を取り合わせるためだけにある（本番では設定しない）
+	DecisionsRead func()
+	// WebhookClient は判断の依頼の知らせを送る器（nil なら本番の器。宛先の IP の制限と時間切れを持つ。notify_webhook.go）。
+	// テストが受け側（httptest）へ送るためだけに差し替える
+	WebhookClient *http.Client
+	// Logger は送信の失敗などを残すログ（nil なら slog.Default）
+	Logger *slog.Logger
+	// notifyWG は送信中の知らせを数える（WaitNotifications が待つ）
+	notifyWG sync.WaitGroup
 }
 
 // New は Service を作る。
@@ -385,6 +397,11 @@ func (s *Service) Create(ctx context.Context, a Actor, p store.Project, in Creat
 			}
 			evidenceOverride = eo
 		}
+		// 工程の型ごとのゲート（gates.enforce）。起票の時点では段の証跡はまだ無い
+		gateOverride, err := checkGateCreate(lang, rules, in)
+		if err != nil {
+			return err
+		}
 		id := domain.FormatID(p.Prefix, p.Width, n)
 		doc := domain.NewDocument(id, in, s.stamp(now), lang)
 		fileName := domain.FileName(id, in.Title)
@@ -400,7 +417,7 @@ func (s *Service) Create(ctx context.Context, a Actor, p store.Project, in Creat
 			Author: s.author(a, now), Detail: map[string]any{"status": in.Status, "type": in.Type, "sections": domain.NewSectionHashes(doc.BodyMain)}}); err != nil {
 			return err
 		}
-		if err := s.recordOverride(ctx, tx, a, p, issueID, now, verifyOverride, redOverride, evidenceOverride); err != nil {
+		if err := s.recordOverride(ctx, tx, a, p, issueID, now, verifyOverride, redOverride, evidenceOverride, gateOverride); err != nil {
 			return err
 		}
 		evs, err := assign.apply(ctx, tx, issueID)
@@ -549,34 +566,13 @@ func (s *Service) AddComment(ctx context.Context, a Actor, p store.Project, issu
 	if err != nil {
 		return nil, err
 	}
-	attachments := in.Attachments
 	var secretNotice string
 	out, err := s.mutate(ctx, a, p, issueID, 0, func(tx *sql.Tx, doc *mdformat.Document, it domain.Issue, now string) (change, error) {
-		pc, err := prepareComment(it.ID, in.Text, commentOpts{Hints: in.PathHints, Rules: rules, Lang: a.Lang})
+		detail, notice, err := appendComment(ctx, tx, doc, it, now, issueID, in.Text, in.Attachments, commentOpts{Hints: in.PathHints, Rules: rules, Lang: a.Lang})
 		if err != nil {
 			return change{}, err
 		}
-		text, digest := pc.Text, pc.Digest
-		secretNotice = pc.SecretNotice
-		if v := rules.CheckText(a.Lang, it.ID, "", text); v != nil {
-			return change{}, ruleError(v)
-		}
-		refs, err := attachmentRefs(ctx, tx, issueID, attachments)
-		if err != nil {
-			return change{}, err
-		}
-		// コメントは追記専用で消せないので、本文（前後の空白を除く）も添付も無いものは残さない
-		if strings.TrimSpace(text) == "" && len(refs) == 0 {
-			return change{}, errm(Invalid, "comment_empty", i18n.M("service.err.comment_empty", "id", it.ID))
-		}
-		domain.AppendComment(doc, now, text)
-		detail := map[string]any{"seq": len(doc.Comments)}
-		if len(refs) > 0 {
-			detail["attachments"] = refs
-		}
-		if digest {
-			detail["kind"] = domain.LeadDigest
-		}
+		secretNotice = notice
 		if in.Message {
 			detail["kind"] = "message"
 		}
@@ -587,6 +583,38 @@ func (s *Service) AddComment(ctx context.Context, a Actor, p store.Project, issu
 	}
 	out.SecretNotice = secretNotice
 	return out, nil
+}
+
+// appendComment は mutate の fn の中で、コメントを検査して doc に足し、記録（issue_events）の detail と秘密の注記を返す。
+// コメントの規則（セッション要約の置き換えと検査・秘密の検査・プロジェクト別ルールの文章の検査・空のコメントの拒否・添付の参照）を
+// 1 か所に置き、ふつうのコメント（AddComment）と判断の依頼の回答（AnswerDecision）の両方がここを通る。
+// 拒んだときは誤りを返すので、呼ぶ側の取引ごと取り消される。
+func appendComment(ctx context.Context, tx *sql.Tx, doc *mdformat.Document, it domain.Issue, now string, issueID int64, text string,
+	attachments []int64, o commentOpts) (map[string]any, string, error) {
+	pc, err := prepareComment(it.ID, text, o)
+	if err != nil {
+		return nil, "", err
+	}
+	if v := o.Rules.CheckText(o.Lang, it.ID, "", pc.Text); v != nil {
+		return nil, "", ruleError(v)
+	}
+	refs, err := attachmentRefs(ctx, tx, issueID, attachments)
+	if err != nil {
+		return nil, "", err
+	}
+	// コメントは追記専用で消せないので、本文（前後の空白を除く）も添付も無いものは残さない
+	if strings.TrimSpace(pc.Text) == "" && len(refs) == 0 {
+		return nil, "", errm(Invalid, "comment_empty", i18n.M("service.err.comment_empty", "id", it.ID))
+	}
+	domain.AppendComment(doc, now, pc.Text)
+	detail := map[string]any{"seq": len(doc.Comments)}
+	if len(refs) > 0 {
+		detail["attachments"] = refs
+	}
+	if pc.Digest {
+		detail["kind"] = domain.LeadDigest
+	}
+	return detail, pc.SecretNotice, nil
 }
 
 // StatusResult は状態変更の結果。
@@ -881,6 +909,12 @@ func (s *Service) checkRules(ctx context.Context, q store.Queryer, a Actor, rule
 			overrides = append(overrides, override)
 		}
 	}
+	// 工程の型ごとのゲート（gates.enforce）。段階は既にある記録から導く。経路を問わない
+	gate, err := s.checkGate(ctx, q, a, rules, p, issueID, cur, status, overrideReason)
+	if err != nil {
+		return nil, err
+	}
+	overrides = append(overrides, gate)
 	// クローズ時のトークン情報（usage.require_on_close）。判定は操作の前なので、
 	// この操作自体のスナップショット（CLI の直後の付与・フック）はまだ無い。起票・着手・コメントのどれかで付いていれば通る
 	target := false

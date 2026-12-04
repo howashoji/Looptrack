@@ -2,6 +2,7 @@ package loop
 
 // session-start-messages・user-prompt-messages: 自分宛ての未読の連絡を文脈に入れ、既読の印を付ける（docs/server/DESIGN.md §9-9）。
 // 同じ hook でタイムラインのセッション開始と作業開始の場面も読む（timeline.go）。
+// このセッションが出した判断の依頼の回答と期限切れも、同じ hook で入れる（文はサーバが作る。届いた記録はサーバが返す前に付ける）。
 // 別の端末・別の利用者のセッションからの知らせを、相手の次のターンで受け取るための hook。
 //
 // サーバの設定が無い・届かない・古いサーバのときは何も出さずに通す（毎ターン走るので、注意を出すと届かない間ずっと文脈を汚す。
@@ -29,6 +30,8 @@ const (
 	// messageHookLimit は 1 回に注入する連絡の数。messageHookRunes は 1 件の本文の上限（文字数）。
 	messageHookLimit = 10
 	messageHookRunes = 500
+	// decisionHookLimit は 1 回に読む回答と期限切れのそれぞれの上限（残りは次のターンで届く）
+	decisionHookLimit = 20
 )
 
 // MessagesHook は未読の連絡と、タイムラインの未読と未了解を文脈に入れる（SessionStart と UserPromptSubmit で同じ）。
@@ -40,6 +43,7 @@ func MessagesHook(ctx context.Context, ev hookio.Event) (hookio.Result, error) {
 	}
 	var parts []string
 	var unread []int64
+	decided := false
 	if m, err := hookMemoryAccess(ev, e, root(ev, e)); err == nil {
 		deadline := time.Now().Add(memoryHookBudget)
 		if d, ok := ctx.Deadline(); ok {
@@ -69,6 +73,17 @@ func MessagesHook(ctx context.Context, ev hookio.Event) (hookio.Result, error) {
 		if tl != "" {
 			parts = append(parts, tl)
 		}
+		// 判断の依頼の回答と期限切れ。サーバは届いた記録を先に付け、記録できたものだけを返すので、返ったものはそのまま入れる
+		// （同じセッションの MCP の添え書きと重なっても、同じ回答を受け取るのは片方だけ）。受け取れない（古いサーバ・届かない・
+		// 拒まれた）ときは飛ばし、連絡とタイムラインはそのまま出す。decision.requests が切のプロジェクトはサーバが空を返す
+		if dec, err := m.DecisionDeliver(decisionHookLimit); err != nil {
+			if cli.Unreachable(err) {
+				hookio.NoteFailure(ctx, "messages: decisions unreachable")
+			}
+		} else if t := strings.TrimSpace(dec.Text); t != "" {
+			parts = append(parts, t)
+			decided = true
+		}
 		if len(unread) > 0 {
 			// 既読は注入の文を作った後に付ける。失敗しても出す（2 度届くほうを選ぶ）
 			_ = m.MarkRead(unread)
@@ -79,7 +94,11 @@ func MessagesHook(ctx context.Context, ev hookio.Event) (hookio.Result, error) {
 		return hookio.Result{}, nil
 	}
 	kind := "messages: unread"
-	if len(unread) == 0 {
+	switch {
+	case len(unread) > 0:
+	case decided:
+		kind = "messages: decisions"
+	default:
 		kind = "messages: timeline"
 	}
 	return hookio.Result{Context: strings.Join(parts, "\n\n"), Kind: kind}, nil

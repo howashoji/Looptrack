@@ -42,7 +42,8 @@ var (
 	imWriteTools  = map[string]bool{"create_issue": true, "add_comment": true, "set_status": true, "update_issue": true,
 		"assign_issue": true, "verify_issue": true, "report_verify": true, "add_usage_ledger": true, "write_memory": true, "send_message": true,
 		"acquire_lease": true, "extend_lease": true, "release_lease": true, "break_lease": true,
-		"timeline_post": true, "timeline_revise": true, "timeline_withdraw": true}
+		"timeline_post": true, "timeline_revise": true, "timeline_withdraw": true,
+		"decision_ask": true, "decision_withdraw": true}
 	heredocTagRe = compatRe(`<<-?\s*["']?([A-Za-z_][A-Za-z0-9_]*)["']?`)
 	quotedRe     = regexp.MustCompile(`"(\\\\.|[^"\\\\])*"|'[^']*'`)
 	segSplitRe   = regexp.MustCompile(`&&|\|\||;|\n`)

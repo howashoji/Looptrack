@@ -67,6 +67,21 @@ The board in the browser puts issues in a column per status. The In Review colum
 
 ![The board: columns from Backlog to Canceled, with cards marked ready, feedback or waiting](images/en/board.png)
 
+The Dashboard link on the board's bar opens the state of the loops on one page. It lists the issues in progress and ready to start, the In Review issues with how long each has waited, unanswered feedback, and the sessions with their state (working, waiting for a reply or stopped). An issue that has waited more than 48 hours gets a mark, by the same rule as `summary`. The last section shows three baseline figures for the last four completed weeks. The page only reads the records, so nothing can be changed from it.
+A Your turn section at the top lists the decision requests waiting for your answer ([Decision requests](#decision-requests)).
+
+![The dashboard: your turn, in progress and ready to start, waiting for a person, outside reactions, sessions and measurements](images/en/dashboard.png)
+
+In a project with the project rule `stages.view` turned on, a Stage progress section follows Current loop ([Admin guide](server/admin.md#setting-project-rules)).
+For the top five issues in progress it shows the flow (bug, feature, documents and small fixes, or irreversible operation) and its stages (red, implement, green and so on) from left to right.
+Each stage reads passed, current, not yet, no evidence source, or current (no evidence source).
+The server derives the stages from decision answers, verify records, commits and PR, CI and merge facts, so neither an agent nor a person can mark a stage as passed by hand.
+The CI, PR and merge stages are judged only in a project that also turns on the project rule `vcs.facts`; elsewhere they show no evidence source. How the facts come in is under PR, CI and merge facts below.
+If the stages cannot be read, this section says so and the other sections are still shown.
+
+To look at one issue, run `looptrack issue stages <ID>`. It prints whether each stage was passed and the evidence for it (the name of the table that holds the record, and the record's ID).
+An agent reads the same thing with the MCP tool `issue_stages`.
+
 Want to check things yourself? These commands help:
 
 ```bash
@@ -296,6 +311,152 @@ The trace view in the browser shows the same table.
 
 When every issue tracing a requirement is closed, the close response says so ("Every child of requirement <ID> is finished").
 That's your cue. Check the requirement's acceptance criteria, and if they're met, close the requirement too.
+
+## PR, CI and merge facts
+
+In a project with the project rule `vcs.facts` turned on, PR, CI and merge facts can be recorded on issues ([Admin guide](server/admin.md#setting-project-rules)).
+The local `looptrack` reads the facts. It reads them with gh and git and sends them to the server, which never contacts GitHub.
+
+With the loop kit installed, the facts usually come in without any command from you.
+A hook reads them again in the background when `git push`, `gh pr create`, `gh pr merge` or `gh pr checks` succeeds, and when the fetch at the start of a session succeeds.
+The hook reads them only when the remote points at `github.com` or at the host in the environment variable `GH_HOST`, and only when you are on a branch.
+If gh is not found, the agent is told in one line. The work still goes on, and only the merge SHA git can tell is sent.
+
+To read them again or add one by hand, use these commands:
+
+```bash
+looptrack vcs sync                                    # read again from the local git and gh and send (the server picks the issue)
+looptrack vcs sync DEMO-0012                          # send, naming the issue to link
+looptrack vcs record DEMO-0012 --pr https://gitlab.example.com/group/app/-/merge_requests/7
+looptrack vcs record DEMO-0012 --merge 3f9c2a1b7d4e   # record a merge SHA by hand
+looptrack vcs show DEMO-0012                          # the recorded PRs, CI and merges, with their source
+```
+
+- Without an issue, the server links a fact by the ID in the branch name, then by the issue the session that sent commits to that branch had In Progress, then by an ID in the PR title or a commit subject. A fact that matches none of them is not recorded.
+- On a host other than GitHub, gh is not used, so add the PR with `vcs record --pr`.
+- git alone cannot tell a fast-forward, squash or rebase merge. When gh cannot read it, add it with `vcs record --merge`.
+- CI results are accepted only when read with gh. There is no way to enter one by hand.
+
+Each record keeps its source (`gh`, `git` or `manual`).
+Still, a fact is what the local machine reports, and the server does not check that it is genuine. A fake gh can send fake facts, so read the records as reports.
+An agent reads the same records with the MCP tool `issue_vcs`. The records are the evidence for the CI, PR and merge stages of an issue.
+
+## Decision requests
+
+In a project with the project rule `decision.requests` turned on, an agent can stop and ask a person to decide ([Admin guide](server/admin.md#setting-project-rules)).
+The answer is given on the web, and it reaches the session that asked.
+It suits a choice the agent should not make on its own, such as which of two designs to take.
+
+### Asking
+
+A request names the issue it blocks, a question, two to five options, the recommended option and the reason for it, and what happens if no answer comes.
+`wait` keeps waiting. `recommended` goes ahead with the recommended option once the due time passes, so it needs a due time.
+The answerer must be a participant with editor or above. Left out, it is the person who asked.
+
+```bash
+looptrack decision ask DEMO-0012 "Which storage should the export use?" \
+  --option "Local files" --option "S3" --recommended 1 \
+  --rationale "No cloud account is set up yet" --on-timeout wait
+looptrack decision list                            # the project's requests and their state
+looptrack decision show 41                         # one request (reading it records nothing)
+looptrack decision withdraw 41 --note "No longer needed"
+```
+
+An agent asks with the MCP tool `decision_ask`, and reads with `decision_list` and `decision_status`.
+Only the person who asked can withdraw a request.
+
+### Answering in the inbox
+
+Open the inbox with the "Open the decision request inbox" link in the Your turn section at the top of the dashboard, or at `/p/{slug}/decisions`.
+On the presence page and in the sessions section of the dashboard, the state of a session waiting for a reply also links to the inbox.
+
+- The inbox has two tables. Requests for you to answer come with a form; requests for others to answer are read-only.
+- Requests are sorted by how many issues they hold up, then by how long they have waited. The count takes in the blocking issue and the open issues that wait on it through `blocked_by`.
+- An overdue request stays in the inbox, marked Overdue, and can still be answered.
+- Choose an option, or send only a note to give an answer that is not among the options.
+- The answer adds a `Decision:` (`判断:`) comment to the blocking issue, written in your language.
+
+The Your turn section shows the top five of your table, and the rest as a count with a link to the inbox.
+Answers come only from the web screen. The CLI, MCP and the API cannot answer, so an agent cannot answer its own request and move on.
+In a project with the rule turned off, the inbox still opens with a line saying so, and the remaining requests can be answered.
+
+### How the answer reaches the agent
+
+The answer goes to the session that asked, by two paths.
+
+- With the loop kit, the hooks at session start and on each prompt add the answers and the overdue requests after messages and the timeline. A turn takes up to 20 of each; the rest come on the next turn.
+- The responses of the MCP tools `next` and `set_status` carry them as well, so an agent without hooks gets them too. When the session that asked reads a request with `decision_status`, that is recorded as delivery too.
+
+The MCP tool `project_summary` only reads, so it is not a path. It shows one line with the number of undelivered answers and overdue requests, nothing of their contents, and records no delivery.
+
+The server records delivery before it hands an answer over, so the same session gets each answer only once. Even if a hook and an MCP tool read it at almost the same moment, only one of them receives it.
+In exchange, if the hook stops after the record and before it adds the text, the answer is recorded as delivered without having reached the agent. Read it again with `decision_status` or `looptrack decision show <ID>`. The injected text also gives this way to read it again in one sentence.
+An overdue request reaches the agent once as overdue, and if an answer comes later, that answer reaches it again.
+To see where an answer has reached, run `looptrack decision show <id> --json` and read `receipts` (the session, the kind and the time).
+
+### Getting a notification
+
+To hear about a request without keeping the screen open, set a webhook URL in the "Decision request notifications (webhook)" section of the account settings page.
+When a request names you as the answerer, the server posts JSON to that URL once.
+Nothing is set by default, and nothing is sent until you set it.
+
+- The post carries a one-line summary of the question, the issue ID and the project. A link to the inbox is added only when the server has `LOOPTRACK_PUBLIC_URL` set, so the desktop app sends no link. It never carries the issue body, the options or the rationale.
+- The same sentence is in both `text` and `content`, so a chat incoming webhook that reads either one can show it as it is.
+- Only `https://` URLs are accepted. A URL with a user name or password, `localhost`, a private or loopback IP, or a host written as a number such as `2130706433` is refused.
+- The server checks the address it actually connects to, and does not send to an internal address even when a name resolves to one. It does not follow redirects or use a proxy, and gives up after 5 seconds.
+- A failed send is not retried. The request itself is recorded either way, and the account settings page shows the time and result of the last send.
+- The page shows only the host of the URL, since a chat webhook URL works as a key. Clear it with "Remove destination".
+
+### Limits
+
+- Besides the screen, the only notice to a person is the webhook above. There is no email or desktop notification.
+- The desktop app's screen needs no sign-in. An agent running on the same PC can open a web session too, so the app cannot firmly tell you apart from the agent when an answer comes in. This is not blocked; keep it in mind when you rely on answers in the desktop app.
+- An answer is delivered by session ID. If an agent's hooks and its MCP connection carry different session IDs, the answer to a request sent through MCP may not reach the hooks.
+
+## Gates per flow type
+
+Turn the project rule `gates.enforce` on and moving an issue to Done requires the evidence for the stages set for its flow type.
+The evidence is derived from the same records as the issue stages, so there is no way for an agent to write that it has passed a stage.
+When a stage is missing, Done is refused and the message lists the next step for each missing stage.
+
+```json
+{"decision": {"requests": true}, "gates": {"enforce": true, "require": {"bug": ["red", "green"], "feature": ["design", "green"]}}}
+```
+
+A flow type left out of `gates.require` requires the default stages below. A flow type given an empty array requires nothing.
+
+| Flow type | Stages required by default | Records that pass them |
+| -- | -- | -- |
+| `bug` | `red`, `green` | the red from `looptrack issue verify <ID> --expect-fail`, and a passing record with evidence attached |
+| `feature` | `design`, `green` | an approving answer to an approval request for the stage `design`, and a passing record with evidence attached |
+| `docs` | `check` | a passing record with evidence attached |
+| `irreversible` | `plan`, `confirm` | an approving answer for the stage `plan`, and a passing record with evidence attached |
+
+A human approval is recorded as an answer to a decision request (`decision.requests`). A flow type takes at most one approval stage, and `bug` and `docs` take none.
+If a flow type requires an approval stage while `decision.requests` is off, saving the rules is refused, since nothing could pass that stage.
+Turn `decision.requests` on as well, or drop the approval stage from that flow type in `gates.require`.
+To require `ci`, `pr` or `merge`, turn `vcs.facts` on as well. `execute` has no source of evidence and cannot be required.
+
+When the user tells you to close an issue without the evidence, override with `--override "reason"`.
+The override is recorded under the rule `gate_stages_required` and shows up per rule in the override count of `looptrack issue baseline`.
+Filing an issue straight as Done is refused by the same rule.
+
+### Stopping edits before the approval
+
+While you are working on an issue whose flow type requires an approval stage, the hook `pre-tool-scope-guard` stops Edit and Write until the approval is in.
+It reads `gate_pending` on the items of `in_progress` in the summary. Once the approval is in, the hook fetches a copy older than 30 seconds again before letting the edit through.
+The hook is an early warning; the final word is the server's gate on Done.
+
+Some forms are not stopped. These are the ones known:
+
+- writes through Bash (redirection, `sed -i`, `cp` and the like)
+- the handoff and memory files and looptrack's own state directories (the same exclusions as the change-scope check)
+- agents with no hook wiring, and agents where the change-scope check does not work (Codex and Copilot; see the table in the kit README)
+- operations with no session ID, and setups where the API URL or the project is not known
+- a stale copy without the mark, when the copy cannot be fetched again
+
+The other way round, while the copy carries the mark and the server cannot be reached, the hook keeps stopping edits, because it judges by the mark in the old copy.
+To get out, make the server reachable again or get the approval on the decision request. Once it is reachable, the next edit fetches the copy again and goes through.
 
 ## Editing an issue body
 

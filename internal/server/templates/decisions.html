@@ -1,0 +1,61 @@
+{{define "decisions.html"}}{{template "head" (headData .Lang (T .Lang "server.web.decisions.title"))}}
+{{template "appbar_start" .}}
+    <span class="appbar-sep" aria-hidden="true">/</span>
+    <a class="appbar-crumb" href="{{base}}/p/{{.Slug}}/">{{.Name}}</a>
+    <span class="appbar-sep" aria-hidden="true">/</span>
+    <span class="appbar-title">{{T .Lang "server.web.decisions.title"}}</span>
+{{template "appbar_end" .}}
+<main class="wide">
+  <h1>{{T .Lang "server.web.decisions.h1"}}</h1>
+  <p class="muted">{{T .Lang "server.web.decisions.intro"}}</p>
+  {{if not .RequestsOn}}<p class="notice" role="status" data-decisions-off>{{T .Lang "server.web.decisions.off" "key" "decision.requests"}}</p>{{end}}
+  {{if .Error}}<p class="error" role="alert" data-error-code="{{.ErrorCode}}">{{.Error}}</p>{{end}}
+  {{if .Truncated}}<p class="notice" role="status" data-decisions-truncated>{{T .Lang "server.web.decisions.truncated"}}</p>{{end}}
+  <section class="panel" data-decisions="mine">
+    <h2>{{T .Lang "server.web.decisions.mine"}}</h2>
+    {{with .Mine}}{{range .}}{{template "decision_item" .}}{{end}}
+    {{else}}<p class="muted">{{T .Lang "server.web.decisions.mine_none"}}</p>{{end}}
+  </section>
+  <section class="panel" data-decisions="others">
+    <h2>{{T .Lang "server.web.decisions.others"}}</h2>
+    <p class="muted">{{T .Lang "server.web.decisions.others_intro"}}</p>
+    {{with .Others}}{{range .}}{{template "decision_item" .}}{{end}}
+    {{else}}<p class="muted">{{T .Lang "server.web.decisions.others_none"}}</p>{{end}}
+  </section>
+</main>
+{{template "foot"}}{{end}}
+
+{{define "decision_item"}}{{$d := .}}{{$lang := .Lang}}
+<article class="decision" data-decision="{{$d.Request.ID}}" data-state="{{$d.State}}" data-blocking="{{$d.Blocking}}">
+  <h3>{{$d.KindText}} #{{$d.Request.ID}}: {{$d.Request.Question}}</h3>
+  <dl class="decision-meta">
+    <dt>{{T $lang "server.web.decisions.th_issue"}}</dt><dd><a href="{{base}}/p/{{.Slug}}/#{{$d.Request.IssueDisplay}}">{{$d.Request.IssueDisplay}}</a></dd>
+    <dt>{{T $lang "server.web.decisions.th_blocking"}}</dt><dd>{{TN $lang "server.web.decisions.blocking" $d.Blocking "count" $d.Blocking}}</dd>
+    <dt>{{T $lang "server.web.decisions.th_waiting"}}</dt><dd>{{T $lang "server.web.decisions.waiting" "elapsed" $d.WaitingText "at" $d.Created}}</dd>
+    <dt>{{T $lang "server.web.decisions.th_requester"}}</dt><dd>{{$d.Request.RequesterLogin}}{{if $d.Request.RequesterMachine}} <span class="muted">{{$d.Request.RequesterMachine}}</span>{{end}}</dd>
+    <dt>{{T $lang "server.web.decisions.th_session"}}</dt><dd data-session-state="{{$d.SessionState}}">{{$d.SessionText}}</dd>
+    <dt>{{T $lang "server.web.decisions.th_answerer"}}</dt><dd>{{$d.Request.AnswererLogin}}</dd>
+    <dt>{{T $lang "server.web.decisions.th_timeout"}}</dt><dd>{{$d.TimeoutText}}{{if $d.Expires}} <span class="muted">{{T $lang "server.web.decisions.expires" "at" $d.Expires}}</span>{{end}}{{if $d.Expired}} <strong data-expired>{{T $lang "server.web.decisions.expired"}}</strong>{{if $d.ProceededText}}<br><span class="muted" data-proceeded>{{$d.ProceededText}}</span>{{end}}{{end}}</dd>
+  </dl>
+  <p><strong>{{T $lang "server.web.decisions.th_rationale"}}</strong></p>
+  <pre class="decision-rationale">{{$d.Request.Rationale}}</pre>
+  {{if $d.Form}}
+  <form method="post" action="{{base}}/p/{{.Slug}}/decisions/{{$d.Request.ID}}/answer" data-answer-form>
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    <fieldset>
+      <legend>{{T $lang "server.web.decisions.choose"}}</legend>
+      {{range $d.Options}}
+      <label class="choice"><input type="radio" name="choice" value="{{.Number}}"> {{.Number}}. {{.Text}}{{if .Recommended}} <span class="muted">{{T $lang "server.web.decisions.recommended"}}</span>{{end}}</label>
+      {{end}}
+    </fieldset>
+    <label>{{T $lang "server.web.decisions.note"}}<br><textarea name="note" rows="3" cols="60"></textarea></label>
+    <p class="muted">{{T $lang "server.web.decisions.note_hint"}}</p>
+    <button type="submit">{{T $lang "server.web.decisions.submit"}}</button>
+  </form>
+  {{else}}
+  <ol class="decision-options">
+    {{range $d.Options}}<li>{{.Text}}{{if .Recommended}} <span class="muted">{{T $lang "server.web.decisions.recommended"}}</span>{{end}}</li>{{end}}
+  </ol>
+  {{end}}
+</article>
+{{end}}

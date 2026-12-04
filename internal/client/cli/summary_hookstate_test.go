@@ -64,3 +64,39 @@ func TestSummaryWritesHookState(t *testing.T) {
 		t.Errorf("欄の無い応答でルールの写しが変わりました: %v %+v", known, rules)
 	}
 }
+
+// TestSummaryVCSFactsCopy は、サーバの vcs_facts（入のときだけ載る）を summary が hook の読む写しにし、--json にも通すこと
+// （hook の取り直しは --json の出力から写しを書くため）。欄の無い応答では写しが切に戻り、--json に出ない（対照）。
+func TestSummaryVCSFactsCopy(t *testing.T) {
+	const base = `"in_progress":[],"in_review":[],"ready":[],"ready_total":0,"counts":{"open":0,"open_bugs":0}`
+	body := `{` + base + `,"vcs_facts":true}`
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		if r.Method == http.MethodGet && strings.HasSuffix(r.URL.Path, "/projects/demo/summary") {
+			_, _ = io.WriteString(w, body)
+			return
+		}
+		w.WriteHeader(http.StatusNotFound)
+	}))
+	defer ts.Close()
+	m := installReportEnv(t, ts.URL)
+	m["LOOPTRACK_SESSION_ID"] = "sess-1"
+	e := env.FromMap(m)
+	if hookstate.VCSFacts(e) {
+		t.Fatal("前提が崩れています: summary の前に写しがある")
+	}
+	code, stdout, stderr := run(t, m, "summary", "--json")
+	if code != 0 {
+		t.Fatalf("summary: %d %q", code, stderr)
+	}
+	if !hookstate.VCSFacts(e) || !strings.Contains(stdout, `"vcs_facts": true`) {
+		t.Fatalf("入の写しと --json の欄: %v %s", hookstate.VCSFacts(e), stdout)
+	}
+	body = `{` + base + `}`
+	if code, stdout, stderr = run(t, m, "summary", "--json"); code != 0 {
+		t.Fatalf("summary: %d %q", code, stderr)
+	}
+	if hookstate.VCSFacts(e) || strings.Contains(stdout, "vcs_facts") {
+		t.Fatalf("欄の無い応答で切に戻らない: %v %s", hookstate.VCSFacts(e), stdout)
+	}
+}

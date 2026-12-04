@@ -7,14 +7,15 @@
 {{template "appbar_end" .}}
 <main class="wide">
   <h1>{{T .Lang "server.web.presence.h1"}}</h1>
-  <p class="muted">{{T .Lang "server.web.presence.intro" "minutes" .Minutes}}</p>
+  <p class="muted">{{T .Lang "server.web.presence.intro" "minutes" .Minutes "hours" .Hours}}</p>
   <section class="panel">
     {{with .Sessions}}
     <table class="list">
-      <thead><tr><th>{{T $.Lang "server.web.presence.th_user"}}</th><th>{{T $.Lang "server.web.presence.th_machine"}}</th><th>{{T $.Lang "server.web.presence.th_agent"}}</th><th>{{T $.Lang "server.web.presence.th_branch"}}</th><th>{{T $.Lang "server.web.presence.th_directory"}}</th><th>{{T $.Lang "server.web.presence.th_issues"}}</th><th>{{T $.Lang "server.web.presence.th_session"}}</th><th>{{T $.Lang "server.web.presence.th_seen"}}</th></tr></thead>
+      <thead><tr><th>{{T $.Lang "server.web.presence.th_state"}}</th><th>{{T $.Lang "server.web.presence.th_user"}}</th><th>{{T $.Lang "server.web.presence.th_machine"}}</th><th>{{T $.Lang "server.web.presence.th_agent"}}</th><th>{{T $.Lang "server.web.presence.th_branch"}}</th><th>{{T $.Lang "server.web.presence.th_directory"}}</th><th>{{T $.Lang "server.web.presence.th_issues"}}</th><th>{{T $.Lang "server.web.presence.th_session"}}</th><th>{{T $.Lang "server.web.presence.th_seen"}}</th></tr></thead>
       <tbody>
       {{range .}}
-      <tr>
+      <tr data-session="{{.SessionID}}" data-state="{{.State}}">
+        <td>{{if eq .State "waiting"}}<a href="{{base}}/p/{{$.Slug}}/decisions">{{.StateText}}</a>{{else}}{{.StateText}}{{end}}</td>
         <td>{{.UserLogin}}</td>
         <td>{{.MachineLabel}}</td>
         <td>{{.Agent}}</td>

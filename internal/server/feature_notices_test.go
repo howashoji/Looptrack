@@ -25,7 +25,8 @@ func TestAdminProjectsFeatureNotice(t *testing.T) {
 	ac := e.client()
 	e.enroll(ac, "root", "root-password-12")
 	res, page := e.get(ac, "/im/admin/projects")
-	if res.StatusCode != 200 || !strings.Contains(page, notice) || !strings.Contains(page, "session.transcripts") || !strings.Contains(page, hint) {
+	if res.StatusCode != 200 || !strings.Contains(page, notice) || !strings.Contains(page, "session.transcripts") ||
+		!strings.Contains(page, "decision.requests") || !strings.Contains(page, "stages.view") || !strings.Contains(page, hint) {
 		t.Fatalf("どこでも切なのに管理者の画面に知らせが無い: %d\n%s", res.StatusCode, page)
 	}
 
@@ -38,7 +39,8 @@ func TestAdminProjectsFeatureNotice(t *testing.T) {
 		t.Errorf("member のハブに知らせが出た: %d", res.StatusCode)
 	}
 
-	if err := store.SetRules(ctx, e.db, pr.ID, []byte(`{"session":{"transcripts":true}}`)); err != nil {
+	// 既定で切の機能（会話記録の保存・判断の依頼・工程の段階・PR・CI・マージの事実）がどれもどこかで入になると、知らせは消える
+	if err := store.SetRules(ctx, e.db, pr.ID, []byte(`{"session":{"transcripts":true},"decision":{"requests":true},"stages":{"view":true},"vcs":{"facts":true},"gates":{"enforce":true}}`)); err != nil {
 		t.Fatal(err)
 	}
 	if res, page := e.get(ac, "/im/admin/projects"); res.StatusCode != 200 || strings.Contains(page, notice) {

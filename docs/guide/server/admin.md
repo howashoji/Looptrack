@@ -166,6 +166,10 @@ looptrack project rules clear demo
 | `verify.repeat_fail_threshold` | 3 by default, and it applies even to a project with no rules set. When the same command fails this many times in a row in ordinary `verify` records, the verify response carries a notice to move the issue to In Review and ask a person. Nothing is rejected. `looptrack project rules set` rejects a value below 1, a value above 200 and one that is not an integer ([Daily use](../daily-use.md#the-verify-commands-section)) |
 | `session.digest_required` | Off by default. When on, the Stop hook of the loop kit requires, whatever the handoff backend, that an In Progress issue held by the session has a session digest newer than the finished work (send one with `looptrack session digest <ID> -`) before the session may end. The server itself rejects nothing for this rule; the value reaches the hook through the `session_digest_required` key of the summary response |
 | `session.transcripts` | Off by default. When on, users may store their conversation transcripts with an AI on this project's server (`looptrack session transcript push`); when off, registering a transcript and adding to one are rejected (reading and purging what was sent still work). For the hook to send them automatically, the user must also set `LOOPTRACK_SESSION_TRANSCRIPTS=1` on that machine. Only the owner can read a stored transcript. The value reaches the client as `transcripts_enabled` in the responses of registering a transcript and adding a chunk |
+| `decision.requests` | Off by default. When on, an agent session can ask a person to decide (`looptrack decision ask` and the MCP tool `decision_ask`), and the answer reaches that session through the hooks and MCP responses. Only the named answerer can answer, from the decision request inbox on the web. When off, new requests are rejected and nothing is delivered through the hooks or added to MCP responses. The remaining requests can still be read, withdrawn and answered, and reading one with `decision_status` still records delivery ([Daily use](../daily-use.md#decision-requests)) |
+| `stages.view` | Off by default. When on, each issue's stages (whether it has passed red, implement, green and so on) can be read with `looptrack issue stages <ID>` and the MCP tool `issue_stages`, and the dashboard gets a Stage progress section. Stages are derived at read time from decision answers, verify records and commits, so there is no field that holds them. When off, reading stages is rejected and the section is not shown ([Daily use](../daily-use.md#a-typical-day)) |
+| `vcs.facts` | Off by default. When on, PR, CI and merge facts read by the local `looptrack` with gh and git are recorded on issues and can be read (`looptrack vcs sync`, `record` and `show`, and the MCP tool `issue_vcs`). The loop kit's hooks read them again in the background after a push or a `gh pr` operation. The server never contacts GitHub, so a fact stays as a report with its source (`gh`, `git` or `manual`). CI results are accepted only when read with gh. When off, both sending and reading are rejected ([Daily use](../daily-use.md#pr-ci-and-merge-facts)) |
+| `gates.enforce` | Off by default. When on, moving an issue to Done requires the evidence for the stages set for its flow type; without it the move is refused with the next step for each missing stage. `gates.require` changes the stages per flow type. A flow type takes at most one human-approval stage (`solution`, `design` or `plan`), and `bug` and `docs` take none. Requiring an approval stage needs `decision.requests` on as well (with it off, saving is refused). For a flow type that requires an approval stage, the loop kit's hook stops edits before the approval ([Daily use](../daily-use.md#gates-per-flow-type)) |
 | `comment.reject_secret` | On by default. A comment (including the comment that comes with a status change) whose text holds something that looks like a secret (`token=…`, `Bearer …` and the like) is rejected; only the line number and the matching rule are shown, never the value. Set it to `false` to save the comment and return a note instead. A session digest is rejected whatever this rule says |
 
 Unknown keys and misspellings are rejected at registration.
@@ -174,11 +178,27 @@ Every override (`--override "reason"`) is recorded on the server.
 A rule that is off by default can stay off everywhere after an upgrade without anyone noticing.
 So when such a rule is off in every project that isn't archived, the server says so, with how to turn it on.
 You see it in the server's startup log, at the top of `<server URL>/admin/projects`, and in the output of `looptrack features` (run on the server; `install.sh --upgrade` runs it for you).
-Today this covers `session.transcripts`, added in 1.1.0.
+Today this covers `session.transcripts`, added in 1.1.0, and `decision.requests`, `stages.view`, `vcs.facts` and `gates.enforce`, added in 2.0.0.
+A project created on 2.0.0 or later starts with `decision.requests`, `stages.view` and `gates.enforce` already on (see "Rules a new project starts with" below), so the notice for those three goes away once one such project exists.
 
 ```bash
 looptrack features    # for each feature that is off by default, how many projects have it on (the exit code is always 0)
 ```
+
+### Rules a new project starts with
+
+From 2.0.0, a new project starts with three rules turned on: `decision.requests`, `stages.view` and `gates.enforce`.
+That holds however the project is made: `looptrack project create`, the MCP tool `create_project`, `<server URL>/admin/projects`, or the first project that `looptrack setup` and the desktop app create.
+The approval stages of the gates pass on an answer to a decision request, so the two come on together.
+`vcs.facts` and `session.transcripts` stay off, because they send things from your machine and that is for you to decide.
+
+```json
+{"decision":{"requests":true},"stages":{"view":true},"gates":{"enforce":true}}
+```
+
+Projects that already exist keep their rules as they are. The upgrade adds nothing to them.
+To use the 2.0 defaults on one of them, add the snippet above to its rules with `looptrack project rules set` (see [Moving from 1.x to 2.0](updating.md#moving-from-1x-to-20)).
+To go back to the 1.x behavior on a new project, run `looptrack project rules clear <slug>`, or set rules without these keys.
 
 ### irreversible (commands that cannot be undone)
 
@@ -268,7 +288,7 @@ Agent token usage piles up on the server, per issue and per stage.
 What gets recorded, how it's added up, how the report is made: it's all in [Token reports](../token-report.md).
 You can aggregate it by period, produce a PDF report, and record it in a ledger.
 
-1. On the project board (`<server URL>/p/<slug>/`), use the report-request button to request a report for a period
+1. On the project board (`<server URL>/p/<slug>/`), open "Token report" from "More" on the bar and request a report for a period
 2. The request shows up at the end of `summary`. In a project with the `token-report` skill, just ask the agent to "create the token report". It goes all the way through aggregation, text, PDF, and ledger entry (`looptrack issue init` installs the skill for Claude Code at `.claude/skills/token-report/SKILL.md`; the PDF is made with `looptrack report pdf`)
 3. To aggregate by hand, use these commands
 

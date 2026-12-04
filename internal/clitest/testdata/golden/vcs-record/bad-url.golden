@@ -1,0 +1,13 @@
+# vcs-record/bad-url
+$ vcs record DEMO-0001 --pr https://github.com/acme/app
+
+#### exit 1
+
+#### stdout
+
+#### stderr
+エラー: PR の URL から owner/name と番号を読めません（…/owner/name/pull/12 の形で指定してください）
+
+#### requests (0)
+
+#### files (0)

@@ -1,0 +1,13 @@
+# decision-ask/ttl-and-expires
+$ decision ask DEMO-0001 保存の形をどちらにしますか --option 'A: 既存の表に列を足す' --option 'B: 表を分ける' --recommended 1 --rationale 'A は移行が要りません' --on-timeout recommended --expires-at 2026-12-24T18:00:00+09:00 --answerer alice --ttl 2h
+
+#### exit 1
+
+#### stdout
+
+#### stderr
+エラー: --ttl と --expires-at は一緒に使えません
+
+#### requests (0)
+
+#### files (0)

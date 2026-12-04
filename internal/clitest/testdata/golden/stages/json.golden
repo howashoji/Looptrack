@@ -1,0 +1,88 @@
+# stages/json
+$ issue stages DEMO-0001 --json
+
+#### exit 0
+
+#### stdout
+{
+  "id": "DEMO-0001",
+  "flow": "feature",
+  "flow_source": "type",
+  "current": "design",
+  "reached": "red",
+  "stages": [
+    {
+      "key": "solution",
+      "passed": true,
+      "available": true,
+      "evidence": [
+        {
+          "table": "decision_request_events",
+          "id": 41,
+          "at": "2026-12-02T01:00:00Z",
+          "via": "web"
+        }
+      ]
+    },
+    {
+      "key": "design",
+      "passed": false,
+      "available": true,
+      "evidence": []
+    },
+    {
+      "key": "red",
+      "passed": true,
+      "available": true,
+      "evidence": [
+        {
+          "table": "issue_events",
+          "id": 9001,
+          "at": "2026-12-02T02:30:00Z",
+          "via": "mcp",
+          "self_reported": true
+        }
+      ]
+    },
+    {
+      "key": "implement",
+      "passed": false,
+      "available": true,
+      "evidence": []
+    },
+    {
+      "key": "green",
+      "passed": false,
+      "available": true,
+      "evidence": []
+    },
+    {
+      "key": "ci",
+      "passed": false,
+      "available": false,
+      "evidence": []
+    },
+    {
+      "key": "pr",
+      "passed": false,
+      "available": false,
+      "evidence": []
+    },
+    {
+      "key": "merge",
+      "passed": false,
+      "available": false,
+      "evidence": []
+    }
+  ]
+}
+
+#### stderr
+
+#### requests (1)
+GET /im/api/v1/issues/DEMO-0001/stages?project=demo
+  Authorization: Bearer imp_golden_token
+  X-Looptrack-Client: cli
+  X-Looptrack-Lang: ja
+
+#### files (0)

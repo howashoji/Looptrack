@@ -266,7 +266,7 @@ func (c *Call) transcriptWork(_ context.Context, job transcriptJob) {
 			if r.ProxyLimit {
 				reason = usagesnap.FailProxyLimit // 直すのは前段の設定（要約で案内を分ける）
 			}
-			usagesnap.RecordTranscriptFailure(state, now, reason, r.Status, 0)
+			usagesnap.RecordTranscriptRefusal(state, now, reason, r.Status, r.Code)
 		case cli.HookPushNotFound:
 			removeIn(spoolDir, name) // 記録が無い（消えた・別の AI のセッション）。失敗としては残さない
 			c.debug("%s", i18n.T(c.lang(), "core.usage.debug.no_transcript", "client", j.Agent, "path", j.SessionID))

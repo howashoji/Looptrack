@@ -273,6 +273,7 @@ func PostWorkCompleteHandoffMark(ctx context.Context, ev hookio.Event) (hookio.R
 	wroteHandoff := false // このツールの呼び出しが looptrack handoff を実行した
 	tlCommitDir := ""     // タイムラインへコミットを送る作業ツリー（数える価値のあるコミットがあったときだけ）
 	shellDir := ""        // シェルの呼び出しの最後の場所（タイムラインの観測。cd を追った先）
+	vcsDir := ""          // PR・CI・マージの取り込みの契機を打った場所（1 回の呼び出しで子は 1 本まで）
 	addEvent := func(fields ...string) {
 		line := strings.Join(fields, "\t")
 		for _, prev := range events {
@@ -308,6 +309,13 @@ func PostWorkCompleteHandoffMark(ctx context.Context, ev hookio.Event) (hookio.R
 					dir = joinDir(dir, seg[1])
 				}
 				continue
+			}
+			// PR・CI・マージの取り込みの契機（vcssync.go）。成功の読み方は区間ごとの出力ではなくツールの結果で見る（commit と同じ）
+			if ok, fail := vcsTrigger(seg); ok != nil && vcsDir == "" && vcsTriggerSucceeded(ev, resp, ok, fail) {
+				vcsDir = dir
+				if head == "git" || head == "git.exe" {
+					vcsDir = gitDir(dir, seg)
+				}
 			}
 			if head == "git" {
 				if sub, rest := gitSub(seg); sub == "commit" && !contains(rest, "--dry-run") {
@@ -385,10 +393,18 @@ func PostWorkCompleteHandoffMark(ctx context.Context, ev hookio.Event) (hookio.R
 			noteSpoolHookSession(ev, e, handoffSpoolName.FindString(resp))
 		}
 	}
+	// 取り込みの子を起こす（gh が無ければ知らせの 1 行。完了の記録とは別に足すだけで、ほかの出力と終了は変えない）
+	vcsNote := ""
+	if vcsDir != "" {
+		vcsNote = vcsKick(ctx, ev, e, vcsDir)
+	}
 	if len(events) == 0 {
 		// 完了でないシェルの呼び出しでも、その場所の HEAD をタイムラインの観測として記録する（pull・rebase で取り込んだ分を、次に
 		// 送るコミットの範囲から外す）
 		timelineObserve(ctx, ev, e, shellDir)
+		if vcsNote != "" {
+			return hookio.Result{Context: vcsNote, Kind: "vcs: gh_missing"}, nil
+		}
 		return hookio.Result{}, nil
 	}
 
@@ -452,6 +468,9 @@ func PostWorkCompleteHandoffMark(ctx context.Context, ev hookio.Event) (hookio.R
 	}
 	if shellDir != tlCommitDir {
 		timelineObserve(ctx, ev, e, shellDir)
+	}
+	if vcsNote != "" {
+		msg += "\n\n" + vcsNote
 	}
 	return hookio.Result{Context: msg, Kind: "handoff: detected"}, nil
 }
@@ -547,17 +566,8 @@ func hasOutcome(r *hookio.Response) bool {
 // 全セッションで同じ 1 つ（本体のルートの下）で、別の作業ツリーにも同じリポジトリ相対パスの実体があるため、
 // git の diff-tree の出力（コミットした場所の git top-level から見た相対パス）とそのまま比べられる。
 func commitCounts(ctx context.Context, ev hookio.Event, e *Env, dir, resp string) bool {
-	// 成功したコミットだけ（出力がある場合。無いときは積む）。Bash の結果がオブジェクト（stdout・stderr）のときは
-	// 本文（hookio.Response.Text）で見る。JSON の文字列のままでは、`git commit -q` の空の出力も「出力がある」に見える
-	if ev.Tool != nil && ev.Tool.Response != nil {
-		if _, obj := ev.Tool.Response.Raw.(map[string]any); obj {
-			resp = ev.Tool.Response.Text
-		}
-	}
-	if trimSpace(resp) != "" {
-		if notCommitted.MatchString(resp) || !commitSuccess.MatchString(resp) {
-			return false
-		}
+	if !outputSucceeded(ev, resp, commitSuccess, notCommitted) {
+		return false
 	}
 	if dir == "" {
 		return true
@@ -576,6 +586,22 @@ func commitCounts(ctx context.Context, ev hookio.Event, e *Env, dir, resp string
 		}
 	}
 	return len(files) == 0
+}
+
+// outputSucceeded は、シェルのコマンドの出力を成功と読むか（git commit と、PR・CI・マージの取り込みの契機で共通の読み方）。
+// 出力があれば、失敗の形（fail）に当たらず成功の形（ok）に当たるときだけ成功。出力が無いときは判定できないので成功に倒す。
+// Bash の結果がオブジェクト（stdout・stderr）のときは本文（hookio.Response.Text）で見る。JSON の文字列のままでは、
+// `git commit -q` の空の出力も「出力がある」に見える。
+func outputSucceeded(ev hookio.Event, resp string, ok, fail *regexp.Regexp) bool {
+	if ev.Tool != nil && ev.Tool.Response != nil {
+		if _, obj := ev.Tool.Response.Raw.(map[string]any); obj {
+			resp = ev.Tool.Response.Text
+		}
+	}
+	if trimSpace(resp) == "" {
+		return true
+	}
+	return !fail.MatchString(resp) && ok.MatchString(resp)
 }
 
 // commitHead はコミットの成功の行（`[<ブランチ> <短い SHA>] <件名>`。初回は `[main (root-commit) …]`、

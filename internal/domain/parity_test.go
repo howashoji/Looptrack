@@ -137,8 +137,13 @@ func TestParityListAndReady(t *testing.T) {
 				}
 			}
 			check("list（既定）", idsFromTable(goldenRun(t, "list")), p.set.List(Filter{}, "priority", false))
-			check("ready", idsFromTable(goldenRun(t, "ready")), p.set.Ready())
-			check("ready --sort updated", idsFromTable(goldenRun(t, "ready", "--sort", "updated")), SortIssues(p.set.Ready(), "updated", false))
+			readyWant := func(args ...string) []string {
+				want, dropped := dropInReview(p.set, idsFromTable(goldenRun(t, args...)))
+				checkDroppedInReview(t, p.slug, strings.Join(args, " "), dropped)
+				return want
+			}
+			check("ready", readyWant("ready"), p.set.Ready())
+			check("ready --sort updated", readyWant("ready", "--sort", "updated"), SortIssues(p.set.Ready(), "updated", false))
 			for _, st := range Statuses {
 				check("list --status "+st, idsFromTable(goldenRun(t, "list", "--status", st)), p.set.List(Filter{Status: st}, "priority", false))
 			}
@@ -154,6 +159,66 @@ func TestParityListAndReady(t *testing.T) {
 			}
 		})
 	}
+}
+
+// 着手可能の意図した違い: 以前の CLI は In Review（人の判断待ち）も着手可能に数えていた。いまは人の判断待ちとして
+// 別に出すので着手可能には数えない。記録は凍結なので書き換えず、比べる前に記録の側から In Review のものだけを除く。
+// 除くのは「記録にあって、フィクスチャで状態が In Review のもの」だけで、ID を決め打ちしない。
+
+// droppedInReview は記録の着手可能から除く件数の前提。0 件でも通る比べ方にしないため、件数を固定する。
+var droppedInReview = map[string]int{"demo": 2, "mini": 0, "sample": 0}
+
+// dropInReview は記録の ID 列から、フィクスチャで In Review のものを除いた列と除いた件数を返す。
+func dropInReview(s *Set, want []string) ([]string, int) {
+	out := []string{}
+	for _, id := range want {
+		if it, ok := s.Get(id); ok && it.Status == "In Review" {
+			continue
+		}
+		out = append(out, id)
+	}
+	return out, len(want) - len(out)
+}
+
+func checkDroppedInReview(t *testing.T, slug, name string, dropped int) {
+	t.Helper()
+	want, ok := droppedInReview[slug]
+	if !ok {
+		t.Fatalf("前提が崩れています: %s の着手可能から除く In Review の件数が決まっていません（%s で %d 件）", slug, name, dropped)
+	}
+	if dropped != want {
+		t.Errorf("前提が崩れています: %s の %s で記録から除いた In Review が %d 件（前提は %d 件）。記録かフィクスチャが変わっています", slug, name, dropped, want)
+	}
+}
+
+// readyHeading は index.md の着手可能の節の見出し。この節の表の行だけを除く対象にする。
+const readyHeading = "## 着手可能（ready）\n"
+
+// dropInReviewRows は index.md の着手可能の節の表から、フィクスチャで In Review の行を除く。ほかの節は 1 バイトも変えない。
+func dropInReviewRows(t *testing.T, s *Set, md string) (string, int) {
+	t.Helper()
+	start := strings.Index(md, readyHeading)
+	if start < 0 {
+		t.Fatalf("前提が崩れています: 記録の index.md に %q の節がありません", strings.TrimSpace(readyHeading))
+	}
+	body := start + len(readyHeading)
+	end := strings.Index(md[body:], "\n## ")
+	if end < 0 {
+		t.Fatalf("前提が崩れています: 記録の index.md の着手可能の節の終わりが見つかりません")
+	}
+	end += body
+	var kept strings.Builder
+	dropped := 0
+	for _, l := range strings.SplitAfter(md[body:end], "\n") {
+		if f := strings.Split(l, "|"); strings.HasPrefix(l, "| ") && len(f) > 2 {
+			if it, ok := s.Get(strings.TrimSpace(f[1])); ok && it.Status == "In Review" {
+				dropped++
+				continue
+			}
+		}
+		kept.WriteString(l)
+	}
+	return md[:body] + kept.String() + md[end:], dropped
 }
 
 func firstValues(s *Set) (label, ref string) {
@@ -192,6 +257,11 @@ func TestParityIndexAndMatrix(t *testing.T) {
 			} {
 				// 生成日時は X にしてある
 				want := regenNote.ReplaceAllString(goldenValue(t, "file "+name), "${1}`looptrack issue ${2}`${3}")
+				if name == "index.md" {
+					var dropped int
+					want, dropped = dropInReviewRows(t, p.set, want)
+					checkDroppedInReview(t, p.slug, "file index.md", dropped)
+				}
 				if want != got {
 					t.Errorf("%s が一致しません: %v", name, (&mdformat.RoundTripError{}).Error()+firstDiff(want, got))
 				}

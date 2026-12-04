@@ -5,7 +5,8 @@
 #
 # 作業ツリーの looptrack をビルドし、ローカル MySQL（deploy/dev/compose.yaml・127.0.0.1:13306）に使い捨ての DB を作って
 # 127.0.0.1:18111 で起動する。管理者・プロジェクト・イシュー 2 件・OAuth クライアントを作り、deploy/dev/appbar-check.mjs で
-# 各画面を幅 360・375・601・605・600〜1280（40px 刻み）× ライト / ダークで測る。終わったらサーバを止めて DB を消す。
+# 各画面を幅 360・375・601・605・600〜1280（40px 刻み）× ライト / ダークで測る（日本語で全画面、英語でボードだけ）。
+# ボードは幅 1280 で帯の操作の折り返しと件数と時刻の行の省略も見る。終わったらサーバを止めて DB を消す。
 # 長い名前での崩れは APPBAR_USER_NAME / APPBAR_PROJECT_NAME で表示名・プロジェクト名を変えて確かめる。
 # 前提: Google Chrome と npm の global の @playwright/test（npm i -g @playwright/test）。本番には触らない。
 set -euo pipefail

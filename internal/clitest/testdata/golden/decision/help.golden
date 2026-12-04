@@ -1,0 +1,25 @@
+# decision/help
+$ decision -h
+
+#### exit 0
+
+#### stdout
+usage: looptrack decision [-h] {ask,list,show,withdraw} ...
+
+判断の依頼を人に出し、出した依頼の状態を読みます（回答は Web の画面で回答者が行います）
+
+positional arguments:
+  {ask,list,show,withdraw}
+    ask                  判断の依頼を出す（止めているイシュー・問い・選択肢・推奨の番号）
+    list                 プロジェクトの判断の依頼を ID の順（古い順）に出す
+    show                 判断の依頼 1 件の状態を出す（届いた記録は残さない）
+    withdraw             自分が出した判断の依頼を取り下げる
+
+options:
+  -h, --help             show this help message and exit
+
+#### stderr
+
+#### requests (0)
+
+#### files (0)

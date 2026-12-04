@@ -25,6 +25,9 @@ const (
 	PresenceActive = 15 * time.Minute
 	// PresenceRetention は最後に送ってから行を残す長さ。
 	PresenceRetention = 7 * 24 * time.Hour
+	// PresenceStopWindow は最後に送ってから停止として一覧に出す長さ（状態つきの一覧だけが使う。超えた行は出さない）。
+	// 夜に止めたセッションを翌朝に見つけられ、保持の長さに収まる値にしてある。
+	PresenceStopWindow = 24 * time.Hour
 	// maxPresenceRows は 1 回に返すセッションの数（summary は AI の文脈に入るので上限を置く）。
 	maxPresenceRows = 50
 	// maxPresencePerUser は利用者ごとにプロジェクトで持てる行の数。超えたら自分の古い行から消す
@@ -51,6 +54,13 @@ type PresenceInput struct {
 	Start bool
 }
 
+// 在席の状態。返答待ちは判断の依頼の記録から導き、作業中と停止は最後に送った時刻で分ける。
+const (
+	PresenceStateWorking = "working"
+	PresenceStateWaiting = "waiting"
+	PresenceStateStopped = "stopped"
+)
+
 // PresenceState は動いているセッション 1 本。
 type PresenceState struct {
 	store.Presence
@@ -58,6 +68,16 @@ type PresenceState struct {
 	Issues []string
 	// Own は要求したセッション自身か
 	Own bool
+	// State は working・waiting・stopped のどれか
+	State string
+	// PendingDecisions は返答待ちに数える判断の依頼の件数
+	PendingDecisions int
+	// WaitingSince は返答待ちの依頼のうち最も古いものを出した時刻（無ければゼロ値）
+	WaitingSince time.Time
+	// NoPresence は在席の行が無く依頼から作った行か（最後に送った時刻を持たない）
+	NoPresence bool
+	// Idle は最後に送ってからの長さ（サーバの時計で数える。NoPresence なら 0）
+	Idle time.Duration
 }
 
 // cleanPresenceText は端末のラベル・ブランチ・ディレクトリの名前を確かめる。viewer も名乗れて summary で他人の AI の文脈に入るので、
@@ -203,9 +223,11 @@ func (s *Service) EndPresence(ctx context.Context, a Actor, slug string) error {
 	})
 }
 
-// ProjectPresence はプロジェクトで動いているセッションを新しい順に返す（権限は呼ぶ側が確かめた後）。
+// ProjectPresence はプロジェクトで動いているセッション（最後に送ってから PresenceActive 以内）を新しい順に返す（権限は呼ぶ側が確かめた後）。
+// 行の範囲は状態に関わらず変えない（タイムラインの宛先と「いま」が同じ範囲を使う）。状態は working か waiting になる。
 func (s *Service) ProjectPresence(ctx context.Context, a Actor, p store.Project) ([]PresenceState, error) {
-	rows, err := store.ActivePresence(ctx, s.DB, p.ID, s.Now().Add(-PresenceActive))
+	now := s.Now()
+	rows, err := store.ActivePresence(ctx, s.DB, p.ID, now.Add(-PresenceActive))
 	if err != nil {
 		return nil, err
 	}
@@ -218,10 +240,158 @@ func (s *Service) ProjectPresence(ctx context.Context, a Actor, p store.Project)
 	if err != nil {
 		return nil, err
 	}
+	waits, err := s.waitingBySession(ctx, p, now)
+	if err != nil {
+		return nil, err
+	}
 	for _, r := range rows {
-		out = append(out, PresenceState{Presence: r, Own: presenceOwn(a, r), Issues: presenceIssues(r, starters)})
+		out = append(out, presenceStateOf(a, r, starters, waits[presenceKey{r.UserID, r.SessionID}], now))
 	}
 	return out, nil
+}
+
+// presenceKey は依頼と在席を結ぶキー。セッション ID はクライアントが名乗る値なので利用者も比べる（presenceIssues と同じ考え方）。
+type presenceKey struct {
+	user    int64
+	session string
+}
+
+// waitingBySession は返答待ちの依頼の集計を利用者とセッションで引ける形にする。
+func (s *Service) waitingBySession(ctx context.Context, p store.Project, now time.Time) (map[presenceKey]store.DecisionWaiting, error) {
+	list, err := store.WaitingDecisionsBySession(ctx, s.DB, p.ID, now)
+	if err != nil {
+		return nil, err
+	}
+	return waitingIndex(list), nil
+}
+
+func waitingIndex(list []store.DecisionWaiting) map[presenceKey]store.DecisionWaiting {
+	out := make(map[presenceKey]store.DecisionWaiting, len(list))
+	for _, w := range list {
+		out[presenceKey{w.UserID, w.Session}] = w
+	}
+	return out
+}
+
+// presenceStateOf は在席の行に状態を付ける。返答待ちの依頼が 1 件以上あれば在席の時刻に関わらず waiting
+// （人の番であることを先に見せる。動いているかは経過時間で読める）。無ければ PresenceActive 以内で working、超えれば stopped。
+func presenceStateOf(a Actor, r store.Presence, starters []store.Starter, w store.DecisionWaiting, now time.Time) PresenceState {
+	st := PresenceState{Presence: r, Own: presenceOwn(a, r), Issues: presenceIssues(r, starters), Idle: max(now.Sub(r.LastSeenAt), 0)}
+	switch {
+	case w.Count > 0:
+		st.State, st.PendingDecisions, st.WaitingSince = PresenceStateWaiting, w.Count, w.Oldest
+	case !r.LastSeenAt.Before(now.Add(-PresenceActive)):
+		st.State = PresenceStateWorking
+	default:
+		st.State = PresenceStateStopped
+	}
+	return st
+}
+
+// SessionStates はプロジェクトのセッションを状態つきで返す（権限は呼ぶ側が確かめた後。自分のセッションも含む）。
+// 出すのは、最後に送ってから PresenceStopWindow 以内の在席と、返答待ちの依頼があるセッション。在席の行が無いセッション
+// （MCP の接続 ID で出した依頼や hook の無い AI）は依頼の利用者・端末のラベル・セッションから行を作る。
+// 並びは waiting（WaitingSince の古い順）・working（新しい順）・stopped（新しい順）。上限の行数は waiting と working から先に埋め、
+// 残りを stopped に使う（停止の行が動いている行を押し出さないため）。
+func (s *Service) SessionStates(ctx context.Context, a Actor, p store.Project) ([]PresenceState, error) {
+	now := s.Now()
+	rows, err := store.ActivePresence(ctx, s.DB, p.ID, now.Add(-PresenceStopWindow))
+	if err != nil {
+		return nil, err
+	}
+	waitList, err := store.WaitingDecisionsBySession(ctx, s.DB, p.ID, now)
+	if err != nil {
+		return nil, err
+	}
+	starters, err := store.InProgressStarters(ctx, s.DB, p.ID)
+	if err != nil {
+		return nil, err
+	}
+	waits := waitingIndex(waitList)
+	all := make([]PresenceState, 0, len(rows)+len(waitList))
+	seen := map[presenceKey]bool{}
+	for _, r := range rows {
+		k := presenceKey{r.UserID, r.SessionID}
+		seen[k] = true
+		all = append(all, presenceStateOf(a, r, starters, waits[k], now))
+	}
+	for _, w := range waitList { // 停止の期間より前に送った在席か、在席の行が無いセッションの依頼
+		k := presenceKey{w.UserID, w.Session}
+		if seen[k] {
+			continue
+		}
+		seen[k] = true
+		r, ok, err := store.PresenceOf(ctx, s.DB, p.ID, w.UserID, w.Session)
+		if err != nil {
+			return nil, err
+		}
+		if ok {
+			all = append(all, presenceStateOf(a, r, starters, w, now))
+			continue
+		}
+		r = store.Presence{ProjectID: p.ID, UserID: w.UserID, UserLogin: w.UserLogin, SessionID: w.Session, MachineLabel: w.Machine}
+		st := presenceStateOf(a, r, starters, w, now)
+		st.NoPresence, st.Idle = true, 0
+		all = append(all, st)
+	}
+	return orderSessionStates(all, maxPresenceRows), nil
+}
+
+// orderSessionStates は状態ごとに並べ、waiting と working から先に max 行まで埋める。各段の中では利用者ごとに公平に選ぶ（fairPresence と同じ考え方）。
+func orderSessionStates(all []PresenceState, max int) []PresenceState {
+	rank := map[string]int{PresenceStateWaiting: 0, PresenceStateWorking: 1, PresenceStateStopped: 2}
+	sort.SliceStable(all, func(i, j int) bool {
+		x, y := all[i], all[j]
+		if rank[x.State] != rank[y.State] {
+			return rank[x.State] < rank[y.State]
+		}
+		if x.State == PresenceStateWaiting && !x.WaitingSince.Equal(y.WaitingSince) {
+			return x.WaitingSince.Before(y.WaitingSince)
+		}
+		return x.LastSeenAt.After(y.LastSeenAt)
+	})
+	split := 0
+	for split < len(all) && all[split].State != PresenceStateStopped {
+		split++
+	}
+	out := fairStates(all[:split], max)
+	return append(out, fairStates(all[split:], max-len(out))...)
+}
+
+// fairStates は並びを保ったまま、利用者ごとの順位の小さい行から max 行を選ぶ。
+func fairStates(rows []PresenceState, max int) []PresenceState {
+	if max <= 0 {
+		return []PresenceState{}
+	}
+	if len(rows) <= max {
+		return rows
+	}
+	seen := map[int64]int{}
+	idx := make([]int, len(rows))
+	rank := make([]int, len(rows))
+	for i := range rows {
+		idx[i] = i
+		rank[i] = seen[rows[i].UserID]
+		seen[rows[i].UserID]++
+	}
+	sort.SliceStable(idx, func(i, j int) bool { return rank[idx[i]] < rank[idx[j]] })
+	idx = idx[:max]
+	sort.Ints(idx)
+	out := make([]PresenceState, 0, max)
+	for _, i := range idx {
+		out = append(out, rows[i])
+	}
+	return out
+}
+
+// ListSessionStates は参加者にプロジェクトのセッションを状態つきで返す（GET /presence）。
+func (s *Service) ListSessionStates(ctx context.Context, a Actor, slug string) ([]PresenceState, store.Project, error) {
+	_, p, _, err := s.memoryAccess(ctx, a, strings.TrimSpace(slug))
+	if err != nil {
+		return nil, p, err
+	}
+	list, err := s.SessionStates(ctx, a, p)
+	return list, p, err
 }
 
 // OtherPresence は ProjectPresence から要求したセッション自身を除く（summary が使う）。
@@ -237,16 +407,6 @@ func (s *Service) OtherPresence(ctx context.Context, a Actor, p store.Project) (
 		}
 	}
 	return out, nil
-}
-
-// ListPresence は参加者に動いているセッションを返す（Web の一覧）。
-func (s *Service) ListPresence(ctx context.Context, a Actor, slug string) ([]PresenceState, store.Project, error) {
-	_, p, _, err := s.memoryAccess(ctx, a, strings.TrimSpace(slug))
-	if err != nil {
-		return nil, p, err
-	}
-	list, err := s.ProjectPresence(ctx, a, p)
-	return list, p, err
 }
 
 // PurgePresence は保持の長さを過ぎた在席を消す（定期の処理）。

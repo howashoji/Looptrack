@@ -1,0 +1,13 @@
+# decision-ask/bad-ttl
+$ decision ask DEMO-0001 どちらにしますか --option A --option B --recommended 1 --on-timeout wait --ttl soon
+
+#### exit 1
+
+#### stdout
+
+#### stderr
+エラー: --ttl は 30m や 2h のように 1 秒以上の長さで書いてください
+
+#### requests (0)
+
+#### files (0)

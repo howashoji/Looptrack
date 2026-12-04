@@ -249,6 +249,7 @@ type Instance struct {
 	srv      *http.Server
 	done     chan error
 	stopHK   context.CancelFunc
+	svc      *service.Service // 停止のときに送信中の知らせを待つため
 }
 
 // serverConfig は Options からサーバの設定を組む（Start が使う。受け取った値がサーバに渡ることを表で確かめるために切り出した）。
@@ -326,7 +327,7 @@ func Start(ctx context.Context, o Options) (*Instance, error) {
 	}
 	hkCtx, stopHK := context.WithCancel(context.Background())
 	go server.Housekeeping(hkCtx, db, o.Logger, h.Service())
-	inst := &Instance{DB: db, BasePath: o.BasePath, srv: srv, done: make(chan error, 1), stopHK: stopHK}
+	inst := &Instance{DB: db, BasePath: o.BasePath, srv: srv, done: make(chan error, 1), stopHK: stopHK, svc: h.Service()}
 	go func() {
 		o.Logger.Info("listening", "addr", o.Listener.Addr().String(), "base", o.BasePath, "local_mode", true)
 		err := srv.Serve(o.Listener)
@@ -344,6 +345,8 @@ func (i *Instance) Done() <-chan error { return i.done }
 // Shutdown は受け付けを止め、処理中の要求を待ってから DB を閉じる。
 func (i *Instance) Shutdown(ctx context.Context) error {
 	err := i.srv.Shutdown(ctx)
+	// 判断の依頼の知らせ（要求の後に別の goroutine で送る）を、DB を閉じる前に待つ（結果を記録に書くため）
+	i.svc.WaitNotificationsContext(ctx)
 	i.stopHK()
 	if cerr := i.DB.Close(); err == nil {
 		err = cerr

@@ -177,7 +177,7 @@ await p.waitForTimeout(500);
 await shot('board');
 
 // 6. トレース（要件から下位の作業をたどる）
-await p.setViewportSize({ width: 1280, height: 360 });
+await p.setViewportSize({ width: 1280, height: 400 });
 await p.click('button[data-view=matrix]');
 await p.waitForTimeout(600);
 await shot('trace');
@@ -196,6 +196,12 @@ await drawer(r1, 'issue-done', 1110);
 
 // 8. 人の判断待ち（In Review）と画像の添付
 await drawer(screen, 'in-review', 1290);
+
+// 9. ダッシュボード（5 つの区画。既存の画像を撮り終えた後に撮る）
+await p.setViewportSize({ width: 1280, height: 800 });
+await p.goto(`${B}/p/demo/dashboard`);
+await p.waitForTimeout(900);
+await shot('dashboard', { fullPage: true });
 
 await browser.close();
 console.log(`${LANG}: ${shots.length} 枚\n` + shots.join('\n'));

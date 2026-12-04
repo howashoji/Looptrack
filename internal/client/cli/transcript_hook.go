@@ -43,6 +43,8 @@ type HookPushResult struct {
 	Outcome HookPushOutcome
 	// Status は HookPushRefused・HookPushRetry（5xx）のときの HTTP の状態（ほかは 0）。
 	Status int
+	// Code は HookPushRefused のとき、サーバのエラーのコード（JSON の応答でなければ空）。
+	Code string
 	// Files は HookPushRejected のとき、変換が止めたファイルの数。
 	Files int
 	// ProxyLimit は前段のリバースプロキシが本文の大きさの上限で止めた（JSON でない 413。HookPushRefused のとき）。
@@ -101,7 +103,7 @@ func classifyHookPush(err error) HookPushResult {
 			// push は最初の拒否で止まるので、止めたのはそのチャンクのファイル 1 つ
 			r.Outcome, r.Status, r.Files = HookPushRejected, ae.Status, 1
 		case ae.Status >= 400 && ae.Status < 500:
-			r.Outcome, r.Status, r.ProxyLimit = HookPushRefused, ae.Status, ae.ProxyBodyLimit()
+			r.Outcome, r.Status, r.Code, r.ProxyLimit = HookPushRefused, ae.Status, ae.Code, ae.ProxyBodyLimit()
 		default:
 			r.Outcome, r.Status = HookPushRetry, ae.Status
 		}

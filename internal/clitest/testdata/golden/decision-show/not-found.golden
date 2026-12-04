@@ -1,0 +1,17 @@
+# decision-show/not-found
+$ decision show 404
+
+#### exit 1
+
+#### stdout
+
+#### stderr
+エラー: 判断の依頼 #404 はありません
+
+#### requests (1)
+GET /im/api/v1/projects/demo/decisions/404
+  Authorization: Bearer imp_golden_token
+  X-Looptrack-Client: cli
+  X-Looptrack-Lang: ja
+
+#### files (0)

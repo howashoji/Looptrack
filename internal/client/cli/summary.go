@@ -128,6 +128,9 @@ func (c *Ctx) summaryBody(v *Values) error {
 		hookstate.SaveFromSummary(c.Env, sid, res)
 	}
 	data.Set("usage_requests", orList(res, "usage_requests"))
+	if v, _ := res.Get("vcs_facts"); v == true { // プロジェクト別ルール vcs.facts（入のときだけ。hook の取り直しが --json から写しを書く）
+		data.Set("vcs_facts", true)
+	}
 	if truthy(res, "unread_messages") { // 未読の連絡に対応したサーバで、未読があるときだけ
 		data.Set("unread_messages", get(res, "unread_messages", nil))
 	}
@@ -644,6 +647,9 @@ func localTranscriptState(e env.Env, root, project, agent string, server *bool) 
 		if f.Files != 0 {
 			o.Set("files", f.Files)
 		}
+		if usagesnap.ValidFailureCode(f.Code) {
+			o.Set("code", f.Code)
+		}
 	}
 	return o
 }
@@ -692,7 +698,15 @@ func transcriptStateText(lang i18n.Lang, o *jsonorder.Object, loc *time.Location
 		case usagesnap.FailNoToken:
 			why = i18n.T(lang, "cli.summary.transcript_fail.no_token")
 		case usagesnap.FailRejected:
-			why = i18n.T(lang, "cli.summary.transcript_fail.rejected", "status", intOf(get(o, "status", int64(0))))
+			status := intOf(get(o, "status", int64(0)))
+			switch code := getStr(o, "code", ""); {
+			case code == "transcript_quota":
+				why = i18n.T(lang, "cli.summary.transcript_fail.quota", "status", status, "code", code)
+			case usagesnap.ValidFailureCode(code):
+				why = i18n.T(lang, "cli.summary.transcript_fail.rejected_code", "status", status, "code", code)
+			default:
+				why = i18n.T(lang, "cli.summary.transcript_fail.rejected", "status", status)
+			}
 		case usagesnap.FailProxyLimit:
 			why = i18n.T(lang, "cli.summary.transcript_fail.proxy_limit")
 		case usagesnap.FailSpool:

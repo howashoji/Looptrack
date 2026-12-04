@@ -42,6 +42,8 @@ type trFake struct {
 	status  int
 	// proxyLimit ならチャンクの追記を前段のリバースプロキシの真似（JSON でない HTML の 413）で止める。
 	proxyLimit bool
+	// quota ならチャンクの追記を 1 利用者の上限（422 transcript_quota）で拒む。
+	quota bool
 	// hold が nil でなければ、登録の応答をそれが閉じられるまで返さない（記録は先にする）。
 	hold    chan struct{}
 	reqs    []string
@@ -116,6 +118,8 @@ func (f *trFake) serve(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		reply(200, f.state())
+	case r.Method == "POST" && p == "/transcripts/7/chunks" && f.quota:
+		reply(422, map[string]any{"error": map[string]any{"code": "transcript_quota", "message": "会話記録の合計が 1 利用者の上限を超えます"}})
 	case r.Method == "POST" && p == "/transcripts/7/chunks" && f.proxyLimit:
 		w.Header().Set("Content-Type", "text/html")
 		w.WriteHeader(http.StatusRequestEntityTooLarge)
@@ -554,6 +558,37 @@ func TestTranscriptProxyLimitRecorded(t *testing.T) {
 			f := usagesnap.ReadTranscriptFailure(b.stateDir())
 			if f == nil || f.Reason != c.reason || f.Status != http.StatusRequestEntityTooLarge {
 				t.Fatalf("失敗の理由 %+v（%s・413 のはず）。要求: %v", f, c.reason, b.api.requests())
+			}
+			if s := usagesnap.SpoolFiles(usagesnap.TranscriptSpoolDir(b.stateDir(), b.api.url(), "tst")); len(s) != 0 {
+				t.Fatalf("4xx は退避しないはず: %v", s)
+			}
+		})
+	}
+}
+
+// hook の自動送信がサーバの 4xx で止まったら、サーバのエラーのコードを失敗の記録に残す（要約が理由を出せるように）。
+// 対照: JSON でない前段の 413 にはコードが無い。どちらも 4xx なので退避はしない。
+func TestTranscriptRefusalCodeRecorded(t *testing.T) {
+	for _, c := range []struct {
+		name   string
+		set    func(f *trFake)
+		status int
+		code   string
+	}{
+		{"1 利用者の上限", func(f *trFake) { f.quota = true }, http.StatusUnprocessableEntity, "transcript_quota"},
+		{"前段の HTML の 413", func(f *trFake) { f.proxyLimit = true }, http.StatusRequestEntityTooLarge, ""},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			b := newTrBox(t)
+			b.goodTranscript()
+			b.vars["LOOPTRACK_SESSION_TRANSCRIPTS"] = "1"
+			b.vars["LOOPTRACK_TRANSCRIPT_THROTTLE_MIN"] = "0"
+			b.rememberRule(true)
+			b.api.set(c.set)
+			b.run("SessionEnd")
+			f := usagesnap.ReadTranscriptFailure(b.stateDir())
+			if f == nil || f.Status != c.status || f.Code != c.code {
+				t.Fatalf("失敗の記録 %+v（%d・%q のはず）。要求: %v", f, c.status, c.code, b.api.requests())
 			}
 			if s := usagesnap.SpoolFiles(usagesnap.TranscriptSpoolDir(b.stateDir(), b.api.url(), "tst")); len(s) != 0 {
 				t.Fatalf("4xx は退避しないはず: %v", s)
