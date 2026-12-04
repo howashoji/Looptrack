@@ -12,8 +12,6 @@ package cli
 //   - 問い・選択肢・根拠・回答と取り下げに添えた文は人やセッションが書いた文なので、タイムラインの本文と同じく行ごとの引用で出す
 
 import (
-	"encoding/json"
-	"errors"
 	"net/http"
 	"strconv"
 	"strings"
@@ -100,19 +98,8 @@ type decisionItem struct {
 // decisionDo は判断の依頼の API を呼び、応答の本文を v に読む。経路を持たない古いサーバ（404 unknown_api）は
 // 「このサーバは判断の依頼に対応していない」にする（タイムラインと同じ扱い）。
 func decisionDo(cl *api.Client, req api.Request, v any) (*api.Response, error) {
-	req.Raw = true
-	res, err := cl.Do(req)
-	if err != nil {
-		var ae *api.Error
-		if errors.As(err, &ae) && ae.Status == http.StatusNotFound && ae.Code == "unknown_api" {
-			return nil, i18n.Errorf("cli.err.decision.unsupported")
-		}
-		return nil, err
-	}
-	if err := json.Unmarshal(res.Raw, v); err != nil {
-		return nil, i18n.Errorf("cli.err.decision.bad_response", "reason", err)
-	}
-	return res, nil
+	return doRaw(cl, req, v, i18n.Errorf("cli.err.decision.unsupported"),
+		func(err error) error { return i18n.Errorf("cli.err.decision.bad_response", "reason", err) })
 }
 
 // decisionPath は /projects/<slug>/decisions<suffix>。

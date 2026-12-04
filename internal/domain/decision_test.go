@@ -187,3 +187,37 @@ func TestDecisionPromptMark(t *testing.T) {
 		}
 	}
 }
+
+// 回答として扱う問いの形: 作った書き出しで始まる問いは日英とも通り、後ろに要約を足しても通る。印を含むだけの問い・
+// ID の違う印・コロンの無い印・依頼の問いで続かないものは通さない（通る側の対照を同じテストに置く）。
+func TestDecisionPromptQuestionOK(t *testing.T) {
+	const q = "どちらの案で進めますか\n2 行目は結ばない"
+	for _, lang := range []i18n.Lang{i18n.JA, i18n.EN} {
+		head := DecisionPromptHead(lang, 12, q)
+		for _, text := range []string{head, head + "\n設計は docs/design/04.md の節 3.2 です", "  " + head + "？"} {
+			if !DecisionPromptQuestionOK(text, 12, q) {
+				t.Errorf("%s の書き出しで始まる問いが通りません: %q", lang, text)
+			}
+		}
+	}
+	for _, text := range []string{"判断 #12：どちらの案で進めますか", "DECISION #12:どちらの案で進めますか", "判断 #12：　どちらの案で進めますか", "　判断 #12:　どちらの案で進めますか"} {
+		if !DecisionPromptQuestionOK(text, 12, q) {
+			t.Errorf("全角のコロン・全角の空白・大文字の印が通りません: %q", text)
+		}
+	}
+	for _, text := range []string{
+		"判断 #12 を取り下げますか",
+		"判断 #12 どちらの案で進めますか",
+		"判断 #13: どちらの案で進めますか",
+		"判断 #12: 案 A を取り下げますか",
+		"設計を承認しますか（判断 #12: どちらの案で進めますか）",
+		"",
+	} {
+		if DecisionPromptQuestionOK(text, 12, q) {
+			t.Errorf("決まった形でない問いが通りました: %q", text)
+		}
+	}
+	if DecisionPromptQuestionOK("判断 #12: ", 12, "  ") {
+		t.Error("問いが空の依頼に通りました")
+	}
+}

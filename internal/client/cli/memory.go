@@ -11,8 +11,6 @@ package cli
 // 書き込みには端末のラベル（LOOPTRACK_MACHINE_LABEL か、ホスト名の最初の「.」より前）を添え、履歴に残す。
 
 import (
-	"encoding/json"
-	"errors"
 	"net/http"
 	"net/url"
 	"os"
@@ -91,21 +89,8 @@ type memResult struct {
 // memDo は記憶の API を呼び、応答の本文を v に読む（v が nil なら読まない）。古いサーバ（経路が無い 404）は
 // 「このサーバはプロジェクト記憶に対応していない」にする。
 func memDo(cl *api.Client, req api.Request, v any) (*api.Response, error) {
-	req.Raw = true
-	res, err := cl.Do(req)
-	if err != nil {
-		var ae *api.Error
-		if errors.As(err, &ae) && ae.Status == http.StatusNotFound && ae.Code == "unknown_api" {
-			return nil, i18n.Errorf("cli.err.memory.unsupported")
-		}
-		return nil, err
-	}
-	if v != nil {
-		if err := json.Unmarshal(res.Raw, v); err != nil {
-			return nil, i18n.Errorf("cli.err.memory.bad_response", "reason", err)
-		}
-	}
-	return res, nil
+	return doRaw(cl, req, v, i18n.Errorf("cli.err.memory.unsupported"),
+		func(err error) error { return i18n.Errorf("cli.err.memory.bad_response", "reason", err) })
 }
 
 // memPath は /projects/<slug>/memory/<kind>/<name><suffix>?scope=…。名前を省いたら handoff は main（サーバと同じ既定）。

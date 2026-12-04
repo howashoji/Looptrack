@@ -738,15 +738,7 @@ func (r *replacer) client() *http.Client {
 	if r.Client != nil {
 		return r.Client
 	}
-	return &http.Client{Timeout: 10 * time.Minute, CheckRedirect: func(req *http.Request, via []*http.Request) error {
-		if req.URL.Scheme != "https" {
-			return i18n.Errorf("updatecheck.err.not_https", "url", req.URL.String())
-		}
-		if len(via) >= 10 {
-			return errors.New("stopped after 10 redirects")
-		}
-		return nil
-	}}
+	return &http.Client{Timeout: 10 * time.Minute, CheckRedirect: updatecheck.HTTPSOnly}
 }
 
 // execRun は外部のコマンドを実行する（runFunc の既定）。

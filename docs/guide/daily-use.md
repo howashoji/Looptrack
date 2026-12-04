@@ -79,7 +79,7 @@ The Measurements section shows the wait time and the In Review time as gauges of
 Below it, a bar chart shows the tokens used per day in the period, counted the same way as the token report.
 The chart figures are recounted every 10 minutes. A section with no records shows a line saying so instead of a chart.
 
-![The dashboard: your turn, in progress and ready to start, waiting for a person, outside reactions, sessions and measurements](images/en/dashboard.png)
+![The dashboard: at a glance, opened and closed over the last 8 weeks, your turn, the current loop, stage progress, waiting for a person, outside reactions, sessions, and measurements with tokens used per day](images/en/dashboard.png)
 
 In a project with the project rule `stages.view` turned on, a Stage progress section follows Current loop ([Admin guide](server/admin.md#setting-project-rules)).
 For the top five issues in progress it shows the flow (bug, feature, documents and small fixes, or irreversible operation) and its stages (red, implement, green and so on) from left to right.
@@ -379,11 +379,11 @@ Only the person who asked can withdraw a request.
 ### Answering in the prompt
 
 On Claude Code, the agent that made the request goes on to ask you with the question tool `AskUserQuestion`.
-The question carries the request's mark `Decision #<ID>` (`判断 #<ID>` in Japanese) and a summary of the design to approve, or the path to its document.
+The question starts with the request's mark, a colon and the first line of the request's question (for example `Decision #12: Which plan do we take?`; `判断 #12: …` in Japanese), followed by a summary of the design to approve, or the path to its document.
 The options are the same strings as the request's options.
 
 When you choose, the loop kit hook `post-ask-decision-answer` records the answer on the server through the `prompt` route.
-It is recorded only from the same session that made the request, only for the answerer in person, and only when the choice matches one of the options exactly.
+It is recorded only from the same session that made the request, only for the answerer in person, and only when the choice matches one of the options exactly. An answer to a question that does not start that way, or to a multiple-choice question, is not recorded.
 The blocking issue gets the same `Decision:` comment as an answer from the inbox, with one line saying it was answered in the prompt.
 The approval stage of the gates passes on this answer too.
 

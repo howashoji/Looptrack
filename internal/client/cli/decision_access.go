@@ -4,6 +4,7 @@ package cli
 // 注入の文もサーバ（pending の text）が利用者の言語で作る（MCP の応答に添える文と同じ）。
 
 import (
+	"errors"
 	"net/http"
 	"strconv"
 
@@ -24,14 +25,26 @@ type DecisionDelivery struct {
 }
 
 // DecisionPromptAnswer は質問のツールで利用者が選んだ答え（選択肢の文字列）を、依頼 id の回答として送る（経路 prompt）。
-// 依頼を出したセッションか・回答者本人か・選択肢と同じ文字列かはサーバが見る。セッション ID は要求のヘッダで送る。
-func (m *MemoryAccess) DecisionPromptAnswer(id int64, option string) error {
+// 問いの文と複数選択かどうかは判定の材料として添えるだけで、依頼を出したセッションか・回答者本人か・依頼から作った形の問いか・
+// 選択肢と同じ文字列かはサーバが見る。セッション ID は要求のヘッダで送る。
+func (m *MemoryAccess) DecisionPromptAnswer(id int64, option, question string, multiSelect bool) error {
 	path, err := m.ctx.ProjectPath("/decisions/" + strconv.FormatInt(id, 10) + "/prompt-answer")
 	if err != nil {
 		return err
 	}
-	body := jsonorder.NewObject().Set("option", option)
-	return m.timelineDo(api.Request{Method: http.MethodPost, Path: path, Body: body}, nil)
+	body := jsonorder.NewObject().Set("option", option).Set("question", question)
+	if multiSelect {
+		body.Set("multi_select", true)
+	}
+	err = m.timelineDo(api.Request{Method: http.MethodPost, Path: path, Body: body}, nil)
+	// 問いの文を受けない古いサーバ（2.0.0-rc.3）は知らない欄を 400 invalid_json で拒むので、そのときだけ答えだけで送り直す。
+	// 古いサーバは問いの形も複数選択も見ないので、送り直しても今までの判定より緩むことは無い。
+	// 新しいサーバは形の正しい本文を invalid_json で拒まないので、ここで判定を飛ばす道にはならない
+	var ae *api.Error
+	if errors.As(err, &ae) && ae.Status == http.StatusBadRequest && ae.Code == "invalid_json" {
+		return m.timelineDo(api.Request{Method: http.MethodPost, Path: path, Body: jsonorder.NewObject().Set("option", option)}, nil)
+	}
+	return err
 }
 
 // DecisionDeliver はこのセッションに未届の回答と期限切れを limit 件まで受け取る。サーバは届いた記録を先に付け、

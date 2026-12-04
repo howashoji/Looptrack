@@ -34,7 +34,6 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
-	"regexp"
 	"runtime"
 	"sort"
 	"strconv"
@@ -44,15 +43,13 @@ import (
 	"github.com/howashoji/looptrack/internal/client/api"
 	"github.com/howashoji/looptrack/internal/client/transcript"
 	"github.com/howashoji/looptrack/internal/client/usagesnap"
+	"github.com/howashoji/looptrack/internal/domain"
 	"github.com/howashoji/looptrack/internal/hookio"
 	"github.com/howashoji/looptrack/internal/i18n"
 )
 
 // trMaxInflate は本体 1 つを伸ばす大きさの上限（サーバの上限の既定 32MiB に十分な余裕。壊れた本体で手元を埋めない）。
 const trMaxInflate = 1 << 30
-
-// trSafeID はパスと glob に使ってよいセッション ID の形（usagesnap の探索と同じ）。
-var trSafeID = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$`)
 
 // osFamily は OS の系統（区切りの流儀）。
 func osFamily(goos string) string {
@@ -122,7 +119,7 @@ func cmdTranscriptPull(c *Ctx, v *Values) error {
 	}
 	t := got.Transcript
 	sid := t.VendorSessionID
-	if (t.Agent != trAgentClaude && t.Agent != trAgentCodex) || !trSafeID.MatchString(sid) {
+	if (t.Agent != trAgentClaude && t.Agent != trAgentCodex) || !domain.ValidTranscriptVendorID(sid) {
 		return i18n.Errorf("cli.err.transcript.pull_agent", "id", id, "agent", t.Agent)
 	}
 	if osFamily(t.OriginOS) != osFamily(runtime.GOOS) {

@@ -10,6 +10,7 @@ import (
 	"time"
 	_ "time/tzdata" // 集計 JSON の時間帯（IANA 名）を、tzdata の無い環境でも読めるようにする
 
+	"github.com/howashoji/looptrack/internal/domain"
 	"github.com/howashoji/looptrack/internal/i18n"
 	"github.com/howashoji/looptrack/internal/reporttable"
 )
@@ -86,7 +87,7 @@ var JST = time.FixedZone("JST", 9*3600)
 
 // DefaultTZ は時間帯を載せていない古い集計 JSON を読んだときの時間帯。
 // 以前の実装は時刻を日本時間で固定して描いていたので、後方互換のためその時間帯に倒す。
-const DefaultTZ = "Asia/Tokyo"
+const DefaultTZ = domain.DefaultTimezone
 
 // Num は int(n or 0) の桁区切り。
 func Num(v any) string { return reporttable.Comma(toInt(v)) }

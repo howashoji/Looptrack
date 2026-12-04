@@ -2,7 +2,6 @@ package service
 
 import (
 	"context"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -23,16 +22,7 @@ const TranscriptDirName = "transcripts"
 // 明示の LOOPTRACK_TRANSCRIPT_DIR → $STATE_DIRECTORY/transcripts → SQLite の DB と同じディレクトリの transcripts。
 // どれも無ければ空（会話記録は使えない）。
 func TranscriptDirFromEnv(getenv func(string) string) string {
-	if d := getenv("LOOPTRACK_TRANSCRIPT_DIR"); strings.TrimSpace(d) != "" {
-		return d
-	}
-	if ds := filepath.SplitList(getenv("STATE_DIRECTORY")); len(ds) > 0 && strings.TrimSpace(ds[0]) != "" {
-		return filepath.Join(ds[0], TranscriptDirName)
-	}
-	if p, ok := store.SQLitePath(getenv("LOOPTRACK_DSN")); ok && p != "" && p != ":memory:" {
-		return filepath.Join(filepath.Dir(p), TranscriptDirName)
-	}
-	return ""
+	return blobDirFromEnv(getenv, "LOOPTRACK_TRANSCRIPT_DIR", TranscriptDirName)
 }
 
 // BlobRootsNested は 2 つの置き場の一方がもう一方の中にある（同じ場所も含む）かを返す。どちらかが空なら false。
@@ -142,18 +132,10 @@ func (s *Service) CheckTranscripts(ctx context.Context) (*TranscriptCheck, error
 			res.Missing = append(res.Missing, c)
 		}
 	}
-	now := time.Now()
-	err = walkBlobs(root, func(path, sum string, info fs.FileInfo) error {
-		if referenced[sum] {
-			return nil
-		}
-		// 添付が指す本体は会話記録の側からは数えない（置き場を取り違えた設定でも消さない）
-		if n, err := store.LiveAttachmentCount(ctx, s.DB, sum); err != nil || n > 0 {
-			return err
-		}
-		res.Orphans = append(res.Orphans, OrphanBody{Path: path, SHA256: sum, ModTime: info.ModTime(), Recent: now.Sub(info.ModTime()) < OrphanGrace})
-		return nil
-	})
+	// 添付が指す本体は会話記録の側からは数えない（置き場を取り違えた設定でも消さない）
+	res.Orphans, err = collectOrphans(root, referenced, func(sum string) (int, error) {
+		return store.LiveAttachmentCount(ctx, s.DB, sum)
+	}, time.Now())
 	if err != nil {
 		return nil, err
 	}

@@ -112,18 +112,6 @@ func UsageForIssue(ctx context.Context, q execQuerier, projectID, issueID int64)
   (SELECT DISTINCT x.conversation_id FROM usage_snapshots x WHERE x.project_id = ? AND x.issue_id = ?)`, projectID, projectID, issueID)
 }
 
-// UsageForProject は、期間 [from, to) に受け取ったスナップショットを含む会話の全スナップショットを返す。
-func UsageForProject(ctx context.Context, q execQuerier, projectID int64, from, to time.Time) ([]usage.Snapshot, error) {
-	return queryUsage(ctx, q, `s.project_id = ? AND s.conversation_id IN
-  (SELECT DISTINCT x.conversation_id FROM usage_snapshots x WHERE x.project_id = ? AND x.received_at >= ? AND x.received_at < ?)`,
-		projectID, projectID, from.UTC(), to.UTC())
-}
-
-// UsageForClient は、そのプロジェクトで client が一致するスナップショットを全部返す（過去分の取り込みの突き合わせ用）。
-func UsageForClient(ctx context.Context, q execQuerier, projectID int64, client string) ([]usage.Snapshot, error) {
-	return queryUsage(ctx, q, `s.project_id = ? AND s.client = ?`, projectID, client)
-}
-
 // HasUsageForIssue は、その会話（sessionID が空なら利用者の全会話）のスナップショットがそのイシューに 1 件以上あるか
 // （クローズ時の必須化）。会話は conversation_id で束ねるので、再開でセッション ID が変わっても前の分を数える。
 func HasUsageForIssue(ctx context.Context, q execQuerier, issueID, userID int64, sessionID string) (bool, error) {

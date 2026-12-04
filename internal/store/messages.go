@@ -7,8 +7,6 @@ import (
 	"strconv"
 	"strings"
 	"time"
-
-	"github.com/howashoji/looptrack/internal/i18n"
 )
 
 // 連絡（messages・message_reads。マイグレーション 0013。docs/server/DESIGN.md §9-9）。どちらも追記専用。
@@ -226,32 +224,10 @@ func MarkMessagesRead(ctx context.Context, q execQuerier, projectID int64, r Mes
 
 // ReadMessageRetentionDays は連絡の保持日数を読む。行が無い・整数として読めない・負の値は既定にする。要求ごとに呼ぶ。
 func ReadMessageRetentionDays(ctx context.Context, q execQuerier) (int64, error) {
-	raw, ok, err := GetSetting(ctx, q, SettingMessageRetentionDays)
-	if err != nil || !ok {
-		return DefaultMessageRetentionDays, err
-	}
-	if n, err := strconv.ParseInt(raw, 10, 64); err == nil && validRetentionDays(n) {
-		return n, nil
-	}
-	return DefaultMessageRetentionDays, nil
+	return readRetentionDays(ctx, q, SettingMessageRetentionDays, DefaultMessageRetentionDays)
 }
 
 // SetMessageRetentionDays は連絡の保持日数を変え、変更を setting_changes に記録する（同じ値なら何もしない）。
 func SetMessageRetentionDays(ctx context.Context, db *sql.DB, days int64, ch SettingChange) (old string, changed bool, err error) {
-	if !validRetentionDays(days) {
-		return "", false, i18n.Errorf("store.err.retention_days", "value", days, "max", MaxRetentionDays)
-	}
-	tx, err := db.BeginTx(ctx, nil)
-	if err != nil {
-		return "", false, err
-	}
-	defer tx.Rollback() //nolint:errcheck
-	old, changed, err = setSettingValueTx(ctx, tx, SettingMessageRetentionDays, strconv.FormatInt(days, 10), ch)
-	if err != nil || !changed {
-		return old, false, err
-	}
-	if err := tx.Commit(); err != nil {
-		return old, false, err
-	}
-	return old, true, nil
+	return setRetentionDays(ctx, db, SettingMessageRetentionDays, days, ch)
 }

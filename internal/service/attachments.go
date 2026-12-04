@@ -9,7 +9,6 @@ import (
 	"mime"
 	"net/http"
 	"os"
-	"path/filepath"
 	"regexp"
 	"strings"
 	"time"
@@ -52,16 +51,7 @@ const OrphanGrace = time.Hour
 // SQLite の DB と同じディレクトリの attachments（compose の /data・ローカルモード）。どれも無ければ空（添付は使えない）。
 // STATE_DIRECTORY は複数あれば最初を使い、OS のパスの並びの区切りで読む（: で切ると Windows のドライブ文字が壊れる）。
 func AttachDirFromEnv(getenv func(string) string) string {
-	if d := getenv("LOOPTRACK_ATTACH_DIR"); strings.TrimSpace(d) != "" {
-		return d
-	}
-	if ds := filepath.SplitList(getenv("STATE_DIRECTORY")); len(ds) > 0 && strings.TrimSpace(ds[0]) != "" {
-		return filepath.Join(ds[0], AttachDirName)
-	}
-	if p, ok := store.SQLitePath(getenv("LOOPTRACK_DSN")); ok && p != "" && p != ":memory:" {
-		return filepath.Join(filepath.Dir(p), AttachDirName)
-	}
-	return ""
+	return blobDirFromEnv(getenv, "LOOPTRACK_ATTACH_DIR", AttachDirName)
 }
 
 var sha256Re = regexp.MustCompile(`^[0-9a-f]{64}$`)
@@ -158,14 +148,7 @@ type AttachInput struct {
 
 // actorUser は操作した利用者を読む（権限の判定に使う）。
 func (s *Service) actorUser(ctx context.Context, a Actor) (store.User, error) {
-	if a.UserID == 0 {
-		return store.User{}, errm(Forbidden, "forbidden", i18n.M("service.err.attach.no_user"))
-	}
-	u, err := store.UserByID(ctx, s.DB, a.UserID)
-	if errors.Is(err, store.ErrNotFound) {
-		return u, errm(Forbidden, "forbidden", i18n.M("service.err.attach.no_user"))
-	}
-	return u, err
+	return s.userOf(ctx, a, i18n.M("service.err.attach.no_user"))
 }
 
 // attachIssue は利用者が扱えるイシューを引く（権限の無いプロジェクトのイシューは「見つからない」）。
@@ -194,7 +177,7 @@ func (s *Service) attachIssue(ctx context.Context, u store.User, displayID, slug
 	if !ok {
 		return store.Project{}, store.IssueRow{}, notFound(displayID)
 	}
-	if write && roles[pr.ID] != "editor" && roles[pr.ID] != "admin" {
+	if write && !CanWrite(roles[pr.ID]) {
 		return store.Project{}, store.IssueRow{}, errm(Forbidden, "forbidden", i18n.M("service.err.attach.forbidden", "slug", pr.Slug))
 	}
 	return pr, row, nil
@@ -528,18 +511,10 @@ func (s *Service) CheckAttachments(ctx context.Context) (*AttachmentCheck, error
 			res.Missing = append(res.Missing, at)
 		}
 	}
-	now := time.Now()
-	err = walkBlobs(s.AttachDir, func(path, sum string, info fs.FileInfo) error {
-		if referenced[sum] {
-			return nil
-		}
-		// 会話記録のチャンクが指す本体は添付の側からは数えない（置き場を取り違えた設定でも消さない。removeOrphanBlobs）
-		if n, err := store.LiveTranscriptChunkCount(ctx, s.DB, sum); err != nil || n > 0 {
-			return err
-		}
-		res.Orphans = append(res.Orphans, OrphanBody{Path: path, SHA256: sum, ModTime: info.ModTime(), Recent: now.Sub(info.ModTime()) < OrphanGrace})
-		return nil
-	})
+	// 会話記録のチャンクが指す本体は添付の側からは数えない（置き場を取り違えた設定でも消さない。removeOrphanBlobs）
+	res.Orphans, err = collectOrphans(s.AttachDir, referenced, func(sum string) (int, error) {
+		return store.LiveTranscriptChunkCount(ctx, s.DB, sum)
+	}, time.Now())
 	if err != nil {
 		return nil, err
 	}

@@ -215,7 +215,7 @@ func (s *Service) leaseAccess(ctx context.Context, a Actor, slug string, write b
 	if err != nil {
 		return u, p, err
 	}
-	if write && role != "editor" && role != "admin" {
+	if write && !CanWrite(role) {
 		return u, p, errm(Forbidden, "forbidden", i18n.M("service.err.lease.forbidden", "slug", p.Slug))
 	}
 	return u, p, nil

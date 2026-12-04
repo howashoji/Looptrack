@@ -40,18 +40,13 @@ func (s *Service) ProjectAttention(ctx context.Context, p store.Project, set *do
 		return a, err
 	}
 	a.Feedback = len(fb)
-	rows, err := store.ListDecisionRequests(ctx, s.DB, p.ID, true, maxDecisionInbox+1)
+	// 出来事の無い依頼は期限切れも含めて受信箱に並ぶ（decisionInInbox）ので、行を読まず件数だけを数える。
+	// 4 秒ごとのハブの読み込みでも本文を流さない。上限は受信箱と同じ
+	n, err := store.CountPendingDecisionRequests(ctx, s.DB, p.ID, maxDecisionInbox)
 	if err != nil {
 		return a, err // 読めた分（InReview・Feedback）は返す。呼ぶ側は判断の依頼だけを取得できなかったと出せる
 	}
-	if len(rows) > maxDecisionInbox {
-		rows = rows[:maxDecisionInbox]
-	}
-	for _, r := range rows {
-		if decisionInInbox(s.decisionOf(r)) {
-			a.Decisions++
-		}
-	}
+	a.Decisions = n
 	return a, nil
 }
 
@@ -92,9 +87,10 @@ func (s *Service) IssueTrend(ctx context.Context, p store.Project, set *domain.S
 			openNow++
 		}
 	}
-	// 上限は秒より細かくしない（SQLite は時刻を文字列で比べるので、小数の付いた上限ではいまの秒の出来事が外れる）。
-	// いまより後の出来事は今週の数には入れず、いまの未クローズの数（set）に入っている分として巻き戻しにだけ使う
-	events, err := store.BaselineReportEvents(ctx, s.DB, p.ID, now.UTC().Truncate(time.Second).Add(time.Minute))
+	// いまより後の出来事は今週の数には入れず、いまの未クローズの数（set）に入っている分として巻き戻しにだけ使う。
+	// 時計がずれて now より先の時刻で記録された出来事も、set の数には入っている。読まないと過去の週の未クローズの数だけがずれるので、
+	// 上限は十分に先（1 年後）に置く。上限は秒より細かくしない（SQLite は時刻を文字列で比べるので、小数の付いた上限ではいまの秒の出来事が外れる）
+	events, err := store.BaselineReportEvents(ctx, s.DB, p.ID, now.UTC().Truncate(time.Second).AddDate(1, 0, 0))
 	if err != nil {
 		return nil, err
 	}

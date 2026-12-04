@@ -291,8 +291,23 @@ func prompt(a Actor, session string) Actor {
 	return a
 }
 
+// answerPrompt は依頼から作った書き出しの問い（hook が送るのと同じ形）への単一の選択の答えを送る。
 func (e *decisionEnv) answerPrompt(a Actor, id int64, option string) (*Decision, error) {
-	return e.s.AnswerDecision(e.ctx, a, DecisionAnswerInput{Project: e.demo.Slug, ID: id, Option: option})
+	return e.answerPromptQ(a, id, option, e.promptHead(id), false)
+}
+
+func (e *decisionEnv) answerPromptQ(a Actor, id int64, option, question string, multi bool) (*Decision, error) {
+	return e.s.AnswerDecision(e.ctx, a, DecisionAnswerInput{Project: e.demo.Slug, ID: id, Option: option, Question: question, MultiSelect: multi})
+}
+
+// promptHead は依頼 id の問いの文の書き出し（domain.DecisionPromptHead）。依頼の問いは読み直して使う。
+func (e *decisionEnv) promptHead(id int64) string {
+	e.t.Helper()
+	d, err := e.s.GetDecision(e.ctx, e.editor, e.demo.Slug, id)
+	if err != nil {
+		e.t.Fatalf("依頼 #%d を読めません: %v", id, err)
+	}
+	return domain.DecisionPromptHead(i18n.JA, id, d.Request.Question)
 }
 
 // 経路 prompt: 依頼を出したセッション・回答者本人・選択肢の文字列の一致がそろったときだけ記録し、「判断:」のコメントに経路の行が付く。
@@ -321,12 +336,31 @@ func TestDecisionAnswerPrompt(t *testing.T) {
 			t.Errorf("%s: %v（code %s）", name, err, memErrCode(err))
 		}
 	}
+	// 問いの文が依頼から作った形でなければ、選択肢と同じ文字列でも記録しない。複数選択の問いの答えも記録しない
+	mark := domain.DecisionPromptMark(i18n.JA, id)
+	for name, c := range map[string]struct {
+		question string
+		multi    bool
+		code     string
+	}{
+		"印を含むだけの問い":   {mark + " を取り下げますか", false, "decision_prompt_question"},
+		"印が後ろにある問い":   {"どちらの案で進めますか（" + mark + "）", false, "decision_prompt_question"},
+		"別の依頼の印":      {domain.DecisionPromptHead(i18n.JA, id+1000, "どちらの案で進めますか"), false, "decision_prompt_question"},
+		"問いの文が無い":     {"", false, "decision_prompt_question"},
+		"複数選択の問い":     {e.promptHead(id), true, "decision_prompt_multi"},
+		"複数選択で形も違う問い": {mark + " を取り下げますか", true, "decision_prompt_multi"},
+	} {
+		if _, err := e.answerPromptQ(prompt(e.editor, "sess-p"), id, "案 B", c.question, c.multi); errKind(err) != Invalid || memErrCode(err) != c.code {
+			t.Errorf("%s: %v（code %s）", name, err, memErrCode(err))
+		}
+	}
 	if g, _ := e.s.GetDecision(e.ctx, e.editor, e.demo.Slug, id); g.State != domain.DecisionStatePending {
 		t.Fatalf("拒んだ回答で状態が変わりました: %s", g.State)
 	}
 
 	// 対照: 同じ依頼に、依頼を出したセッションから回答者本人が選択肢の文字列で答えると記録される（Choice は渡しても使わない）
-	ans, err := e.s.AnswerDecision(e.ctx, prompt(e.editor, "sess-p"), DecisionAnswerInput{Project: e.demo.Slug, ID: id, Option: "案 B", Choice: 1})
+	ans, err := e.s.AnswerDecision(e.ctx, prompt(e.editor, "sess-p"), DecisionAnswerInput{Project: e.demo.Slug, ID: id, Option: "案 B", Choice: 1,
+		Question: e.promptHead(id) + "\n設計は docs/design/04.md です"})
 	if err != nil || ans.State != domain.DecisionStateAnswered || ans.Request.Event == nil || ans.Request.Event.Choice != 2 ||
 		ans.Request.Event.Via != DecisionViaPrompt || ans.Request.Event.ActorSession != "sess-p" {
 		t.Fatalf("経路 prompt の回答: %+v %v", ans, err)
@@ -358,6 +392,59 @@ func TestDecisionAnswerPrompt(t *testing.T) {
 	}
 	if _, err := e.answerPrompt(prompt(e.editor, "sess-p"), id, "案 A"); errKind(err) != Conflict {
 		t.Errorf("2 回目の回答: %v", err)
+	}
+}
+
+// 経路 prompt の拒否の追加: ASCII の大小だけが違う答え・取り下げ済みの依頼への答え・viewer に下げられた回答者の答えは記録しない。
+// どれも同じテストの中で、同じ形の通る答え（大小の一致・取り下げていない依頼・下げる前の回答者）を対照に置く。
+func TestDecisionAnswerPromptMoreRejections(t *testing.T) {
+	e := newDecisionEnv(t, decisionOn)
+
+	// ASCII の大小違い（approve と Approve）は別の文字列として拒み、大小の一致した答えは通る
+	in := e.askInput(e.issue.Item.ID)
+	in.Options = []string{"Approve", "Reject"}
+	dc := e.ask(inSession(e.editor, "sess-c"), in)
+	for _, option := range []string{"approve", "APPROVE"} {
+		if _, err := e.answerPrompt(prompt(e.editor, "sess-c"), dc.Request.ID, option); errKind(err) != Invalid || memErrCode(err) != "decision_prompt_option" {
+			t.Errorf("大小の違う答え %q: %v", option, err)
+		}
+	}
+	if a, err := e.answerPrompt(prompt(e.editor, "sess-c"), dc.Request.ID, "Approve"); err != nil || a.Request.Event.Choice != 1 {
+		t.Fatalf("対照（大小の一致した答え）: %+v %v", a, err)
+	}
+
+	// 取り下げ済みの依頼への答えは decision_closed で拒み、取り下げていない依頼への同じ答えは通る
+	dw := e.ask(inSession(e.editor, "sess-w"), e.askInput(e.issue.Item.ID))
+	do := e.ask(inSession(e.editor, "sess-w"), e.askInput(e.issue.Item.ID))
+	if _, err := e.withdraw(e.editor, dw.Request.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.answerPrompt(prompt(e.editor, "sess-w"), dw.Request.ID, "案 A"); errKind(err) != Conflict || memErrCode(err) != "decision_closed" {
+		t.Errorf("取り下げ済みの依頼への答え: %v", err)
+	}
+	if g, _ := e.s.GetDecision(e.ctx, e.editor, e.demo.Slug, dw.Request.ID); g.State != domain.DecisionStateWithdrawn {
+		t.Errorf("取り下げ済みの依頼の状態が変わりました: %s", g.State)
+	}
+	if _, err := e.answerPrompt(prompt(e.editor, "sess-w"), do.Request.ID, "案 A"); err != nil {
+		t.Fatalf("対照（取り下げていない依頼への答え）: %v", err)
+	}
+
+	// viewer に下げられた回答者の答えは forbidden で拒む。下げる前の同じ回答者の答えは通る
+	ask2 := e.askInput(e.issue.Item.ID)
+	ask2.Answerer = "ed2"
+	d1 := e.ask(inSession(e.editor, "sess-v"), ask2)
+	d2 := e.ask(inSession(e.editor, "sess-v"), ask2)
+	if _, err := e.answerPrompt(prompt(e.editor2, "sess-v"), d1.Request.ID, "案 B"); err != nil {
+		t.Fatalf("対照（editor の回答者の答え）: %v", err)
+	}
+	if err := store.SetMember(e.ctx, e.admin, e.demo.ID, e.editor2.UserID, "viewer"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.answerPrompt(prompt(e.editor2, "sess-v"), d2.Request.ID, "案 B"); errKind(err) != Forbidden || memErrCode(err) != "forbidden" {
+		t.Errorf("viewer に下げられた回答者の答え: %v", err)
+	}
+	if g, _ := e.s.GetDecision(e.ctx, e.editor, e.demo.Slug, d2.Request.ID); g.State != domain.DecisionStatePending {
+		t.Errorf("拒んだ答えで状態が変わりました: %s", g.State)
 	}
 }
 

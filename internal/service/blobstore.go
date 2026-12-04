@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/howashoji/looptrack/internal/i18n"
+	"github.com/howashoji/looptrack/internal/store"
 )
 
 // 本体を sha256 の名前でディスクに置く部品（添付と会話記録で共有する。docs/server/DESIGN.md §2-4・§2-5）。
@@ -125,6 +126,39 @@ func syncDir(dir string) {
 		_ = d.Sync()
 		d.Close()
 	}
+}
+
+// blobDirFromEnv は本体の置き場を環境変数から決める（添付と会話記録で同じ順。AttachDirFromEnv の注釈）。
+// 明示の envName → $STATE_DIRECTORY/dirName → SQLite の DB と同じディレクトリの dirName。どれも無ければ空。
+func blobDirFromEnv(getenv func(string) string, envName, dirName string) string {
+	if d := getenv(envName); strings.TrimSpace(d) != "" {
+		return d
+	}
+	if ds := filepath.SplitList(getenv("STATE_DIRECTORY")); len(ds) > 0 && strings.TrimSpace(ds[0]) != "" {
+		return filepath.Join(ds[0], dirName)
+	}
+	if p, ok := store.SQLitePath(getenv("LOOPTRACK_DSN")); ok && p != "" && p != ":memory:" {
+		return filepath.Join(filepath.Dir(p), dirName)
+	}
+	return ""
+}
+
+// collectOrphans はルートの中で referenced に無い本体を、どこからも指されない本体として集める（何も変えない）。
+// otherLive は相手側（添付なら会話記録、会話記録なら添付）の生きた行がその本体を指す数で、1 以上なら数えない。
+// 置き場を取り違えた設定で相手側の本体を消さないための安全の規則なので、添付と会話記録の両方がここを通る。
+func collectOrphans(root string, referenced map[string]bool, otherLive func(sum string) (int, error), now time.Time) ([]OrphanBody, error) {
+	var out []OrphanBody
+	err := walkBlobs(root, func(path, sum string, info fs.FileInfo) error {
+		if referenced[sum] {
+			return nil
+		}
+		if n, err := otherLive(sum); err != nil || n > 0 {
+			return err
+		}
+		out = append(out, OrphanBody{Path: path, SHA256: sum, ModTime: info.ModTime(), Recent: now.Sub(info.ModTime()) < OrphanGrace})
+		return nil
+	})
+	return out, err
 }
 
 // walkBlobs はルートの中の本体の形（<2 字>/<2 字>/<sha256> の通常のファイル）をしたものだけを fn に渡す。

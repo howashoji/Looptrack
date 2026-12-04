@@ -72,7 +72,7 @@ type waitLoop struct {
 	target  string // 待っている先のリテラルのパス（変数展開・glob・引用符の中は読まないので ""）
 }
 
-// waitLoopText は判定に使う形に直したコマンド。ヒアドキュメントの本文を外し、`bash -c '…'`・`eval "…"` の中身は引用符を外して
+// waitLoopTextPost は判定に使う形に直したコマンド。ヒアドキュメントの本文を strip で外し、`bash -c '…'`・`eval "…"` の中身は引用符を外して
 // 出し、残る引用符の中は空にする（引用符の中の文字列をコマンドと取り違えない）。
 //
 // ほどくのは秘密のガード・git ガードと同じ hookcmd.UnwrapNestedShell で、位置はコマンドの位置だけ（hookcmd.HeadOnly。
@@ -80,14 +80,7 @@ type waitLoop struct {
 // 止めていなかった（引用符を外しても、ループの語がコマンドの位置に来なかったため）。
 // 前置の語は落とさない（hookcmd.Normalize は呼ばない）。`timeout 600 bash -c '…'` の `timeout` は
 // ループの外からの上限なので、落とすと上限が見えなくなる。前置の語の直後は waitLoopKwRe が PrefixRun で見る。
-func waitLoopText(cmd string) string { return waitLoopTextWith(cmd, stripHeredocs) }
-
-// waitLoopTextWith は waitLoopText のヒアドキュメントを落とす段を strip に替えたもの。
-func waitLoopTextWith(cmd string, strip func(string) string) string {
-	return waitLoopTextPost(cmd, strip, nil)
-}
-
-// waitLoopTextPost は waitLoopTextWith の、入れ子をほどくたびに post を掛けるもの（post が nil なら同じ）。
+// 入れ子をほどくたびに post を掛ける（nil なら掛けない）。
 func waitLoopTextPost(cmd string, strip, post func(string) string) string {
 	t := strip(cmd)
 	for i := 0; i < 3; i++ { // 入れ子（`bash -c "bash -c '…'"`・`eval "bash -c '…'"`）を数段だけ外す

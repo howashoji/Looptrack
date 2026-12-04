@@ -16,7 +16,6 @@ package cli
 //   - 本文は別のセッションが書いた文章なので、連絡と同じく行ごとの引用で出す
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -30,6 +29,7 @@ import (
 	"github.com/howashoji/looptrack/internal/client/dashstdin"
 	"github.com/howashoji/looptrack/internal/client/env"
 	"github.com/howashoji/looptrack/internal/client/jsonorder"
+	"github.com/howashoji/looptrack/internal/domain"
 	"github.com/howashoji/looptrack/internal/i18n"
 )
 
@@ -136,21 +136,8 @@ type timelinePostItem struct {
 // timelinePostDo はタイムラインの API を呼び、応答の本文を v に読む（v が nil なら読まない）。古いサーバ（経路が無い 404）は
 // 「このサーバはタイムラインに対応していない」にする（占有と同じ扱い）。
 func timelinePostDo(cl *api.Client, req api.Request, v any) (*api.Response, error) {
-	req.Raw = true
-	res, err := cl.Do(req)
-	if err != nil {
-		var ae *api.Error
-		if errors.As(err, &ae) && ae.Status == http.StatusNotFound && ae.Code == "unknown_api" {
-			return nil, i18n.Errorf("cli.err.timeline.unsupported")
-		}
-		return nil, err
-	}
-	if v != nil {
-		if err := json.Unmarshal(res.Raw, v); err != nil {
-			return nil, i18n.Errorf("cli.err.timeline.bad_response", "reason", err)
-		}
-	}
-	return res, nil
+	return doRaw(cl, req, v, i18n.Errorf("cli.err.timeline.unsupported"),
+		func(err error) error { return i18n.Errorf("cli.err.timeline.bad_response", "reason", err) })
 }
 
 // timelinePostPath は /projects/<slug>/timeline<suffix>。
@@ -751,7 +738,7 @@ func cmdTimelineCommit(c *Ctx, v *Values) error {
 	if until != "" && !timelineSinceRe.MatchString(until) {
 		return i18n.Errorf("cli.err.timeline.commit_since")
 	}
-	commits, total, err := timelineCommitLog(wd, since, until, maxTimelineCommits)
+	commits, total, err := timelineCommitLog(wd, since, until, domain.MaxTimelineCommits)
 	if err != nil {
 		return i18n.Errorf("cli.err.timeline.commit_git", "reason", err)
 	}
@@ -802,6 +789,3 @@ func timelineClearPending(path string) {
 		_ = os.Remove(path)
 	}
 }
-
-// maxTimelineCommits は 1 回に送るコミットの数（サーバの上限と同じ。超えた分は件数だけを送る）。
-const maxTimelineCommits = 20

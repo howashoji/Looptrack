@@ -91,7 +91,7 @@ func messageReader(a Actor) store.MessageReader {
 }
 
 // canSendMessage は送れる役割か（editor 以上）。
-func canSendMessage(role string) bool { return role == "editor" || role == "admin" }
+func canSendMessage(role string) bool { return CanWrite(role) }
 
 // messageBadRune は連絡に入れられない文字か。連絡は相手の AI の文脈に入るので、行を分ける文字（引用の印を抜ける）と
 // 書式の文字（向きを変える・人に見えず AI には読めるタグ文字など）も制御文字と同じに拒む。

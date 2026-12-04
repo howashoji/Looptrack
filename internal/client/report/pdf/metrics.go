@@ -64,15 +64,6 @@ func (m *Metrics) Width(s string, size float64) float64 {
 	return w * size
 }
 
-// CellWidth は表のセルの文字列の幅（pt。改行を含むなら最も長い行）。
-func (m *Metrics) CellWidth(s string) float64 {
-	best := 0.0
-	for _, line := range strings.Split(s, "\n") {
-		best = max(best, m.Width(line, CellSize))
-	}
-	return best
-}
-
 // 行頭に置かない文字（句読点・閉じ括弧・長音など）と行末に置かない文字（開き括弧）。
 // **判定に使う語なので訳さない**（日本語の組版の禁則そのもの）。
 const (

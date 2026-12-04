@@ -1,8 +1,6 @@
 package cli
 
 import (
-	"errors"
-	"net/http"
 	"strconv"
 
 	"github.com/howashoji/looptrack/internal/client/api"
@@ -23,8 +21,7 @@ func cmdStages(c *Ctx, v *Values) error {
 	}
 	raw, err := cl.Get(path)
 	if err != nil {
-		var ae *api.Error
-		if errors.As(err, &ae) && ae.Status == http.StatusNotFound && ae.Code == "unknown_api" {
+		if api.IsUnknownAPI(err) {
 			return i18n.Errorf("cli.err.stages.unsupported")
 		}
 		return err

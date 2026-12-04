@@ -51,9 +51,6 @@ import (
 // 消去: 本体のファイルを消し、transcript_purges に 1 行を足す（その時点の最大のチャンクまでが消去済み）。同じ本体を指す、
 // 消去していないチャンクか添付が残っていれば本体は消さない。消去の後は送った長さが 0 に戻り、同じ会話を最初から送り直せる。
 
-// transcriptVendorIDRe は vendor_session_id の形（Claude の sessionId・Codex のスレッド ID。file_key の一部になるので、パスに使える字だけ）。
-var transcriptVendorIDRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$`)
-
 // transcriptNameRe は file_key の最後の名前の形（隠しファイルは受け付けない）。
 const transcriptNameRe = `[A-Za-z0-9][A-Za-z0-9._-]*`
 
@@ -166,14 +163,7 @@ func errTranscriptNotFound(id int64) *Error {
 
 // transcriptUser は操作した利用者を読む（利用者の無い要求は会話記録を持てない）。
 func (s *Service) transcriptUser(ctx context.Context, a Actor) (store.User, error) {
-	if a.UserID == 0 {
-		return store.User{}, errm(Forbidden, "forbidden", i18n.M("service.err.transcript.no_user"))
-	}
-	u, err := store.UserByID(ctx, s.DB, a.UserID)
-	if errors.Is(err, store.ErrNotFound) {
-		return u, errm(Forbidden, "forbidden", i18n.M("service.err.transcript.no_user"))
-	}
-	return u, err
+	return s.userOf(ctx, a, i18n.M("service.err.transcript.no_user"))
 }
 
 // cleanTranscriptLabel は machine_label・agent_version を確かめる（前後の空白を除く。64 文字まで・改行や制御文字は不可）。
@@ -197,7 +187,7 @@ func validRegister(in RegisterTranscriptInput) (RegisterTranscriptInput, error) 
 		return in, errm(Invalid, "invalid_argument", i18n.M("service.err.transcript.agent", "values", strings.Join(TranscriptAgents, " / "), "given", strconv.Quote(in.Agent)))
 	}
 	in.VendorSessionID = strings.TrimSpace(in.VendorSessionID)
-	if !transcriptVendorIDRe.MatchString(in.VendorSessionID) || strings.Contains(in.VendorSessionID, "..") {
+	if !domain.ValidTranscriptVendorID(in.VendorSessionID) || strings.Contains(in.VendorSessionID, "..") {
 		return in, errm(Invalid, "invalid_argument", i18n.M("service.err.transcript.session_id"))
 	}
 	in.OriginOS = strings.TrimSpace(in.OriginOS)

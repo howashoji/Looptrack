@@ -318,13 +318,8 @@ func (s *Server) apiPurgeTranscript(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req purgeRequest
-	if r.ContentLength != 0 {
-		dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxRequestBody))
-		dec.DisallowUnknownFields()
-		if err := dec.Decode(&req); err != nil {
-			writeError(w, http.StatusBadRequest, "invalid_json", i18n.T(reqLang(r), "server.api.err.invalid_json", "reason", err.Error()))
-			return
-		}
+	if r.ContentLength != 0 && !decodeJSON(w, r, &req) {
+		return
 	}
 	res, err := s.svc.PurgeTranscript(r.Context(), actor(r), id, req.Reason)
 	var se *service.Error

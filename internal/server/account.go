@@ -5,12 +5,12 @@ import (
 	"database/sql"
 	"errors"
 	"net/http"
-	"regexp"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/howashoji/looptrack/internal/auth"
+	"github.com/howashoji/looptrack/internal/domain"
 	"github.com/howashoji/looptrack/internal/i18n"
 	"github.com/howashoji/looptrack/internal/service"
 	"github.com/howashoji/looptrack/internal/store"
@@ -24,8 +24,6 @@ import (
 var tokenDays = []int{30, 90, 180, 365}
 
 const defaultTokenDays = 90
-
-var loginNameRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`)
 
 var memberRoles = service.MemberRoles
 
@@ -482,7 +480,7 @@ func (s *Server) adminCreateUser(w http.ResponseWriter, r *http.Request, p *prin
 		s.renderAdminUsers(w, r, p, adminResult{Error: msg, status: http.StatusBadRequest, form: form})
 	}
 	lang := reqLang(r)
-	if !loginNameRe.MatchString(login) {
+	if !domain.ValidLogin(login) {
 		bad(i18n.T(lang, "server.web.admin.err_login_name"))
 		return
 	}

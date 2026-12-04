@@ -62,8 +62,7 @@ func (m *MemoryAccess) timelineDo(req api.Request, v any) error {
 	req.Raw = true
 	res, err := m.cl.Do(req)
 	if err != nil {
-		var ae *api.Error
-		if errors.As(err, &ae) && ae.Status == http.StatusNotFound && ae.Code == "unknown_api" {
+		if api.IsUnknownAPI(err) {
 			return errTimelineUnsupported
 		}
 		return err

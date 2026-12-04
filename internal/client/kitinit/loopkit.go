@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/howashoji/looptrack/internal/client/cli"
+	"github.com/howashoji/looptrack/internal/client/hook/hookcmd"
 	"github.com/howashoji/looptrack/internal/client/hook/loop"
 	"github.com/howashoji/looptrack/internal/i18n"
 	"github.com/howashoji/looptrack/kit"
@@ -239,83 +240,11 @@ func loopSkillDirs(files map[string]string) []string {
 
 // ---------------------------------------------------------------- AGENTS.md の loop 節
 
+// injectHeading は見出しの行（印の付いた節の抜き出し（loop.InjectedSections）と同じ規則）。
 var injectHeading = regexp.MustCompile(`^(#{1,6})` + spaceClass + `+(.*)$`)
 
 // spaceClass は以前の CLI（1.0.0 より前）の正規表現の \s と同じ空白の集合。
-const spaceClass = `[\t\n\v\f\r\x{1c}-\x{1f} \x{85}\p{Z}]`
-
-var injectAny = regexp.MustCompile(`^` + spaceClass + `*<!--` + spaceClass + `*looptrack:inject\b`)
-
-type injected struct {
-	level   int
-	heading string
-	body    []string
-}
-
-// injectSections は rules の本文から、見出しの直後（空行は飛ばす）に `<!-- looptrack:inject <mode> [AI…] -->` の印がある節を返す
-// （以前の CLI（1.0.0 より前）・kit/loop/hooks/session-start-rules.sh と同じ規則）。
-func injectSections(text, mode, agent string) []injected {
-	marker := regexp.MustCompile(`^` + spaceClass + `*<!--` + spaceClass + `*looptrack:inject` + spaceClass + `+` + regexp.QuoteMeta(mode) +
-		`((?:` + spaceClass + `+[a-z][a-z0-9-]*)*)` + spaceClass + `*-->` + spaceClass + `*$`)
-	lines := splitlines(text)
-	var out []injected
-	fence := false
-	for i := 0; i < len(lines); {
-		line := lines[i]
-		if strings.HasPrefix(trimSpaceLeft(line), "```") {
-			fence = !fence
-		}
-		var m []string
-		if !fence {
-			m = injectHeading.FindStringSubmatch(line)
-		}
-		j := i + 1
-		for m != nil && j < len(lines) && trimSpace(lines[j]) == "" {
-			j++
-		}
-		var mk []string
-		if m != nil && j < len(lines) {
-			mk = marker.FindStringSubmatch(lines[j])
-		}
-		if mk != nil {
-			if agents := strings.Fields(mk[1]); len(agents) > 0 && !has(agents, agent) {
-				mk = nil
-			}
-		}
-		if mk == nil {
-			i++
-			continue
-		}
-		level := len(m[1])
-		var body []string
-		k, inner := j+1, false
-		for ; k < len(lines); k++ {
-			l := lines[k]
-			if strings.HasPrefix(trimSpaceLeft(l), "```") {
-				inner = !inner
-			}
-			if !inner {
-				if h := injectHeading.FindStringSubmatch(l); h != nil && len(h[1]) <= level {
-					break
-				}
-			}
-			if !injectAny.MatchString(l) && trimSpace(l) != "---" {
-				body = append(body, l)
-			}
-		}
-		for len(body) > 0 && trimSpace(body[0]) == "" {
-			body = body[1:]
-		}
-		for len(body) > 0 && trimSpace(body[len(body)-1]) == "" {
-			body = body[:len(body)-1]
-		}
-		if len(body) > 0 {
-			out = append(out, injected{level, trimSpace(m[2]), body})
-		}
-		i = k
-	}
-	return out
-}
+const spaceClass = "[" + hookcmd.SpaceClass + "]"
 
 // shiftHeadings はフェンスの外の見出しの階層を delta ずらす（1〜6 に収める）。
 func shiftHeadings(lines []string, delta int) []string {
@@ -416,9 +345,9 @@ func loopAgentsText(files map[string]string, entries []loopEntry, agent string, 
 				dest = full
 			}
 			block := []string{"### " + title, "", i18n.T(lang, "kitinit.loop.agents.full", "path", dest)}
-			for _, s := range injectSections(text, "session", agent) {
-				block = append(block, "", "#### "+s.heading, "")
-				block = append(block, shiftHeadings(s.body, 4-s.level)...)
+			for _, s := range loop.InjectedSections(text, "session", agent) {
+				block = append(block, "", "#### "+s.Heading, "")
+				block = append(block, shiftHeadings(s.Body, 4-s.Level)...)
 			}
 			parts = append(parts, strings.Join(block, "\n")+"\n")
 		case e.Kind == "skill" && mode == "description":

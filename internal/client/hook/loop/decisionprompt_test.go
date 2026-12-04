@@ -17,13 +17,21 @@ import (
 
 // promptReq はサーバが受け取った経路 prompt の回答 1 件。
 type promptReq struct {
-	Path    string
-	Session string
-	Option  string
+	Path     string
+	Session  string
+	Option   string
+	Question string
+	Multi    bool
+	Keys     int // 本文の欄の数（古いサーバへの送り直しでは option だけの 1 つ）
 }
 
 // fakePromptServer は prompt-answer を受けて記録するサーバ。reject の ID には 403 を返す。
 func fakePromptServer(t *testing.T, reject int64) (*httptest.Server, func() []promptReq) {
+	return fakePromptServerOld(t, reject, false)
+}
+
+// fakePromptServerOld は old なら 2.0.0-rc.3 のサーバと同じく option と machine_label 以外の欄を 400 invalid_json で拒む。
+func fakePromptServerOld(t *testing.T, reject int64, old bool) (*httptest.Server, func() []promptReq) {
 	t.Helper()
 	var mu sync.Mutex
 	var got []promptReq
@@ -36,12 +44,26 @@ func fakePromptServer(t *testing.T, reject int64) (*httptest.Server, func() []pr
 		}
 		raw, _ := io.ReadAll(r.Body)
 		var body struct {
-			Option string `json:"option"`
+			Option   string `json:"option"`
+			Question string `json:"question"`
+			Multi    bool   `json:"multi_select"`
 		}
 		_ = json.Unmarshal(raw, &body)
+		var keys map[string]any
+		_ = json.Unmarshal(raw, &keys)
 		mu.Lock()
-		got = append(got, promptReq{Path: r.URL.Path, Session: r.Header.Get("X-Looptrack-Session"), Option: body.Option})
+		got = append(got, promptReq{Path: r.URL.Path, Session: r.Header.Get("X-Looptrack-Session"), Option: body.Option, Question: body.Question,
+			Multi: body.Multi, Keys: len(keys)})
 		mu.Unlock()
+		if old {
+			for k := range keys {
+				if k != "option" && k != "machine_label" {
+					w.WriteHeader(http.StatusBadRequest)
+					_ = json.NewEncoder(w).Encode(map[string]any{"error": map[string]any{"code": "invalid_json", "message": "unknown field " + k}})
+					return
+				}
+			}
+		}
 		if reject != 0 && strings.Contains(r.URL.Path, "/decisions/"+itoa(reject)+"/") {
 			w.WriteHeader(http.StatusForbidden)
 			_ = json.NewEncoder(w).Encode(map[string]any{"error": map[string]any{"code": "decision_prompt_session", "message": "別のセッションです"}})
@@ -64,10 +86,15 @@ func itoa(n int64) string {
 
 // askEvent は AskUserQuestion の PostToolUse の入力（問いの文と選んだ label の組）。
 func askEvent(tool string, answers map[string]string) []byte {
+	return askEventMulti(tool, answers, nil)
+}
+
+// askEventMulti は multi の問いの文を複数選択（multiSelect: true）にした askEvent。
+func askEventMulti(tool string, answers map[string]string, multi map[string]bool) []byte {
 	var questions []map[string]any
 	ans := map[string]any{}
 	for q, a := range answers {
-		questions = append(questions, map[string]any{"question": q, "header": "判断", "multiSelect": false,
+		questions = append(questions, map[string]any{"question": q, "header": "判断", "multiSelect": multi[q],
 			"options": []map[string]any{{"label": "承認する", "description": ""}, {"label": "差し戻す", "description": ""}}})
 		ans[q] = a
 	}
@@ -100,7 +127,7 @@ func TestPostAskDecisionAnswer(t *testing.T) {
 	}))
 	reqs := got()
 	if len(reqs) != 1 || !strings.HasSuffix(reqs[0].Path, "/projects/p/decisions/12/prompt-answer") || reqs[0].Option != "承認する" ||
-		reqs[0].Session != "sess-q" {
+		reqs[0].Session != "sess-q" || reqs[0].Question != "設計 docs/design/04.md の節 3.2 を承認しますか（判断 #12）" || reqs[0].Multi {
 		t.Fatalf("送った回答: %+v", reqs)
 	}
 	if !strings.Contains(out, "判断の依頼 #12 の回答として記録しました") || !strings.Contains(out, "承認する") {
@@ -129,5 +156,44 @@ func TestPostAskDecisionAnswerRejected(t *testing.T) {
 	}
 	if !strings.Contains(out, "判断の依頼 #21 への答えを記録できませんでした") || !strings.Contains(out, "Web の受信箱") {
 		t.Errorf("拒まれたときの文脈: %s", out)
+	}
+}
+
+// 複数選択の問いは multi_select を付けて送り、単一の選択の問いには付けない（判定はサーバ。送る側の対照を同じ呼び出しに置く）。
+func TestPostAskDecisionAnswerMultiSelect(t *testing.T) {
+	srv, got := fakePromptServer(t, 0)
+	runAskHook(t, srv.URL, askEventMulti("AskUserQuestion", map[string]string{
+		"判断 #31: どちらにしますか": "案 A, 案 B",
+		"判断 #32: どちらにしますか": "案 A",
+	}, map[string]bool{"判断 #31: どちらにしますか": true}))
+	reqs := got()
+	if len(reqs) != 2 {
+		t.Fatalf("送った回答: %+v", reqs)
+	}
+	for _, r := range reqs {
+		multi := strings.Contains(r.Path, "/decisions/31/")
+		if r.Multi != multi || r.Keys != map[bool]int{true: 3, false: 2}[multi] {
+			t.Errorf("%s: multi_select=%v 欄=%d", r.Path, r.Multi, r.Keys)
+		}
+	}
+}
+
+// 問いの文を受けない古いサーバ（知らない欄を 400 invalid_json で拒む）には、答えだけで送り直して記録させる。
+// 新しいサーバ（対照）には 1 回だけ送り、送り直さない。
+func TestPostAskDecisionAnswerOldServer(t *testing.T) {
+	in := askEvent("AskUserQuestion", map[string]string{"判断 #41: どちらにしますか": "案 A"})
+	old, gotOld := fakePromptServerOld(t, 0, true)
+	out := runAskHook(t, old.URL, in)
+	reqs := gotOld()
+	if len(reqs) != 2 || reqs[0].Keys != 2 || reqs[1].Keys != 1 || reqs[1].Option != "案 A" || reqs[1].Session != "sess-q" {
+		t.Fatalf("古いサーバへの送り直し: %+v", reqs)
+	}
+	if !strings.Contains(out, "判断の依頼 #41 の回答として記録しました") {
+		t.Errorf("古いサーバでの結果: %s", out)
+	}
+	cur, gotCur := fakePromptServer(t, 0)
+	runAskHook(t, cur.URL, in)
+	if reqs := gotCur(); len(reqs) != 1 || reqs[0].Keys != 2 {
+		t.Errorf("新しいサーバへの送信: %+v", reqs)
 	}
 }

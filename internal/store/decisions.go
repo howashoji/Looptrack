@@ -260,6 +260,16 @@ func ListDecisionRequests(ctx context.Context, q execQuerier, projectID int64, p
 	return queryDecisionRequests(ctx, q, decisionRequestSelect+" WHERE "+cond+" ORDER BY r.id LIMIT ?", projectID, limit)
 }
 
+// CountPendingDecisionRequests はプロジェクトの出来事（回答・取り下げ）の無い依頼の数を、limit 件を上限にして返す。
+// 本文や選択肢を読まないので、件数だけが要る呼び出し（ハブの一覧）が行を流さずに済む。期限切れは外さない（ListDecisionRequests の pendingOnly と同じ）。
+func CountPendingDecisionRequests(ctx context.Context, q execQuerier, projectID int64, limit int) (int, error) {
+	var n int
+	err := q.QueryRowContext(ctx, `SELECT COUNT(*) FROM (SELECT r.id FROM decision_requests r
+LEFT JOIN decision_request_events e ON e.request_id = r.id
+WHERE r.project_id = ? AND e.id IS NULL ORDER BY r.id LIMIT ?) t`, projectID, limit).Scan(&n)
+	return n, err
+}
+
 // DecisionAnswersToDeliver は、利用者のセッションが出した依頼のうち、回答済みでそのセッションへ届けた記録がまだ無いものを
 // id の順に limit 件まで返す。届け先は依頼の requester_session と session が一致するものだけ（空文字どうしも一致）。
 func DecisionAnswersToDeliver(ctx context.Context, q execQuerier, projectID, userID int64, session string, limit int) ([]DecisionRequest, error) {

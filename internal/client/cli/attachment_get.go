@@ -41,8 +41,7 @@ func cmdAttachmentGet(c *Ctx, v *Values) error {
 	res, err := cl.Do(api.Request{Method: http.MethodGet, Path: "/attachments/" + strconv.FormatInt(id, 10), Raw: true,
 		Headers: map[string]string{"Accept": "*/*"}})
 	if err != nil {
-		var ae *api.Error
-		if errors.As(err, &ae) && ae.Status == http.StatusNotFound && ae.Code == "unknown_api" {
+		if api.IsUnknownAPI(err) {
 			return i18n.Errorf("cli.err.attachment_get_unsupported")
 		}
 		return err

@@ -514,11 +514,12 @@ func (c *Checker) client() *http.Client {
 	if c.Client != nil {
 		return c.Client
 	}
-	return &http.Client{Timeout: 30 * time.Second, CheckRedirect: httpsOnly}
+	return &http.Client{Timeout: 30 * time.Second, CheckRedirect: HTTPSOnly}
 }
 
-// httpsOnly は https でない転送先へ行かない（GitHub の資産は objects.githubusercontent.com へ転送される）。
-func httpsOnly(req *http.Request, via []*http.Request) error {
+// HTTPSOnly は https でない転送先へ行かない（GitHub の資産は objects.githubusercontent.com へ転送される）。
+// http.Client の CheckRedirect に渡す。デスクトップ版の置き換え（internal/client/desktop）も使う。
+func HTTPSOnly(req *http.Request, via []*http.Request) error {
 	if req.URL.Scheme != "https" {
 		return i18n.Errorf("updatecheck.err.not_https", "url", req.URL.String())
 	}

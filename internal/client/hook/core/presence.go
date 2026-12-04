@@ -101,7 +101,7 @@ func (c *Call) reportPresence(ev hookio.Event) {
 // presenceLastFile は間引きの記録の置き場（置き場が分からない・ファイル名に使えないセッション ID なら ""）。
 func (c *Call) presenceLastFile(sid string) string {
 	d := c.stateDir()
-	if d == "" || !safeSessionRe.MatchString(sid) {
+	if d == "" || !domain.ValidTranscriptVendorID(sid) {
 		return ""
 	}
 	return filepath.Join(d, presenceLastDir, sid)

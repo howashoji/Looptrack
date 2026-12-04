@@ -8,7 +8,8 @@ package loop
 // tool_response は {questions: […], answers: {<問いの文>: <選んだ label>}}（複数選択は label をカンマでつなぐ）。
 //
 // どの依頼への答えかは、問いの文に AI が入れた印（判断 #<ID> か Decision #<ID>。domain.DecisionPromptMarkID）で決める。
-// 印の無い問いには何も送らない。依頼を出したセッションか・回答者本人か・選択肢と同じ文字列かはサーバが決めるので、ここでは見ない。
+// 印の無い問いには何も送らない。印のある問いは、問いの文と複数選択かどうかを答えに添えて送る。依頼から作った形の問いか・
+// 複数選択でないか・依頼を出したセッションか・回答者本人か・選択肢と同じ文字列かはサーバが決めるので、ここでは見ない。
 // 結果（記録できた・拒まれた）は 1 行ずつ文脈に入れる。拒まれた答えは記録されないので、AI が Web の受信箱へ案内できるようにする。
 // サーバの設定が無いときは何もしない（ほかの hook と同じ fail-open）。
 //
@@ -30,8 +31,10 @@ const askUserQuestionTool = "AskUserQuestion"
 
 // promptAnswer は印の付いた問い 1 つへの答え。
 type promptAnswer struct {
-	ID     int64
-	Option string
+	ID          int64
+	Option      string
+	Question    string
+	MultiSelect bool
 }
 
 // promptAnswers は tool_response の answers から、印の付いた問いへの答えを問いの文の順に返す。
@@ -53,9 +56,30 @@ func promptAnswers(ev hookio.Event) []promptAnswer {
 		if !ok || option == "" {
 			continue
 		}
-		out = append(out, promptAnswer{ID: id, Option: option})
+		out = append(out, promptAnswer{ID: id, Option: option, Question: q, MultiSelect: multiSelect(ev, q)})
 	}
 	return out
+}
+
+// multiSelect は問いの文 q の問いが複数選択だったか。tool_input と tool_response の questions のどちらかが真なら真
+// （見つからなければ偽。偽でもサーバは選択肢と同じ文字列かを見るので、カンマでつないだ答えの多くはそこで拒まれる）。
+func multiSelect(ev hookio.Event, q string) bool {
+	lists := []any{ev.Tool.Input["questions"]}
+	if resp, ok := ev.Tool.Response.Raw.(map[string]any); ok {
+		lists = append(lists, resp["questions"])
+	}
+	for _, l := range lists {
+		items, _ := l.([]any)
+		for _, it := range items {
+			m, _ := it.(map[string]any)
+			if text, _ := m["question"].(string); text == q {
+				if b, _ := m["multiSelect"].(bool); b {
+					return true
+				}
+			}
+		}
+	}
+	return false
 }
 
 // PostAskDecisionAnswer は印の付いた問いへの利用者の答えを、判断の依頼の回答として送る。
@@ -83,7 +107,7 @@ func PostAskDecisionAnswer(ctx context.Context, ev hookio.Event) (hookio.Result,
 	var lines []string
 	failed := false
 	for _, a := range answers {
-		if err := m.DecisionPromptAnswer(a.ID, a.Option); err != nil {
+		if err := m.DecisionPromptAnswer(a.ID, a.Option, a.Question, a.MultiSelect); err != nil {
 			failed = true
 			lines = append(lines, i18n.T(lang, "loop.decision_prompt.failed", "id", a.ID, "reason", memoryWhy(lang, err)))
 			continue

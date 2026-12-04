@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/howashoji/looptrack/internal/client/jsonorder"
+	"github.com/howashoji/looptrack/internal/domain"
 	"github.com/howashoji/looptrack/internal/i18n"
 )
 
@@ -84,7 +85,7 @@ func reportLoc(name string) *time.Location {
 			return loc
 		}
 	}
-	if loc, err := time.LoadLocation("Asia/Tokyo"); err == nil {
+	if loc, err := time.LoadLocation(domain.DefaultTimezone); err == nil {
 		return loc
 	}
 	return time.FixedZone("JST", 9*3600)

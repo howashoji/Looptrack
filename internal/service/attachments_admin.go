@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"os"
 	"sort"
 	"strings"
@@ -20,14 +21,27 @@ const attachChangesShown = 50
 // attachListShown は管理者の画面に出す添付の数（新しい順）。
 const attachListShown = 200
 
-// attachAdmin は操作した利用者が管理者（利用者の役割 admin）であることを確かめる。
-func (s *Service) attachAdmin(ctx context.Context, a Actor) (store.User, error) {
-	u, err := s.actorUser(ctx, a)
+// userOf は操作した利用者を読む（権限の判定に使う）。利用者の無い要求と見つからない利用者は noUser の文面で拒む。
+func (s *Service) userOf(ctx context.Context, a Actor, noUser i18n.Msg) (store.User, error) {
+	if a.UserID == 0 {
+		return store.User{}, errm(Forbidden, "forbidden", noUser)
+	}
+	u, err := store.UserByID(ctx, s.DB, a.UserID)
+	if errors.Is(err, store.ErrNotFound) {
+		return u, errm(Forbidden, "forbidden", noUser)
+	}
+	return u, err
+}
+
+// adminUser は操作した利用者が管理者（利用者の役割 admin）であることを確かめる（添付と会話記録の管理で共有する規則）。
+// 文面は呼ぶ側がリテラルの ID で渡す。
+func (s *Service) adminUser(ctx context.Context, a Actor, noUser, notAdmin i18n.Msg) (store.User, error) {
+	u, err := s.userOf(ctx, a, noUser)
 	if err != nil {
 		return u, err
 	}
 	if u.Role != "admin" {
-		return u, errm(Forbidden, "forbidden", i18n.M("service.err.attach.admin_only"))
+		return u, errm(Forbidden, "forbidden", notAdmin)
 	}
 	return u, nil
 }
@@ -51,7 +65,7 @@ func (s *Service) AttachmentInline(at store.Attachment) bool {
 // SetAttachLimits は添付の上限（1 ファイル・1 プロジェクト。全プロジェクト共通）を変える。管理者だけ。
 // 変えた設定ごとに setting_changes へ変更前後の値と操作した人を残す（同じ値の項目は記録しない）。変えた設定の名前を返す。
 func (s *Service) SetAttachLimits(ctx context.Context, a Actor, l store.AttachLimits, ip string) ([]string, error) {
-	u, err := s.attachAdmin(ctx, a)
+	u, err := s.adminUser(ctx, a, i18n.M("service.err.attach.no_user"), i18n.M("service.err.attach.admin_only"))
 	if err != nil {
 		return nil, err
 	}
@@ -111,7 +125,7 @@ type AttachmentAdminFilter struct {
 
 // AttachmentOverview は管理者の画面に出すもの（上限・プロジェクトごとの使用量・添付の一覧・上限の変更の記録）を返す。管理者だけ。
 func (s *Service) AttachmentOverview(ctx context.Context, a Actor, f AttachmentAdminFilter) (*AttachmentOverview, error) {
-	if _, err := s.attachAdmin(ctx, a); err != nil {
+	if _, err := s.adminUser(ctx, a, i18n.M("service.err.attach.no_user"), i18n.M("service.err.attach.admin_only")); err != nil {
 		return nil, err
 	}
 	out := &AttachmentOverview{Available: s.AttachDir != ""}

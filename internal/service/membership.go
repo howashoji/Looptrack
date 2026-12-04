@@ -21,6 +21,9 @@ import (
 // MemberRoles はプロジェクトの役割。
 var MemberRoles = []string{"viewer", "editor", "admin"}
 
+// CanWrite はプロジェクトの役割が書き込める（editor 以上）かを返す。REST・MCP・service の書き込みの権限はこれで決める。
+func CanWrite(role string) bool { return role == "editor" || role == "admin" }
+
 // 担当の付け替えの理由（assign イベントの reason）。DB の記録に残る語なので訳さない
 // （要求した人の言語で記録が変わると、同じ操作の記録が言語ごとに割れる）。
 const (

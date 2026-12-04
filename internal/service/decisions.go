@@ -79,10 +79,14 @@ type DecisionAskInput struct {
 // DecisionAnswerInput は回答の入力。Choice は選んだ選択肢の番号（1 から）。選択肢に無い答えは Choice を 0 にして Note だけで返す。
 // 経路 prompt では Choice を使わず、Option（利用者が選んだ選択肢の文字列）から番号を決める。
 type DecisionAnswerInput struct {
-	Project      string
-	ID           int64
-	Choice       int
-	Option       string
+	Project string
+	ID      int64
+	Choice  int
+	Option  string
+	// Question は経路 prompt で利用者に示した問いの文（domain.DecisionPromptQuestionOK の形のときだけ回答として扱う）
+	Question string
+	// MultiSelect は経路 prompt の問いが複数選択だったか（判断の依頼は単一の選択なので、複数選択の答えは記録しない）
+	MultiSelect  bool
 	Note         string
 	MachineLabel string
 }
@@ -396,6 +400,10 @@ func (s *Service) AnswerDecision(ctx context.Context, a Actor, in DecisionAnswer
 		if in.Option == "" {
 			return nil, errm(Invalid, "decision_prompt_option", i18n.M("service.err.decision.prompt_option_empty"))
 		}
+		// 複数選択の答えは label をカンマでつなぐので、選択肢の文字列に「A, B」があると一致しうる。単一の選択の問いだけを受ける
+		if in.MultiSelect {
+			return nil, errm(Invalid, "decision_prompt_multi", i18n.M("service.err.decision.prompt_multi", "id", in.ID))
+		}
 	}
 	if err := checkDecisionNote(in.Note); err != nil {
 		return nil, err
@@ -426,6 +434,11 @@ func (s *Service) AnswerDecision(ctx context.Context, a Actor, in DecisionAnswer
 		// 依頼を出したセッションの質問への答えだけを受ける（別のセッションが同じトークンで送った答えは記録しない）
 		if r.RequesterSession == "" || r.RequesterSession != a.SessionID {
 			return nil, errm(Forbidden, "decision_prompt_session", i18n.M("service.err.decision.prompt_session", "id", r.ID))
+		}
+		// 依頼から作った形の問いへの答えだけを受ける（印を含むだけの別の問いの答えが、選択肢と同じ文字列でも記録されないように）
+		if !domain.DecisionPromptQuestionOK(in.Question, r.ID, r.Question) {
+			return nil, errm(Invalid, "decision_prompt_question", i18n.M("service.err.decision.prompt_question", "id", r.ID,
+				"head", domain.DecisionPromptHead(a.Lang, r.ID, r.Question)))
 		}
 		c, ok := promptChoice(r, in.Option)
 		if !ok {

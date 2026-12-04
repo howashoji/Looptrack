@@ -89,7 +89,8 @@ async function attach(id, filename, type, data) {
 }
 const create = (it, extra = {}) => api('POST', '/projects/demo/issues', { title: it.title, body: it.body, ...extra }).then(r => r.issue.id);
 const comment = (id, text, attachments) => api('POST', `/issues/${id}/comments`, { text, attachments });
-const status = (id, s, c = '') => api('POST', `/issues/${id}/status`, { status: s, comment: c, assignee: 'me' });
+// Done の工程ゲート（新しいプロジェクトで入）は、撮影用の合成データでは通さず、理由を付けて上書きする
+const status = (id, s, c = '') => api('POST', `/issues/${id}/status`, { status: s, comment: c, assignee: 'me', override_reason: s === 'Done' ? 'synthetic data for screenshots' : undefined });
 
 const browser = await chromium.launch({ channel: 'chrome' });
 const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, locale: ja ? 'ja-JP' : 'en-US', timezoneId: 'UTC', colorScheme: 'light' });

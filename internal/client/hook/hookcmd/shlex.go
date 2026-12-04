@@ -30,7 +30,7 @@ type tokInfo struct {
 //   - winEscape（0）: PowerShell / cmd に渡された Windows の絶対パス（`C:\tools\git.exe`）を
 //     1 語のまま保つための第 2 の規則（利用者・監督の決定「案 1」）。`\` を特別扱いせず、
 //     ふつうの語の文字として読む。posix 側の判定は 1 ビットも変えず、この規則は git ガードが
-//     posix の判定と**両方**に掛けて二重に見るときだけ使う（SimpleCommandsWin・CommandWordsWin）。
+//     posix の判定と**両方**に掛けて二重に見るときだけ使う（CommandWordsWin）。
 const (
 	posixEscape rune = '\\'
 	winEscape   rune = 0

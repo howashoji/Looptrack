@@ -14,7 +14,7 @@ package loop
 // 言語を切り替えたら init を打ち直す。kit に埋め込んだ rules（導入先に置き場が無いとき）は日英の両方を持つ。
 //
 // bash 版との違い: 今の AI は配線の --agent（Event.Agent）で決める（bash 版は LOOPTRACK_LOOP_AGENT・CODEX_THREAD_ID から推した）。
-// 抜き出しの規則は internal/client/kitinit の injectSections と同じ（変えるときは両方を直す）。
+// 節の抜き出し（InjectedSections）は internal/client/kitinit が AGENTS.md に写す節にも使う。
 
 import (
 	"context"
@@ -144,76 +144,20 @@ func embeddedRules(lang i18n.Lang) []ruleFile {
 
 // injectSections は rules の本文から mode（session / prompt）の印の付いた節を抜き出して、注入する文にする（無ければ ""）。
 func injectSections(lang i18n.Lang, files []ruleFile, mode, agent string) string {
-	marker := injectMarker[mode]
 	var chunks []string
 	for _, f := range files {
-		lines := splitlines(f.text)
-		fence := false
-		i := 0
-		for i < len(lines) {
-			line := lines[i]
-			if strings.HasPrefix(trimSpaceLeft(line), "```") {
-				fence = !fence
-			}
-			var m []string
-			if !fence {
-				m = rulesHeading.FindStringSubmatch(line)
-			}
-			j := i + 1
-			for m != nil && j < len(lines) && trimSpace(lines[j]) == "" {
-				j++
-			}
-			var mk []string
-			if m != nil && j < len(lines) {
-				mk = marker.FindStringSubmatch(lines[j])
-			}
-			if mk != nil {
-				if names := strings.Fields(mk[1]); len(names) > 0 && !contains(names, agent) {
-					mk = nil // 印に AI の指定があり、今の AI が含まれない節は入れない（中身は読み飛ばさずに次を探す）
-				}
-			}
-			if mk == nil {
-				i++
+		for _, s := range InjectedSections(f.text, mode, agent) {
+			if mode == "session" {
+				chunks = append(chunks, fmt.Sprintf("■ %s（%s）\n%s", s.Heading, f.name, strings.Join(s.Body, "\n")))
 				continue
 			}
-			level := len(m[1])
-			var body []string
-			k, inner := j+1, false
-			for k < len(lines) {
-				l := lines[k]
-				if strings.HasPrefix(trimSpaceLeft(l), "```") {
-					inner = !inner
-				}
-				if !inner {
-					if h := rulesHeading.FindStringSubmatch(l); h != nil && len(h[1]) <= level {
-						break
-					}
-				}
-				if !injectAny.MatchString(l) && trimSpace(l) != "---" {
-					body = append(body, l)
-				}
-				k++
-			}
-			for len(body) > 0 && trimSpace(body[0]) == "" {
-				body = body[1:]
-			}
-			for len(body) > 0 && trimSpace(body[len(body)-1]) == "" {
-				body = body[:len(body)-1]
-			}
-			if len(body) > 0 {
-				if mode == "session" {
-					chunks = append(chunks, fmt.Sprintf("■ %s（%s）\n%s", trimSpace(m[2]), f.name, strings.Join(body, "\n")))
-				} else {
-					var ne []string
-					for _, l := range body {
-						if trimSpace(l) != "" {
-							ne = append(ne, l)
-						}
-					}
-					chunks = append(chunks, strings.Join(ne, "\n"))
+			var ne []string
+			for _, l := range s.Body {
+				if trimSpace(l) != "" {
+					ne = append(ne, l)
 				}
 			}
-			i = k
+			chunks = append(chunks, strings.Join(ne, "\n"))
 		}
 	}
 	if len(chunks) == 0 {
@@ -225,6 +169,84 @@ func injectSections(lang i18n.Lang, files []ruleFile, mode, agent string) string
 			strings.Join(chunks, "\n"+strings.Repeat("-", 64)+"\n"), bar)
 	}
 	return strings.Join(chunks, "\n")
+}
+
+// InjectedSection は印の付いた 1 節（見出しの階層・前後の空白を除いた見出し・本文の行）。
+type InjectedSection struct {
+	Level   int
+	Heading string
+	Body    []string
+}
+
+// InjectedSections は rules の本文 text から、見出しの直後（空行は飛ばす）に `<!-- looptrack:inject <mode> [AI…] -->` の
+// 印がある節を、次の同じか上の階層の見出しまで抜き出す（mode は session / prompt。それ以外なら nil）。
+// 印に AI の名前が並ぶ節は agent が含まれるときだけ返す。本文からは印の行と `---` の行を除き、前後の空行を落とす。
+// 本文が空の節は返さない。hook の注入と、導入（internal/client/kitinit）が AGENTS.md に写す節が同じ規則で抜き出すよう公開している。
+func InjectedSections(text, mode, agent string) []InjectedSection {
+	marker := injectMarker[mode]
+	if marker == nil {
+		return nil
+	}
+	var out []InjectedSection
+	lines := splitlines(text)
+	fence := false
+	i := 0
+	for i < len(lines) {
+		line := lines[i]
+		if strings.HasPrefix(trimSpaceLeft(line), "```") {
+			fence = !fence
+		}
+		var m []string
+		if !fence {
+			m = rulesHeading.FindStringSubmatch(line)
+		}
+		j := i + 1
+		for m != nil && j < len(lines) && trimSpace(lines[j]) == "" {
+			j++
+		}
+		var mk []string
+		if m != nil && j < len(lines) {
+			mk = marker.FindStringSubmatch(lines[j])
+		}
+		if mk != nil {
+			if names := strings.Fields(mk[1]); len(names) > 0 && !contains(names, agent) {
+				mk = nil // 印に AI の指定があり、今の AI が含まれない節は入れない（中身は読み飛ばさずに次を探す）
+			}
+		}
+		if mk == nil {
+			i++
+			continue
+		}
+		level := len(m[1])
+		var body []string
+		k, inner := j+1, false
+		for k < len(lines) {
+			l := lines[k]
+			if strings.HasPrefix(trimSpaceLeft(l), "```") {
+				inner = !inner
+			}
+			if !inner {
+				if h := rulesHeading.FindStringSubmatch(l); h != nil && len(h[1]) <= level {
+					break
+				}
+			}
+			if !injectAny.MatchString(l) && trimSpace(l) != "---" {
+				body = append(body, l)
+			}
+			k++
+		}
+		for len(body) > 0 && trimSpace(body[0]) == "" {
+			body = body[1:]
+		}
+		for len(body) > 0 && trimSpace(body[len(body)-1]) == "" {
+			body = body[:len(body)-1]
+		}
+		if len(body) > 0 {
+			out = append(out, InjectedSection{level, trimSpace(m[2]), body})
+		}
+		i = k
+	}
+	return out
 }
 
 func contains(xs []string, s string) bool {

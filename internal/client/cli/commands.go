@@ -1,6 +1,12 @@
 package cli
 
-import "github.com/howashoji/looptrack/internal/i18n"
+import (
+	"encoding/json"
+
+	"github.com/howashoji/looptrack/internal/client/api"
+	"github.com/howashoji/looptrack/internal/client/verify"
+	"github.com/howashoji/looptrack/internal/i18n"
+)
 
 // issue のサブコマンドと引数（以前の CLI（1.0.0 より前）と同じ並び・同じ名前・同じ既定値）。
 // Run が nil のものは未実装（Planned のイシューで実装する）。引数だけは先に揃えておき、互換を 1 か所で確かめる。
@@ -13,10 +19,10 @@ var (
 	agents     = []string{"claude-code", "codex", "copilot", "other"}
 )
 
-// 既定値（以前の CLI と同じ）。
-const (
-	verifyTimeout      = 600.0
-	verifyTotalTimeout = 1800.0
+// verifyTimeout・verifyTotalTimeout は --timeout・--total-timeout の既定（秒）。実行側（verify パッケージ）の既定から取る。
+var (
+	verifyTimeout      = verify.DefaultTimeout.Seconds()
+	verifyTotalTimeout = verify.DefaultTotalTimeout.Seconds()
 )
 
 func sortArgs(lang i18n.Lang) []*Arg {
@@ -254,4 +260,23 @@ func cmdInit(c *Ctx, v *Values) error {
 		return i18n.Errorf("cli.err.init_not_built")
 	}
 	return InitRunner(c, v)
+}
+
+// doRaw は API を呼び、応答の本文（Raw）を v に読む（v が nil なら読まない）。経路を持たない古いサーバ
+// （404 unknown_api）は unsupported に、本文が読めないときは bad(JSON の誤り) に替える。
+func doRaw(cl *api.Client, req api.Request, v any, unsupported error, bad func(error) error) (*api.Response, error) {
+	req.Raw = true
+	res, err := cl.Do(req)
+	if err != nil {
+		if api.IsUnknownAPI(err) {
+			return nil, unsupported
+		}
+		return nil, err
+	}
+	if v != nil {
+		if err := json.Unmarshal(res.Raw, v); err != nil {
+			return nil, bad(err)
+		}
+	}
+	return res, nil
 }

@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
-	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -295,7 +294,7 @@ func (s *Server) issueFor(w http.ResponseWriter, r *http.Request, write bool) (s
 	return pr, row, true
 }
 
-func canWrite(role string) bool { return role == "editor" || role == "admin" }
+func canWrite(role string) bool { return service.CanWrite(role) }
 
 func (s *Server) stamp() string { return s.svc.Now().In(s.svc.Loc).Format("2006-01-02 15:04") }
 
@@ -600,11 +599,11 @@ func digestNotes(lang i18n.Lang, items []issueJSON) string {
 	return strings.Join(notes, "\n")
 }
 
-// otherSessionNote は「別のセッションが着手中」の注記（対象が無ければ空）。
-func otherSessionNote(lang i18n.Lang, items []issueJSON) string {
+// startedIDs は pick に当たるイシューの ID を、着手からの経過（分かれば）を添えて並べる（着手中の注記の対象）。
+func startedIDs(items []issueJSON, pick func(issueJSON) bool) []string {
 	var ids []string
 	for _, it := range items {
-		if !it.OtherSession {
+		if !pick(it) {
 			continue
 		}
 		id := it.ID
@@ -613,6 +612,12 @@ func otherSessionNote(lang i18n.Lang, items []issueJSON) string {
 		}
 		ids = append(ids, id)
 	}
+	return ids
+}
+
+// otherSessionNote は「別のセッションが着手中」の注記（対象が無ければ空）。
+func otherSessionNote(lang i18n.Lang, items []issueJSON) string {
+	ids := startedIDs(items, func(it issueJSON) bool { return it.OtherSession })
 	if len(ids) == 0 {
 		return ""
 	}
@@ -621,17 +626,7 @@ func otherSessionNote(lang i18n.Lang, items []issueJSON) string {
 
 // crossPathNote は「別の経路で着手されている（同じセッションかは判定できない）」の注記（対象が無ければ空）。
 func crossPathNote(lang i18n.Lang, items []issueJSON) string {
-	var ids []string
-	for _, it := range items {
-		if !it.CrossPathSession {
-			continue
-		}
-		id := it.ID
-		if it.StartedAgo != "" {
-			id += "（" + it.StartedAgo + "）"
-		}
-		ids = append(ids, id)
-	}
+	ids := startedIDs(items, func(it issueJSON) bool { return it.CrossPathSession })
 	if len(ids) == 0 {
 		return ""
 	}
@@ -796,10 +791,8 @@ func (s *Server) apiSummary(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	limit := 5
-	if v, err := strconv.Atoi(r.URL.Query().Get("limit")); err == nil && v >= 0 && v <= 100 {
-		limit = v
-	}
+	n, err := strconv.Atoi(r.URL.Query().Get("limit"))
+	limit := service.SummaryLimit(n, err == nil)
 	set, rows, err := s.svc.ProjectIssues(r.Context(), pr)
 	if err != nil {
 		s.internalError(w, r, err)
@@ -1192,6 +1185,17 @@ type activityJSON struct {
 	EventsSince int     `json:"events_since"`
 }
 
+// toActivityJSON は鮮度の問い合わせの結果を応答の形に写す（REST と MCP で同じ）。
+func toActivityJSON(items []service.IssueActivityItem) []activityJSON {
+	out := make([]activityJSON, 0, len(items))
+	for _, a := range items {
+		out = append(out, activityJSON{ID: a.DisplayID, Project: a.Project, Title: a.Title, Status: a.Status,
+			Closed: domain.Issue{Status: a.Status}.IsClosed(), LastAt: a.LastAt.UTC().Format(time.RFC3339Nano),
+			LastEpoch: float64(a.LastAt.UnixNano()) / 1e9, LastKind: a.LastKind, LastVia: a.LastVia, EventsSince: a.Since})
+	}
+	return out
+}
+
 // apiActivity は ID ごとの最終更新イベントを返す（?ids=A,B&since=<UNIX 秒・小数可>）。見つからない・権限の無い ID は含めない。
 func (s *Server) apiActivity(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
@@ -1201,7 +1205,7 @@ func (s *Server) apiActivity(w http.ResponseWriter, r *http.Request) {
 			ids = append(ids, id)
 		}
 	}
-	if len(ids) == 0 || len(ids) > 200 {
+	if len(ids) == 0 || len(ids) > service.MaxActivityIDs {
 		writeError(w, http.StatusBadRequest, "invalid_argument", i18n.T(reqLang(r), "server.api.err.ids_required"))
 		return
 	}
@@ -1214,32 +1218,12 @@ func (s *Server) apiActivity(w http.ResponseWriter, r *http.Request) {
 		}
 		since = time.Unix(0, int64(f*1e9))
 	}
-	p := principalFrom(r.Context())
-	projects, _, err := store.AccessibleProjects(r.Context(), s.db, p.User)
+	acts, err := s.svc.IssueActivity(r.Context(), principalFrom(r.Context()).User, ids, since)
 	if err != nil {
 		s.internalError(w, r, err)
 		return
 	}
-	slugs := map[int64]string{}
-	for _, pr := range projects {
-		slugs[pr.ID] = pr.Slug
-	}
-	acts, err := store.IssueActivity(r.Context(), s.db, ids, since.UTC())
-	if err != nil {
-		s.internalError(w, r, err)
-		return
-	}
-	out := []activityJSON{}
-	for _, a := range acts {
-		slug, ok := slugs[a.ProjectID]
-		if !ok {
-			continue
-		}
-		out = append(out, activityJSON{ID: a.DisplayID, Project: slug, Title: a.Title, Status: a.Status,
-			Closed: domain.Issue{Status: a.Status}.IsClosed(), LastAt: a.LastAt.UTC().Format(time.RFC3339Nano),
-			LastEpoch: float64(a.LastAt.UnixNano()) / 1e9, LastKind: a.LastKind, LastVia: a.LastVia, EventsSince: a.Since})
-	}
-	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
+	out := toActivityJSON(acts)
 	now := s.cfg.Now()
 	// timezone は時刻の時間帯（IANA 名）。last_epoch を描く CLI がこれで時刻を描く（台帳・レポートと同じ形）。
 	writeJSON(w, http.StatusOK, map[string]any{"items": out, "now_epoch": float64(now.UnixNano()) / 1e9,

@@ -35,37 +35,67 @@ func cmdVerify(c *Ctx, v *Values) error {
 			"url_env", env.Name(env.APIURL), "project_env", env.Name(env.Project)))
 		return &Exit{2}
 	}
-	issueID := v.Str("id")
-	// --list・--last は実行も記録もしないので、添付を受け取っても付ける先が無い。黙って捨てずに止める
-	if (v.Bool("list") || v.Bool("last")) && (len(v.List("attach")) > 0 || v.Bool("attach_output")) {
-		return i18n.Errorf("cli.err.verify_attach_with_read")
+	if err := checkVerifyFlags(v); err != nil {
+		return err
 	}
 	// 添付は要求を送る前に全部読んで秘密の検査を通す（止まるなら、サーバに何も送らず、長い実行の前に止める）
-	// --expect-fail（着手時の赤）は実行して赤だけを記録する。読むだけの --list・--last とは組めず、添付も受け取らない
-	expectFail := v.Bool("expect_fail")
-	if expectFail && (v.Bool("list") || v.Bool("last") || len(v.List("attach")) > 0 || v.Bool("attach_output")) {
-		return i18n.Errorf("cli.err.verify_expect_fail_combo")
-	}
 	files, err := readAttachments(v.List("attach"))
 	if err != nil {
 		return err
 	}
-	attachOutput := v.Bool("attach_output")
-	path, err := c.verifyPath(issueID)
+	plan, issueID, path, err := c.fetchVerifyPlan(cl, v)
 	if err != nil {
 		return err
 	}
-	plan, err := verify.Fetch(cl, path)
+	commands := verify.Commands(plan)
+	if done, err := c.showVerifyPlan(v, plan, issueID, commands); done {
+		return err
+	}
+	run, err := c.runVerifyCommands(v, plan, issueID, commands)
 	if err != nil {
 		return err
+	}
+	defer run.close()
+	if v.Bool("expect_fail") {
+		return c.recordVerifyRed(cl, issueID, run.sha, run.dir, run.results, v.Bool("json"))
+	}
+	return c.recordVerify(cl, v, issueID, path, run, files)
+}
+
+// checkVerifyFlags は旗の組み合わせを検査する。
+func checkVerifyFlags(v *Values) error {
+	// --list・--last は実行も記録もしないので、添付を受け取っても付ける先が無い。黙って捨てずに止める
+	if (v.Bool("list") || v.Bool("last")) && (len(v.List("attach")) > 0 || v.Bool("attach_output")) {
+		return i18n.Errorf("cli.err.verify_attach_with_read")
+	}
+	// --expect-fail（着手時の赤）は実行して赤だけを記録する。読むだけの --list・--last とは組めず、添付も受け取らない
+	if v.Bool("expect_fail") && (v.Bool("list") || v.Bool("last") || len(v.List("attach")) > 0 || v.Bool("attach_output")) {
+		return i18n.Errorf("cli.err.verify_expect_fail_combo")
+	}
+	return nil
+}
+
+// fetchVerifyPlan は検証の計画を取る。サーバが返したイシューの ID が引数と違えば（別名で引いたとき）その ID に替える。
+func (c *Ctx) fetchVerifyPlan(cl *api.Client, v *Values) (plan *jsonorder.Object, issueID, path string, err error) {
+	issueID = v.Str("id")
+	if path, err = c.verifyPath(issueID); err != nil {
+		return nil, "", "", err
+	}
+	if plan, err = verify.Fetch(cl, path); err != nil {
+		return nil, "", "", err
 	}
 	if id := plan.String("id"); id != "" && id != issueID {
 		issueID = id
 		if path, err = c.verifyPath(issueID); err != nil {
-			return err
+			return nil, "", "", err
 		}
 	}
-	commands := verify.Commands(plan)
+	return plan, issueID, path, nil
+}
+
+// showVerifyPlan は、実行しない場合（検証コマンドの節が無い・--list・--last）の表示を出す。
+// 実行しないなら done が真で、cmdVerify はそのまま err を返す。
+func (c *Ctx) showVerifyPlan(v *Values, plan *jsonorder.Object, issueID string, commands []string) (done bool, err error) {
 	if len(commands) == 0 {
 		if v.Bool("json") {
 			c.PrintJSON(plan)
@@ -74,7 +104,7 @@ func cmdVerify(c *Ctx, v *Values) error {
 		} else {
 			c.Println(i18n.T(c.Lang, "cli.verify.no_commands", "id", issueID))
 		}
-		return &Exit{2}
+		return true, &Exit{2}
 	}
 	if v.Bool("list") || v.Bool("last") {
 		switch {
@@ -86,11 +116,34 @@ func cmdVerify(c *Ctx, v *Values) error {
 		default:
 			c.printVerifyLast(plan)
 		}
-		return nil
+		return true, nil
 	}
+	return false, nil
+}
+
+// verifyRun は検証コマンドを実行した結果。
+type verifyRun struct {
+	results        []verify.Result
+	sha, dir       string
+	passed, failed int
+	cached         int
+	summary        string
+	full           *os.File // --attach-output の全文の控え（無ければ nil）
+}
+
+// close は全文の控えの一時ファイルを閉じて消す。
+func (r *verifyRun) close() {
+	if r.full != nil {
+		r.full.Close()
+		os.Remove(r.full.Name())
+	}
+}
+
+// runVerifyCommands は検証コマンドを走らせ、手元に結果を出す（記録は送らない）。
+func (c *Ctx) runVerifyCommands(v *Values, plan *jsonorder.Object, issueID string, commands []string) (*verifyRun, error) {
 	timeout, total := v.Float("timeout"), v.Float("total_timeout")
 	if !(timeout > 0) || !(total > 0) {
-		return i18n.Errorf("cli.err.verify_timeout")
+		return nil, i18n.Errorf("cli.err.verify_timeout")
 	}
 
 	// 受け入れ条件の節が更新されたのに検証コマンドの節が起票時のままなら、走らせる前に注記を出す（DESIGN.md §9-3-4）
@@ -108,14 +161,14 @@ func cmdVerify(c *Ctx, v *Values) error {
 		Dir: dir, Env: verify.Env(os.Environ(), issueID),
 		Timeout: seconds(timeout), TotalTimeout: seconds(total),
 	}
+	run := &verifyRun{sha: sha, dir: dir}
 	// --attach-output: 切る前の出力の全文を一時ファイルに控える（記録の output_tail は今までどおり末尾だけ）
-	var full *os.File
-	if attachOutput {
-		if full, err = os.CreateTemp("", "looptrack-verify-*.log"); err != nil {
-			return err
+	if v.Bool("attach_output") {
+		full, err := os.CreateTemp("", "looptrack-verify-*.log")
+		if err != nil {
+			return nil, err
 		}
-		defer os.Remove(full.Name())
-		defer full.Close()
+		run.full = full
 		opts.Full = full
 	}
 	if !asJSON {
@@ -129,32 +182,36 @@ func cmdVerify(c *Ctx, v *Values) error {
 			}
 		}
 	}
-	results := verify.RunAll(commands, opts)
-	passed, failed := verify.Count(results)
-	summary := i18n.T(c.Lang, "cli.verify.passed", "passed", passed, "total", len(results))
-	if failed > 0 {
-		summary += i18n.T(c.Lang, "cli.verify.failed", "failed", failed)
+	run.results = verify.RunAll(commands, opts)
+	run.passed, run.failed = verify.Count(run.results)
+	run.summary = i18n.T(c.Lang, "cli.verify.passed", "passed", run.passed, "total", len(run.results))
+	if run.failed > 0 {
+		run.summary += i18n.T(c.Lang, "cli.verify.failed", "failed", run.failed)
 	}
 	// 結果キャッシュの印（(cached)）があったら手元にも注記を出す（記録にも残る）
-	cached := 0
-	for _, r := range results {
+	for _, r := range run.results {
 		if r.Cached {
-			cached++
+			run.cached++
 		}
 	}
-	if cached > 0 && !asJSON {
-		c.Println(i18n.T(c.Lang, "cli.verify.cached_note", "count", cached))
+	if run.cached > 0 && !asJSON {
+		c.Println(i18n.T(c.Lang, "cli.verify.cached_note", "count", run.cached))
 	}
-	if expectFail {
-		return c.recordVerifyRed(cl, issueID, sha, dir, results, asJSON)
-	}
+	return run, nil
+}
 
+// recordVerify は添付と検証の記録をサーバへ送り、結果を手元に出す。
+// 終了コードは、記録を送れなければ 1・失敗したコマンドがあれば 1・それ以外は 0。
+func (c *Ctx) recordVerify(cl *api.Client, v *Values, issueID, path string, run *verifyRun, files []attachFile) error {
+	asJSON := v.Bool("json")
+	results, sha, dir, passed, failed, summary, cached := run.results, run.sha, run.dir, run.passed, run.failed, run.summary, run.cached
+	var err error
 	var res any
 	var sendErr string
 	sent := false
 	cachedDropped := false
-	if full != nil {
-		f, err := c.outputAttachment(full, issueID)
+	if run.full != nil {
+		f, err := c.outputAttachment(run.full, issueID)
 		if err != nil {
 			return err
 		}
@@ -299,8 +356,9 @@ func (c *Ctx) recordVerifyRed(cl *api.Client, issueID, sha, dir string, results 
 	res, err := verify.Send(cl, path, verify.Body(sha, results, dir))
 	if err != nil {
 		var ae *api.Error
+		errors.As(err, &ae)
 		reason := sendErrText(c, err)
-		if errors.As(err, &ae) && ae.Status == http.StatusNotFound && ae.Code == "unknown_api" {
+		if api.IsUnknownAPI(err) {
 			reason = i18n.T(c.Lang, "cli.err.verify_red_unsupported")
 		} else if ae != nil && ae.Status == 401 {
 			reason = i18n.T(c.Lang, "cli.err.unauthorized", "message", reason, "relogin", api.Relogin(c.Lang))

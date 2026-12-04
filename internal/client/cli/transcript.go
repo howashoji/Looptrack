@@ -15,7 +15,6 @@ package cli
 
 import (
 	"encoding/json"
-	"errors"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -120,21 +119,8 @@ type trSummary struct {
 // trDo は会話記録の API を呼び、応答の本文を v に読む（v が nil なら読まない）。古いサーバ（経路が無い 404）は
 // 「このサーバは会話記録に対応していない」にする。
 func trDo(cl *api.Client, req api.Request, v any) (*api.Response, error) {
-	req.Raw = true
-	res, err := cl.Do(req)
-	if err != nil {
-		var ae *api.Error
-		if errors.As(err, &ae) && ae.Status == http.StatusNotFound && ae.Code == "unknown_api" {
-			return nil, i18n.Errorf("cli.err.transcript.unsupported")
-		}
-		return nil, err
-	}
-	if v != nil {
-		if err := json.Unmarshal(res.Raw, v); err != nil {
-			return nil, i18n.Errorf("cli.err.transcript.bad_response", "reason", err)
-		}
-	}
-	return res, nil
+	return doRaw(cl, req, v, i18n.Errorf("cli.err.transcript.unsupported"),
+		func(err error) error { return i18n.Errorf("cli.err.transcript.bad_response", "reason", err) })
 }
 
 // trID は記録の ID（正の整数）。

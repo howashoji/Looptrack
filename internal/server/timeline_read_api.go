@@ -291,8 +291,9 @@ func (s *Server) timelineMCPFeed(ctx context.Context, lang i18n.Lang, a service.
 	return text
 }
 
-// withTimelineText は文面の末尾に空行を挟んで足す（足すものが無ければそのまま）。
-func withTimelineText(text, add string) string {
+// appendParagraph は文面の末尾に空行を挟んで段落を足す（足すものが無ければそのまま）。
+// MCP の応答にタイムラインの届けと判断の依頼の届けを足すときに使う。
+func appendParagraph(text, add string) string {
 	if add == "" {
 		return text
 	}
