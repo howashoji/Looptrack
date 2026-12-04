@@ -131,6 +131,8 @@ type Server struct {
 	binds *sessionBinds
 	// baselineCache はダッシュボードの画面が読む基準値の集計の保持（baseline_cache.go）
 	baselineCache *baselineCache
+	// charts はダッシュボードのグラフ（推移とトークン）の集計の保持（dashboard_charts_web.go）
+	charts *dashboardCharts
 }
 
 // DefaultTOTPIssuer は TOTP の発行者名の既定（認証アプリに表示される）。
@@ -229,7 +231,7 @@ func New(cfg Config, db *sql.DB) (*Server, error) {
 		return nil, err
 	}
 	s := &Server{cfg: cfg, db: db, tmpl: tmpl, mux: http.NewServeMux(), svc: service.New(db, cfg.Now), hashSlot: make(chan struct{}, 2),
-		binds: newSessionBinds(cfg.Now), baselineCache: newBaselineCache(cfg.Now)}
+		binds: newSessionBinds(cfg.Now), baselineCache: newBaselineCache(cfg.Now), charts: newDashboardCharts(cfg.Now)}
 	s.svc.AttachDir = cfg.AttachDir
 	s.svc.TranscriptDir = cfg.TranscriptDir
 	if service.BlobRootsNested(cfg.AttachDir, cfg.TranscriptDir) {
@@ -356,7 +358,8 @@ func (s *Server) routes() {
 	api.HandleFunc("POST "+b+"/api/v1/projects/{slug}/timeline/{id}/withdraw", s.apiWithdrawTimelinePost)
 	api.HandleFunc("POST "+b+"/api/v1/projects/{slug}/timeline/{id}/ack", s.apiAckTimelinePost)
 	api.HandleFunc("GET "+b+"/api/v1/projects/{slug}/timeline/{id}/status", s.apiTimelinePostStatus)
-	// 判断の依頼（規則は service の decisions.go。decisions_api.go）。回答は画面のセッション（経路 web）からだけ通る
+	// 判断の依頼（規則は service の decisions.go。decisions_api.go）。回答は画面のセッション（経路 web）と、
+	// 質問のツールの答えを hook がトークンで送る経路 prompt（依頼を出したセッションからだけ）の 2 つだけが通る
 	api.HandleFunc("GET "+b+"/api/v1/projects/{slug}/decisions", s.apiListDecisions)
 	api.HandleFunc("POST "+b+"/api/v1/projects/{slug}/decisions", s.apiAskDecision)
 	api.HandleFunc("GET "+b+"/api/v1/projects/{slug}/decisions/pending", s.apiDecisionPending)
@@ -364,6 +367,7 @@ func (s *Server) routes() {
 	api.HandleFunc("GET "+b+"/api/v1/projects/{slug}/decisions/{id}", s.apiGetDecision)
 	api.HandleFunc("POST "+b+"/api/v1/projects/{slug}/decisions/{id}/withdraw", s.apiWithdrawDecision)
 	api.HandleFunc("POST "+b+"/api/v1/projects/{slug}/decisions/{id}/answer", s.apiAnswerDecision)
+	api.HandleFunc("POST "+b+"/api/v1/projects/{slug}/decisions/{id}/prompt-answer", s.apiPromptAnswerDecision)
 	api.HandleFunc("GET "+b+"/api/v1/projects/{slug}/stages", s.apiProjectStages)    // In Progress のイシューの工程の段階（stages_api.go）
 	api.HandleFunc("POST "+b+"/api/v1/projects/{slug}/vcs/facts", s.apiPostVCSFacts) // PR・CI・マージの事実の取り込み（vcs_api.go）
 	// 在席（検査と判定は service の presence.go。presence_api.go）

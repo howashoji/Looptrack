@@ -108,6 +108,7 @@ func (s *Server) renderDecisions(w http.ResponseWriter, r *http.Request, p *prin
 	if se != nil {
 		data["Error"], data["ErrorCode"] = i18n.Text(lang, se), se.Code
 	}
+	setProjectTabs(data, tabDecisions, box)
 	s.render(w, r, status, "decisions.html", data)
 }
 

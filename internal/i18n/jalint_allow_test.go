@@ -11,7 +11,7 @@ package i18n
 // 失敗メッセージにファイルごとの実測値が全部出る（節と末尾の合計の行も TestAllowListTotals が実測と突き合わせる）。
 var jaAllowed = []jaAllow{
 
-	// ── 判定に使う語（訳すと壊れる） ── 16 ファイル・合計 33 件
+	// ── 判定に使う語（訳すと壊れる） ── 17 ファイル・合計 35 件
 	{path: "internal/client/hook/core/usage.go", count: 2, reason: jaJudge, note: "createdRe・startedRe が MCP の応答から ID を拾うための語（「作成: 」「着手: 」。英語の言い方も同じ正規表現で受ける）。表示しない"},
 	{path: "internal/client/hook/loop/memoryserver.go", count: 1, reason: jaJudge, note: "handoff の成功の行を見分ける語そのもの。日本語で動く CLI の出力を読むので訳さない（英語の綴りも同じ正規表現に並べてある）"},
 	{path: "internal/client/cli/memory_access.go", count: 1, reason: jaJudge, note: "記憶のファイルの `> 要約:` の行を見分ける語そのもの。ファイルは書いた人の言語で書かれ、読む側の言語とは無関係なので訳さない"},
@@ -22,6 +22,7 @@ var jaAllowed = []jaAllow{
 	{path: "internal/client/report/blocks.go", count: 1, reason: jaJudge, note: "レポートに必ず設ける章の見出しの判定（本文 JSON を書く AI が読む SKILL.md は日本語のまま）"},
 	{path: "internal/client/report/pdf/metrics.go", count: 2, reason: jaJudge, note: "フォントが描けるか確かめる文字と、行頭禁則の文字（訳すと組版が壊れる）"},
 	{path: "internal/client/usagesnap/legacycompat.go", count: 4, reason: jaJudge, note: "会話記録の本文と突き合わせる語の正規表現（autoRE の利用制限の文面・excludeBodyRE の「このセッションはレポートの対象外」と、その前置きの「本」「この」）。記録は書かれた言語のまま読むので訳さない"},
+	{path: "internal/domain/decision.go", count: 2, reason: jaJudge, note: "判断の依頼の印「判断 #<ID>」の綴りそのもの（decisionPromptMarkRe と DecisionPromptMark）。AI が質問の文に入れ、hook がこの綴りで読んで依頼を引く。訳すと日本語で書かれた問いから依頼を引けなくなる。英語の Decision #<ID> も同じ正規表現で読む"},
 	{path: "internal/domain/heading.go", count: 6, reason: jaJudge, note: "「受け入れ条件」「検証コマンド」「変更範囲」は本文から節を取り出す見出しの綴りそのもの（AcceptanceHeading・VerifyHeading・ScopeHeading）。「触る」「触らない」は変更範囲の節の行のラベルの綴りそのもの。「なし」は空の指定の綴り（英語の none と同じ扱い）。訳して置き換えると、日本語で書かれた既存の本文から受け入れ条件・検証コマンドを取り出せなくなる。英語の別名は headingRe が同じ関数の中で足している（DESIGN §9-6）"},
 	{path: "internal/domain/leadword.go", count: 4, reason: jaJudge, note: "コメントの先頭語の綴りそのもの（leadWords の表）。SQL（store/feedback.go の LIKE。綴りは domain.LeadWordSpellings から組む）もこの綴りで引くので、訳すと未応答のフィードバックの問い合わせが黙って 0 件になる。セッション要約の印（セッション要約）も利用者と AI が本文の先頭に書く綴りなので訳さない。英語の別名は同じ表に en: true で並べてある"},
 	{path: "internal/hookio/result.go", count: 1, reason: jaJudge, note: "Copilot の Stop の差し戻しの理由に付ける印（CopilotStopMarker）。次の利用者のメッセージとして戻ってきたときに task-mode・session-scope-guard がこの印で見分ける（以前の kit の bash 版と同じ綴り）。訳すと見分けられなくなる"},
@@ -53,5 +54,5 @@ var jaAllowed = []jaAllow{
 
 	// ── 未訳（i18n.T へ移す対象。ラチェットの残高。これが減っていくのが正しい方向） ── 0 ファイル・合計 0 件
 
-	// 合計 32 ファイル・315 件（うち未訳 0 件）
+	// 合計 33 ファイル・317 件（うち未訳 0 件）
 }

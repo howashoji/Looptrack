@@ -144,7 +144,7 @@ func TestDeriveStagesSelfReported(t *testing.T) {
 }
 
 // 受け入れ条件 4 の規則: approval の依頼に Web の経路で approve_choice が回答されると設計の段を通る。別の選択肢・取り下げ・
-// Web 以外の経路・kind decision・別の段は通らない。解決案は対象のイシュー自身の kind decision の回答だけで通る。
+// 人の経路（Web と prompt）以外・kind decision・別の段は通らない。解決案は対象のイシュー自身の kind decision の回答だけで通る。
 func TestDeriveStagesApproval(t *testing.T) {
 	approved := StageDecision{Own: true, Kind: DecisionKindApproval, Stage: DecisionStageDesign, ApproveChoice: 1, HasApproveChoice: true,
 		EventID: 70, Action: DecisionActionAnswer, Choice: 1, HasChoice: true, Via: "web", At: stageAt(5)}
@@ -157,7 +157,9 @@ func TestDeriveStagesApproval(t *testing.T) {
 		"別の選択肢":        func(x *StageDecision) { x.Choice = 2 },
 		"選択肢の無い回答":     func(x *StageDecision) { x.Choice, x.HasChoice = 0, false },
 		"取り下げ":         func(x *StageDecision) { x.Action = DecisionActionWithdraw },
-		"Web 以外の経路":    func(x *StageDecision) { x.Via = "mcp" },
+		"人の経路でない mcp":  func(x *StageDecision) { x.Via = "mcp" },
+		"人の経路でない api":  func(x *StageDecision) { x.Via = "api" },
+		"人の経路でない cli":  func(x *StageDecision) { x.Via = "cli" },
 		"kind が判断":     func(x *StageDecision) { x.Kind = DecisionKindDecision },
 		"段が計画":         func(x *StageDecision) { x.Stage = DecisionStagePlan },
 		"承認の選択肢が無い":    func(x *StageDecision) { x.HasApproveChoice = false },
@@ -168,6 +170,13 @@ func TestDeriveStagesApproval(t *testing.T) {
 		if d := stageOf(t, DeriveStages(FlowFeature, FlowSourceType, StageMaterial{Decisions: []StageDecision{x}}), StageDesign); d.Passed {
 			t.Errorf("%s で設計の段を通った: %+v", name, d)
 		}
+	}
+	// 質問のツールの答えを hook が送った経路 prompt の承認も、Web と同じく設計の段に数える
+	viaPrompt := approved
+	viaPrompt.Via = "prompt"
+	if d := stageOf(t, DeriveStages(FlowFeature, FlowSourceType, StageMaterial{Decisions: []StageDecision{viaPrompt}}), StageDesign); !d.Passed ||
+		d.Evidence[0].Via != "prompt" {
+		t.Errorf("経路 prompt の承認: %+v", d)
 	}
 	// traces で指す design のイシューの承認（Own が false）も設計の段に数える
 	other := approved

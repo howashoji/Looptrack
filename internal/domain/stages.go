@@ -248,9 +248,10 @@ func stageEvidence(key string, m StageMaterial) []StageEvidence {
 	return []StageEvidence{}
 }
 
-// answeredOnWeb は Web の経路の回答か。回答は Web の経路だけが受け付けるので、ほかの経路の行は数えない（材料の取り違えへの守り）。
-func answeredOnWeb(d StageDecision) bool {
-	return d.EventID != 0 && d.Action == DecisionActionAnswer && d.Via == "web"
+// answeredByPerson は人の経路（Web の画面か、質問のツールの答えを hook が送った prompt）の回答か。回答はこの 2 つの経路だけが
+// 受け付けるので、ほかの経路の行は数えない（材料の取り違えへの守り）。
+func answeredByPerson(d StageDecision) bool {
+	return d.EventID != 0 && d.Action == DecisionActionAnswer && (d.Via == "web" || d.Via == "prompt")
 }
 
 // solutionEvidence は解決案の段: 対象のイシュー自身の kind decision の依頼への回答（どの選択肢でもよい。段の印は問わない）と、
@@ -259,7 +260,7 @@ func answeredOnWeb(d StageDecision) bool {
 func solutionEvidence(ds []StageDecision) []StageEvidence {
 	out := []StageEvidence{}
 	for _, d := range ds {
-		if d.Own && d.Kind == DecisionKindDecision && answeredOnWeb(d) {
+		if d.Own && d.Kind == DecisionKindDecision && answeredByPerson(d) {
 			out = append(out, StageEvidence{Table: StageTableDecisionEvents, ID: d.EventID, At: d.At, Via: d.Via})
 		}
 	}
@@ -274,7 +275,7 @@ func solutionEvidence(ds []StageDecision) []StageEvidence {
 func approvalEvidence(stage string, ds []StageDecision) []StageEvidence {
 	out := []StageEvidence{}
 	for _, d := range ds {
-		if d.Kind != DecisionKindApproval || d.Stage != stage || !answeredOnWeb(d) {
+		if d.Kind != DecisionKindApproval || d.Stage != stage || !answeredByPerson(d) {
 			continue
 		}
 		if d.HasChoice && d.HasApproveChoice && d.Choice == d.ApproveChoice {

@@ -4,7 +4,9 @@
     <a class="appbar-crumb" href="{{base}}/p/{{.Slug}}/">{{.Name}}</a>
     <span class="appbar-sep" aria-hidden="true">/</span>
     <span class="appbar-title">{{T .Lang "server.web.decisions.title"}}</span>
-{{template "appbar_end" .}}
+{{template "appbar_row_end" .}}
+{{template "project_tabs" .}}
+{{template "appbar_close"}}
 <main class="wide">
   <h1>{{T .Lang "server.web.decisions.h1"}}</h1>
   <p class="muted">{{T .Lang "server.web.decisions.intro"}}</p>

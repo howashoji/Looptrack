@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/howashoji/looptrack/internal/i18n"
 )
 
 // decision.requests（判断の依頼を出せるか）: 既定は false、入にできる、知らない下位のキーは拒否する。
@@ -159,6 +161,29 @@ func TestDecisionState(t *testing.T) {
 	} {
 		if got := DecisionState(tc.action, tc.expires, now); got != tc.want {
 			t.Errorf("action=%q expires=%v: %q（%q のはず）", tc.action, tc.expires, got, tc.want)
+		}
+	}
+}
+
+// 経路 prompt の印: 日英どちらの印からも ID を読み、作った印は読み戻せる。印が無い・違う ID が 2 つある問いは読まない。
+func TestDecisionPromptMark(t *testing.T) {
+	for _, lang := range []i18n.Lang{i18n.JA, i18n.EN} {
+		if id, ok := DecisionPromptMarkID("設計を承認しますか（" + DecisionPromptMark(lang, 42) + "）"); !ok || id != 42 {
+			t.Errorf("%s の印を読み戻せない: %d %v", lang, id, ok)
+		}
+	}
+	for text, want := range map[string]int64{
+		"判断 #7 設計 04 の節 3.2 を承認しますか": 7,
+		"decision #8: approve?":      8,
+		"判断#9 と 判断 #9 は同じ依頼です":       9,
+	} {
+		if id, ok := DecisionPromptMarkID(text); !ok || id != want {
+			t.Errorf("%q: %d %v", text, id, ok)
+		}
+	}
+	for _, text := range []string{"どちらの案で進めますか", "Issue #12 の件です", "判断 #1 と 判断 #2", "判断 #0", "判断 #12a"} {
+		if id, ok := DecisionPromptMarkID(text); ok {
+			t.Errorf("%q から %d を読みました", text, id)
 		}
 	}
 }

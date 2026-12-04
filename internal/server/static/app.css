@@ -77,3 +77,49 @@ ol.stages li[data-state$="unavailable"] { border-style: dashed; }
 .decision-meta dt { color: var(--muted); }
 .decision-meta dd { margin: 0; }
 .decision-rationale { font-family: inherit; white-space: pre-wrap; }
+/* ダッシュボードのグラフ（dashboard_charts_web.go が描く SVG）。色は数の文字と凡例の補いで、明暗どちらでも読める組にする */
+:root { --c0: #2f6fdf; --c1: #d97706; --c2: #0f9d74; --c3: #b42318; --c4: #7c3aed; --c5: #0891b2; --c-other: #98a2b3;
+  --st-passed: #0f9d74; --st-current: #2f6fdf; --st-pending: #d9dde5; }
+@media (prefers-color-scheme: dark) {
+  :root { --c0: #6d9ef5; --c1: #f5a524; --c2: #34d399; --c3: #f97066; --c4: #a78bfa; --c5: #22d3ee; --c-other: #667085;
+    --st-passed: #34d399; --st-current: #6d9ef5; --st-pending: #2b323c; }
+}
+ul.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; margin: 0 0 16px; padding: 0; list-style: none; }
+li.tile a { display: flex; flex-direction: column; padding: 10px 14px; border: 1px solid var(--line); border-radius: 10px;
+  color: var(--fg); text-decoration: none; background: var(--bg); }
+li.tile a:hover { border-color: var(--accent); }
+li.tile b { font-size: 24px; line-height: 1.2; }
+li.tile span { font-size: 13px; color: var(--muted); }
+.breakdown { margin: 0 0 12px; }
+.breakdown-label { margin: 0 0 4px; font-size: 13px; color: var(--muted); }
+svg.chart { display: block; width: 100%; max-width: 720px; height: auto; overflow: visible; }
+svg.chart text { fill: var(--fg); font-size: 11px; }
+svg.chart .axis { fill: var(--muted); }
+svg.chart .grid { stroke: var(--line); stroke-width: 1; }
+.seg-0 { fill: var(--c0); } .seg-1 { fill: var(--c1); } .seg-2 { fill: var(--c2); }
+.seg-3 { fill: var(--c3); } .seg-4 { fill: var(--c4); } .seg-5 { fill: var(--c5); } .seg-other { fill: var(--c-other); }
+.line { fill: none; stroke-width: 2; }
+.line-0 { stroke: var(--c0); } .line-1 { stroke: var(--c1); stroke-dasharray: 5 3; }
+.pt-0 { fill: var(--c0); } .pt-1 { fill: var(--c1); }
+svg.chart .val { font-weight: 600; }
+svg.chart .val-1 { fill: var(--c1); }
+.st-passed { fill: var(--st-passed); }
+.st-current { fill: var(--st-current); }
+.st-pending { fill: var(--st-pending); }
+.st-unavailable, .st-current-unavailable { fill: var(--bg); stroke: var(--muted); stroke-dasharray: 3 2; }
+.st-current-unavailable { stroke: var(--st-current); stroke-width: 2; }
+ul.stage-bars { margin: 0 0 8px; padding: 0; list-style: none; }
+ul.stage-bars li { margin: 6px 0; font-size: 13px; }
+.stage-bar { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; margin-top: 2px; }
+.stage-bar svg.chart { max-width: 360px; flex: 1 1 200px; }
+ul.gauges { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 12px; margin: 8px 0; padding: 0; list-style: none; }
+.gauge { text-align: center; }
+.gauge-name { margin: 0; font-size: 13px; color: var(--muted); }
+.gauge-only { font-size: 22px; font-weight: 600; margin: 8px 0; }
+.gauge-track { fill: none; stroke: var(--line); stroke-width: 12; }
+.gauge-fill { fill: none; stroke: var(--c0); stroke-width: 12; }
+svg.chart .gauge-val { font-size: 16px; font-weight: 600; }
+.tok { fill: var(--c2); }
+ul.legend { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 4px 0 8px; padding: 0; list-style: none; font-size: 13px; }
+ul.legend li { display: flex; align-items: center; gap: 4px; }
+svg.sw { width: 14px; height: 10px; }

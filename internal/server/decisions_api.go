@@ -25,9 +25,13 @@ import (
 //	                                                       （text は hook が注入する文。届けるものが無ければ空）
 //	GET  /api/v1/projects/{slug}/decisions/{id}            1 件（receipts に届いた記録。読んでも記録は残さない）
 //	POST /api/v1/projects/{slug}/decisions/{id}/withdraw   取り下げ（{note, machine_label}。依頼者本人だけ）
-//	POST /api/v1/projects/{slug}/decisions/{id}/answer     回答（{choice, note, machine_label}）。service が経路 web だけを通すので、
-//	                                                       画面のセッション（Cookie と X-CSRF-Token）からしか通らない
+//	POST /api/v1/projects/{slug}/decisions/{id}/answer     回答（{choice, note, machine_label}）。service が経路 web と prompt だけを通し、
+//	                                                       この経路は prompt にならないので、画面のセッション（Cookie と X-CSRF-Token）からしか通らない
+//	POST /api/v1/projects/{slug}/decisions/{id}/prompt-answer
+//	                                                       質問のツールで利用者が選んだ答え（{option, machine_label}）。hook がトークンで送る。
+//	                                                       経路 prompt で記録し、依頼を出したセッション・回答者本人・選択肢の文字列の一致は service が見る
 //
+// 出したときの応答（REST の prompt_howto と MCP の結果）には、AI の質問のツールで印を付けて尋ねる手順を添える（decisionPromptHowto）。
 // MCP は出す・一覧・1 件・取り下げの 4 つだけを持つ。回答は人の経路に残すので作らない。届けは hook の経路（deliver）で、
 // MCP では decision_status が依頼者のセッションから呼ばれたときに同じ届いた記録を残す。hook の無い AI に届けるため、
 // next・set_status の応答にも未届の回答と期限切れを添える（mcpDecisionDelivery）。deliver と添え書きは同じ service.DeliverDecisions を
@@ -190,7 +194,7 @@ func (s *Server) apiAskDecision(w http.ResponseWriter, r *http.Request) {
 		in.LinkBase = s.notifyLinkBase()
 		var d *service.Decision
 		if d, err = s.svc.AskDecision(r.Context(), actor(r), in); err == nil {
-			writeJSON(w, http.StatusCreated, map[string]any{"decision": toDecisionJSON(*d)})
+			writeJSON(w, http.StatusCreated, map[string]any{"decision": toDecisionJSON(*d), "prompt_howto": decisionPromptHowto(reqLang(r), d.Request.ID)})
 			return
 		}
 	}
@@ -266,6 +270,43 @@ func (s *Server) apiAnswerDecision(w http.ResponseWriter, r *http.Request) {
 	s.decisionWrite(w, r, func(ctx context.Context, a service.Actor, slug string, id int64, req decisionWriteRequest) (*service.Decision, error) {
 		return s.svc.AnswerDecision(ctx, a, service.DecisionAnswerInput{Project: slug, ID: id, Choice: req.Choice, Note: req.Note, MachineLabel: req.MachineLabel})
 	})
+}
+
+// decisionPromptAnswerRequest は経路 prompt の回答の本文（option は利用者が選んだ選択肢の文字列）。
+type decisionPromptAnswerRequest struct {
+	Option       string `json:"option"`
+	MachineLabel string `json:"machine_label,omitempty"`
+}
+
+// apiPromptAnswerDecision は POST /projects/{slug}/decisions/{id}/prompt-answer。トークンの要求だけを受け、経路を prompt にして
+// service に渡す（画面のセッションは /answer を使う）。セッション ID は X-Looptrack-Session（actor が読む）。
+func (s *Server) apiPromptAnswerDecision(w http.ResponseWriter, r *http.Request) {
+	if p := principalFrom(r.Context()); p == nil || p.Via != "api" {
+		writeError(w, http.StatusForbidden, "decision_prompt_token_only", i18n.T(reqLang(r), "server.api.err.decision_prompt_token_only"))
+		return
+	}
+	id, ok := decisionID(w, r)
+	if !ok {
+		return
+	}
+	var req decisionPromptAnswerRequest
+	if !decodeJSON(w, r, &req) {
+		return
+	}
+	a := actor(r)
+	a.Via = service.DecisionViaPrompt
+	d, err := s.svc.AnswerDecision(r.Context(), a, service.DecisionAnswerInput{Project: r.PathValue("slug"), ID: id, Option: req.Option,
+		MachineLabel: req.MachineLabel})
+	if err != nil {
+		s.serviceError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"decision": toDecisionJSON(*d)})
+}
+
+// decisionPromptHowto は依頼を出した AI への案内。質問のツールの問いに印を付け、承認する中身を問いに含めて尋ねる手順（文面は lang）。
+func decisionPromptHowto(lang i18n.Lang, id int64) string {
+	return i18n.T(lang, "server.decision.prompt_howto", "mark", domain.DecisionPromptMark(lang, id))
 }
 
 // decisionWrite は 1 件への書き込み（取り下げ・回答）の共通部分。本文は任意。
@@ -444,7 +485,8 @@ func (s *Server) addDecisionMCPTools(srv *mcp.Server, lang i18n.Lang, ro *mcp.To
 			if err != nil {
 				return nil, nil, s.toolError(c.lang, "decision_ask", err)
 			}
-			return result(i18n.T(c.lang, "server.mcp.decision.asked", "id", d.Request.ID)+"\n"+decisionBlock(c.lang, *d, s.svc.Loc),
+			return result(i18n.T(c.lang, "server.mcp.decision.asked", "id", d.Request.ID)+"\n"+decisionBlock(c.lang, *d, s.svc.Loc)+
+				"\n\n"+decisionPromptHowto(c.lang, d.Request.ID),
 				map[string]any{"decision": toDecisionJSON(*d)}), nil, nil
 		})
 

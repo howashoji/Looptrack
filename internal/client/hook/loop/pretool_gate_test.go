@@ -72,3 +72,49 @@ func TestGateApprovalGuard(t *testing.T) {
 			mk: mk("Edit", "internal/server/web.go", summary(pending)), want: wantDeny},
 	}}.run(t)
 }
+
+func wantNoDeny(t *testing.T, _ *sandbox, g got) {
+	t.Helper()
+	if g.res.Deny != "" {
+		t.Errorf("deny は出ないはず: %q%s", g.out.Stdout, g.why())
+	}
+}
+
+// ルートの隣に置いた作業ツリー（git worktree add ../sib。git の共通ディレクトリはルートと同じ）のファイルもゲートで止める
+// （projectBase が同じリポジトリの別の作業ツリーとして拾う）。対照として、別の git リポジトリと git でないディレクトリの
+// ファイルはゲートで止めず、印の無い写しでは兄弟のファイルも止めないことを同じテストで見る。
+func TestGateApprovalGuardSiblingWorktree(t *testing.T) {
+	setup := func(s *sandbox) {
+		s.git("init", "-q", s.p("proj"))
+		s.git("-C", s.p("proj"), "commit", "-q", "--allow-empty", "-m", "init")
+		s.git("-C", s.p("proj"), "worktree", "add", "-q", s.p("sib"))
+		s.git("init", "-q", s.p("other"))
+		s.mkdir("plain")
+	}
+	mk := func(tool string, parts ...string) func(*sandbox) call {
+		return func(s *sandbox) call {
+			env := csVars(s)
+			env["CLAUDE_PROJECT_DIR"] = s.p("proj")
+			in := map[string]any{"session_id": csSession, "cwd": s.p("proj"), "hook_event_name": "PreToolUse", "tool_name": tool,
+				"tool_input": map[string]any{"file_path": s.p(parts...), "old_string": "a", "new_string": "b", "content": "x"}}
+			return call{hook: "pre-tool-scope-guard", env: env, input: jsonInput(in)}
+		}
+	}
+	domainOnly := `{"touch":["internal/domain/**"],"avoid":[]}`
+	scenario{name: "兄弟の作業ツリー", setup: setup, steps: []step{
+		{name: "承認を待つ印があれば兄弟の作業ツリーへの Write を止める", do: func(s *sandbox) { csSave(s, csList(gateOwn("DEMO-0001", ""))) },
+			mk: mk("Write", "sib", "internal", "server", "web.go"), want: wantDenyHas("DEMO-0001", "design", "internal/server/web.go")},
+		{name: "Edit も止める", mk: mk("Edit", "sib", "internal", "server", "web.go"), want: wantDeny},
+		{name: "対照: ルートの下も止める", mk: mk("Write", "proj", "internal", "server", "web.go"), want: wantDeny},
+		// 別のリポジトリは別の確認（other_repo_file の ask）に回り、ゲートでは止めない
+		{name: "別の git リポジトリのファイルはゲートで止めない", mk: mk("Write", "other", "internal", "server", "web.go"),
+			want: all(wantNoDeny, wantAskHas("other"))},
+		{name: "git でないディレクトリのファイルは止めない", mk: mk("Write", "plain", "web.go"), want: wantQuiet},
+		{name: "兄弟の作業ツリーの本文の作業コピーは外す", mk: mk("Write", "sib", ".claude", ".looptrack-work", "ABC-0001.md"), want: wantQuiet},
+		{name: "兄弟の作業ツリーの .claude/settings.json は止める", mk: mk("Write", "sib", ".claude", "settings.json"), want: wantDeny},
+		{name: "印の無い写しでは兄弟のファイルを止めない", do: func(s *sandbox) { csSave(s, csList(csOwn("DEMO-0001", domainOnly))) },
+			mk: mk("Write", "sib", "internal", "server", "web.go"), want: wantNoDeny},
+		{name: "対照: 同じ写しで兄弟の範囲の中は通す", mk: mk("Write", "sib", "internal", "domain", "date.go"), want: wantQuiet},
+		{name: "対照: 同じ写しでルートの下の範囲の外は確認する", mk: mk("Write", "proj", "internal", "server", "web.go"), want: wantAsk},
+	}}.run(t)
+}

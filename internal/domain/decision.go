@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -181,4 +182,34 @@ func DecisionState(action string, expiresAt, now time.Time) string {
 		return DecisionStateExpired
 	}
 	return DecisionStatePending
+}
+
+// 経路 prompt の印。AI は質問のツール（Claude Code の AskUserQuestion）の問いの文にこの印を入れ、PostToolUse の hook は
+// 印から答えた依頼を決める。印の語は日本語と英語のどちらでも読む（問いの言語と hook の言語がずれても取りこぼさない）。
+// 印の無い問いには hook は何も送らない。
+var decisionPromptMarkRe = regexp.MustCompile(`(?i)(?:判断|decision)\s*#(\d{1,18})\b`)
+
+// DecisionPromptMark は依頼 id の印（日本語は「判断 #12」、英語は「Decision #12」）。
+func DecisionPromptMark(lang i18n.Lang, id int64) string {
+	if lang == i18n.EN {
+		return "Decision #" + strconv.FormatInt(id, 10)
+	}
+	return "判断 #" + strconv.FormatInt(id, 10)
+}
+
+// DecisionPromptMarkID は問いの文の中の印から依頼の ID を読む。印が無いときと、違う ID の印が 2 つ以上あるときは偽
+// （どの依頼への答えか決められない問いには送らない）。
+func DecisionPromptMarkID(text string) (int64, bool) {
+	var found int64
+	for _, m := range decisionPromptMarkRe.FindAllStringSubmatch(text, -1) {
+		id, err := strconv.ParseInt(m[1], 10, 64)
+		if err != nil || id <= 0 {
+			continue
+		}
+		if found != 0 && found != id {
+			return 0, false
+		}
+		found = id
+	}
+	return found, found != 0
 }

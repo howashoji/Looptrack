@@ -286,6 +286,99 @@ func TestDecisionAnswer(t *testing.T) {
 	}
 }
 
+func prompt(a Actor, session string) Actor {
+	a.Via, a.SessionID = DecisionViaPrompt, session
+	return a
+}
+
+func (e *decisionEnv) answerPrompt(a Actor, id int64, option string) (*Decision, error) {
+	return e.s.AnswerDecision(e.ctx, a, DecisionAnswerInput{Project: e.demo.Slug, ID: id, Option: option})
+}
+
+// 経路 prompt: 依頼を出したセッション・回答者本人・選択肢の文字列の一致がそろったときだけ記録し、「判断:」のコメントに経路の行が付く。
+// 拒む側（別のセッション・セッション無し・回答者でない・選択肢に無い文字列・複数の選択・空）は出来事を残さず、
+// 同じ依頼に同じテストの最後で正しく答えると記録される（対照）。
+func TestDecisionAnswerPrompt(t *testing.T) {
+	e := newDecisionEnv(t, decisionOn)
+	d := e.ask(inSession(e.editor, "sess-p"), e.askInput(e.issue.Item.ID))
+	id := d.Request.ID
+
+	for name, c := range map[string]struct {
+		a      Actor
+		option string
+		kind   Kind
+		code   string
+	}{
+		"別のセッション":   {prompt(e.editor, "sess-other"), "案 B", Forbidden, "decision_prompt_session"},
+		"セッション無し":   {prompt(e.editor, ""), "案 B", Forbidden, "decision_prompt_session"},
+		"回答者でない":    {prompt(e.editor2, "sess-p"), "案 B", Forbidden, "forbidden"},
+		"選択肢に無い文字列": {prompt(e.editor, "sess-p"), "案 C", Invalid, "decision_prompt_option"},
+		"複数の選択":     {prompt(e.editor, "sess-p"), "案 A, 案 B", Invalid, "decision_prompt_option"},
+		"前後の空白":     {prompt(e.editor, "sess-p"), " 案 B", Invalid, "decision_prompt_option"},
+		"空の答え":      {prompt(e.editor, "sess-p"), "", Invalid, "decision_prompt_option"},
+	} {
+		if _, err := e.answerPrompt(c.a, id, c.option); errKind(err) != c.kind || memErrCode(err) != c.code {
+			t.Errorf("%s: %v（code %s）", name, err, memErrCode(err))
+		}
+	}
+	if g, _ := e.s.GetDecision(e.ctx, e.editor, e.demo.Slug, id); g.State != domain.DecisionStatePending {
+		t.Fatalf("拒んだ回答で状態が変わりました: %s", g.State)
+	}
+
+	// 対照: 同じ依頼に、依頼を出したセッションから回答者本人が選択肢の文字列で答えると記録される（Choice は渡しても使わない）
+	ans, err := e.s.AnswerDecision(e.ctx, prompt(e.editor, "sess-p"), DecisionAnswerInput{Project: e.demo.Slug, ID: id, Option: "案 B", Choice: 1})
+	if err != nil || ans.State != domain.DecisionStateAnswered || ans.Request.Event == nil || ans.Request.Event.Choice != 2 ||
+		ans.Request.Event.Via != DecisionViaPrompt || ans.Request.Event.ActorSession != "sess-p" {
+		t.Fatalf("経路 prompt の回答: %+v %v", ans, err)
+	}
+	var via string
+	if err := e.admin.QueryRowContext(e.ctx, "SELECT via FROM decision_request_events WHERE request_id = ?", id).Scan(&via); err != nil || via != "prompt" {
+		t.Errorf("出来事の経路: %q %v", via, err)
+	}
+	it, err := e.s.Detail(e.ctx, e.demo, e.issue.Row.ID)
+	if err != nil || len(it.Row.Doc.Comments) == 0 {
+		t.Fatalf("イシュー: %v", err)
+	}
+	last := it.Row.Doc.Comments[len(it.Row.Doc.Comments)-1].Content
+	if domain.LeadWord(last) != domain.LeadDecision || !strings.HasPrefix(last, "判断: 2. 案 B") ||
+		!strings.Contains(last, i18n.T(i18n.JA, "service.decision.comment.via_prompt")) {
+		t.Errorf("回答のコメント: %q", last)
+	}
+	var evVia, detail string
+	if err := e.admin.QueryRowContext(e.ctx, "SELECT via, detail FROM issue_events WHERE issue_id = ? ORDER BY id DESC LIMIT 1",
+		e.issue.Row.ID).Scan(&evVia, &detail); err != nil {
+		t.Fatal(err)
+	}
+	var dm map[string]any
+	if err := json.Unmarshal([]byte(detail), &dm); err != nil {
+		t.Fatal(err)
+	}
+	if evVia != "api" || dm["decision_via"] != "prompt" || dm["decision_request"] != float64(id) {
+		t.Errorf("イシューの出来事: via=%s detail=%s", evVia, detail)
+	}
+	if _, err := e.answerPrompt(prompt(e.editor, "sess-p"), id, "案 A"); errKind(err) != Conflict {
+		t.Errorf("2 回目の回答: %v", err)
+	}
+}
+
+// 経路 api・mcp・cli（と空）からの回答は、選択肢の文字列を付けても decision_answer_web_only で拒む。
+// 同じ依頼に経路 web で答えると記録される（対照）。
+func TestDecisionAnswerOtherRoutesStillRejected(t *testing.T) {
+	e := newDecisionEnv(t, decisionOn)
+	d := e.ask(inSession(e.editor, "sess-p"), e.askInput(e.issue.Item.ID))
+	for _, via := range []string{"api", "mcp", "cli", ""} {
+		a := inSession(e.editor, "sess-p")
+		a.Via = via
+		_, err := e.s.AnswerDecision(e.ctx, a, DecisionAnswerInput{Project: e.demo.Slug, ID: d.Request.ID, Choice: 1, Option: "案 A"})
+		if errKind(err) != Forbidden || memErrCode(err) != "decision_answer_web_only" {
+			t.Errorf("経路 %q の回答: %v", via, err)
+		}
+	}
+	if _, err := e.answer(web(e.editor), d.Request.ID, 1, ""); err != nil {
+		t.Fatalf("対照の Web の回答: %v", err)
+	}
+}
+
 // コメントが拒まれたら、回答の出来事の行も残らない（同じ取引）。拒まれない回答は出来事とコメントが両方入る（対照）。
 func TestDecisionAnswerRollsBackWithComment(t *testing.T) {
 	e := newDecisionEnv(t, `{"decision":{"requests":true},"forbid_checkbox_pattern":{"env":"本番","action":"反映","ask":"依頼"}}`)
