@@ -107,6 +107,19 @@ func grantsTarget(getenv func(string) string) (*mysql.Config, error) {
 	return store.NormalizeDSN(dsn)
 }
 
+// grantsAdminConfig はアプリ用の接続設定から管理用の接続設定を作る（利用者・パスワードを替え、DB を外す）。
+// 管理用の利用者は TLS を必須にされていることがあるが、アプリ用の DSN には TLS の指定が無いことが多い。
+// 指定が無いときは preferred にする（サーバが TLS を持てば使い、持たなければ平文で続ける）。
+// 指定があればそのまま使う。アプリ用の設定は変えない。
+func grantsAdminConfig(cfg *mysql.Config, user, passwd string) *mysql.Config {
+	acfg := cfg.Clone()
+	acfg.User, acfg.Passwd, acfg.DBName = user, passwd, ""
+	if acfg.TLSConfig == "" && acfg.TLS == nil {
+		acfg.TLSConfig = "preferred"
+	}
+	return acfg
+}
+
 func grantsPrint(args []string, getenv func(string) string, stdout, stderr io.Writer, lang i18n.Lang) int {
 	fs := flag.NewFlagSet("grants print", flag.ContinueOnError)
 	fs.SetOutput(stderr)
@@ -290,8 +303,7 @@ func applyGrants(ctx context.Context, o grantsApplyOptions, stdout io.Writer, la
 		return false, nil
 	}
 
-	acfg := cfg.Clone()
-	acfg.User, acfg.Passwd, acfg.DBName = adminUser, adminPW, ""
+	acfg := grantsAdminConfig(cfg, adminUser, adminPW)
 	admin, err := sql.Open("mysql", acfg.FormatDSN())
 	if err != nil {
 		return err

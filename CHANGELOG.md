@@ -23,6 +23,24 @@ Nothing yet.
 
 まだありません。
 
+## [2.0.0-rc.2] - 2026-12-04
+
+Second release candidate for 2.0.0, relative to `v2.0.0-rc.1`. It is published
+as a pre-release, so `v1.9.1` stays the Latest release on GitHub Releases and keeps the `latest`
+tag on GHCR.
+
+### Fixed
+
+- `looptrack grants apply` can now connect as an administrative MySQL user that requires TLS. The administrative connection is built from `LOOPTRACK_DSN`, so it used plain text when that DSN had no `tls` parameter, and a user created with `REQUIRE SSL` was refused with `Error 1045`. When `LOOPTRACK_DSN` has no `tls` parameter, the administrative connection now uses `tls=preferred`: it uses TLS when the server offers it and goes on in plain text when it does not. A `tls` parameter in `LOOPTRACK_DSN` is used as it is, and the app's own connection does not change. The connection for `migrate` (`LOOPTRACK_SETUP_MIGRATE_DSN`) is the DSN you build, so add `tls=preferred` or `tls=true` to it yourself when that user requires TLS.
+
+---
+
+2.0.0 の 2 つ目のリリース候補で、`v2.0.0-rc.1` からの差分です。プレリリースとして公開するので、GitHub Releases の Latest は `v1.9.1` のままです。
+
+### 修正
+
+- `looptrack grants apply` が TLS 必須の MySQL の管理用の利用者で接続できるようにしました。管理用の接続は `LOOPTRACK_DSN` から組むので、その DSN に `tls` の指定が無いと平文で接続していました。`REQUIRE SSL` の利用者は `Error 1045` で拒まれます。いまは `LOOPTRACK_DSN` に `tls` の指定が無ければ、管理用の接続だけ `tls=preferred` を使います。サーバが TLS を持てば使い、持たなければ平文で続けます。`LOOPTRACK_DSN` に `tls` の指定があればそのまま使い、アプリ自身の接続は変わりません。`migrate` の接続先（`LOOPTRACK_SETUP_MIGRATE_DSN`）は運用者が組む DSN です。その利用者が TLS 必須なら `tls=preferred` か `tls=true` を自分で付けてください。
+
 ## [2.0.0-rc.1] - 2026-12-04
 
 First release candidate for 2.0.0. It is published as a pre-release, so
@@ -2700,7 +2718,8 @@ over MCP. MCP behind nginx no longer stalls.
 - **プロンプトを 1 つ貼るだけでリモートのサーバにつなげます。** 「AI ごとの手引き」のガイドに、Claude Code・Codex・GitHub Copilot（VS Code）・Copilot CLI 向けの貼るだけのプロンプトが加わりました。用意するもの・まだ手を動かす必要がある所・うまくいかないときに確かめることも書いています。手を動かす所は auto モードでも Claude Code で要るインストールのコマンド・認可の後の Copilot CLI の 2 回目の再起動・再起動の前の Codex でのトークンの確認です。プロンプトは `setup` のツールに `project` を渡します。Codex は 1 つの MCP の設定をプロジェクトの間で共有するためです。トークンはエージェントに決して渡しません（サインインには `looptrack issue login --browser` を使う）。
 - 新しいガイド「更新」。更新するとき何が自動で何が手作業かは、CLI（`self-update` と、更新された配布スクリプトについてのお知らせ）・サーバ（`install.sh --upgrade`、または `looptrack setup` だけで用意したサーバ）・利用者に配る looptrack のそれぞれについて説明します。
 
-[Unreleased]: https://github.com/howashoji/looptrack/compare/v2.0.0-rc.1...HEAD
+[Unreleased]: https://github.com/howashoji/looptrack/compare/v2.0.0-rc.2...HEAD
+[2.0.0-rc.2]: https://github.com/howashoji/looptrack/compare/v2.0.0-rc.1...v2.0.0-rc.2
 [2.0.0-rc.1]: https://github.com/howashoji/looptrack/releases/tag/v2.0.0-rc.1
 [1.9.1]: https://github.com/howashoji/looptrack/releases/tag/v1.9.1
 [1.9.0]: https://github.com/howashoji/looptrack/releases/tag/v1.9.0
