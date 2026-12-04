@@ -52,3 +52,4 @@ The decoder cannot be changed, so **eliminate the triggering condition (prose-be
   In that case, write what you are waiting on and who you are waiting for, and close the turn (if you are waiting on the user, write it as a question).
   False positives lead to the guard being bypassed as a matter of course, which hollows it out.
 - When you are waiting on a decision from the user (a fork), present it with a question tool (Claude Code's `AskUserQuestion`, for example) — then the declaration and the action line up.
+  After making a decision request, ask with the same question tool and put the mark `Decision #<ID>` into the question text; a hook records the answer (the steps are in the issue skill).

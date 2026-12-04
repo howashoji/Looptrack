@@ -23,7 +23,10 @@ import (
 // 出来事は依頼ごとに 1 行までで、回答と取り下げが競っても先に入った 1 行だけが残る（2 行目は一意の索引で拒まれ Conflict にする）。
 //
 // 出せるのは、プロジェクト別ルール decision.requests が入のプロジェクトの editor 以上。回答者は editor 以上の参加者で、
-// 省けば依頼者本人。回答は Web の経路で回答者の本人だけが行える（AI が自分で答えて進むのを防ぐため、CLI・MCP・API からは受けない）。
+// 省けば依頼者本人。回答は回答者の本人だけが行える。経路は Web と prompt の 2 つだけで、CLI・MCP・API の通常の経路からは受けない
+// （AI が自分で答えて進むのを防ぐため）。prompt は AI の質問のツールで利用者が選んだ答えを hook が送る経路で、依頼を出したのと
+// 同じセッションから、依頼の選択肢と同じ文字列で送られたときだけ通す。hook は AI と同じトークンで送るので、AI が API を直接
+// 叩けば作れる。止めるのはうっかりの水準（docs/server/DESIGN.md の判断の依頼の節）。
 // 回答は同じ取引で止めているイシューに「判断:」のコメントを足す。コメントが拒まれたら出来事も残さない。
 //
 // 届けは依頼を出したセッションに、まだ届けていない回答と期限切れを返す。届いた記録は種類ごとに分けて持つので、
@@ -74,12 +77,31 @@ type DecisionAskInput struct {
 }
 
 // DecisionAnswerInput は回答の入力。Choice は選んだ選択肢の番号（1 から）。選択肢に無い答えは Choice を 0 にして Note だけで返す。
+// 経路 prompt では Choice を使わず、Option（利用者が選んだ選択肢の文字列）から番号を決める。
 type DecisionAnswerInput struct {
 	Project      string
 	ID           int64
 	Choice       int
+	Option       string
 	Note         string
 	MachineLabel string
+}
+
+// DecisionViaPrompt は AI の質問のツールで利用者が答え、hook が送った回答の経路。
+const DecisionViaPrompt = "prompt"
+
+// promptChoice は経路 prompt の回答の選択肢の番号。依頼の選択肢のどれかと文字列がそのまま一致したときだけ返す
+// （選択肢に無い答え・複数の選択は記録しない）。
+func promptChoice(r store.DecisionRequest, option string) (int, bool) {
+	if option == "" {
+		return 0, false
+	}
+	for i, o := range r.Options {
+		if o == option {
+			return i + 1, true
+		}
+	}
+	return 0, false
 }
 
 // DecisionWithdrawInput は取り下げの入力。
@@ -348,16 +370,37 @@ func decisionComment(lang i18n.Lang, r store.DecisionRequest, choice int, note s
 	return text
 }
 
-// AnswerDecision は依頼に答える。Web の経路で回答者の本人だけが行える。回答の出来事と止めているイシューへの「判断:」の
+// decisionCommentPrompt は経路 prompt の回答のコメントに、経路が分かる 1 行を足す（「判断:」の行は先頭のまま）。
+func decisionCommentPrompt(lang i18n.Lang, text string) string {
+	head, rest, _ := strings.Cut(text, "\n")
+	head += "\n" + i18n.T(lang, "service.decision.comment.via_prompt")
+	if rest != "" {
+		head += "\n" + rest
+	}
+	return head
+}
+
+// AnswerDecision は依頼に答える。経路は Web か prompt で、回答者の本人だけが行える。回答の出来事と止めているイシューへの「判断:」の
 // コメントを同じ取引で入れる（コメントが拒まれたら出来事も残らない）。期限を過ぎた依頼にも答えられる。
+// prompt は依頼を出したセッションからだけ受け、選択肢の番号は in.Option の文字列から決める（in.Choice は使わない）。
 func (s *Service) AnswerDecision(ctx context.Context, a Actor, in DecisionAnswerInput) (*Decision, error) {
-	if a.Via != "web" {
+	prompt := a.Via == DecisionViaPrompt
+	if a.Via != "web" && !prompt {
 		return nil, errm(Forbidden, "decision_answer_web_only", i18n.M("service.err.decision.answer_web_only"))
+	}
+	if prompt {
+		in.Choice = 0
+		if strings.TrimSpace(a.SessionID) == "" {
+			return nil, errm(Forbidden, "decision_prompt_session", i18n.M("service.err.decision.prompt_no_session"))
+		}
+		if in.Option == "" {
+			return nil, errm(Invalid, "decision_prompt_option", i18n.M("service.err.decision.prompt_option_empty"))
+		}
 	}
 	if err := checkDecisionNote(in.Note); err != nil {
 		return nil, err
 	}
-	if in.Choice == 0 && strings.TrimSpace(in.Note) == "" {
+	if !prompt && in.Choice == 0 && strings.TrimSpace(in.Note) == "" {
 		return nil, errm(Invalid, "invalid_argument", i18n.M("service.err.decision.answer_empty"))
 	}
 	label, err := decisionAudit(a, in.MachineLabel)
@@ -379,6 +422,17 @@ func (s *Service) AnswerDecision(ctx context.Context, a Actor, in DecisionAnswer
 	if r.AnswererUserID != u.ID {
 		return nil, errm(Forbidden, "forbidden", i18n.M("service.err.decision.not_answerer", "id", r.ID))
 	}
+	if prompt {
+		// 依頼を出したセッションの質問への答えだけを受ける（別のセッションが同じトークンで送った答えは記録しない）
+		if r.RequesterSession == "" || r.RequesterSession != a.SessionID {
+			return nil, errm(Forbidden, "decision_prompt_session", i18n.M("service.err.decision.prompt_session", "id", r.ID))
+		}
+		c, ok := promptChoice(r, in.Option)
+		if !ok {
+			return nil, errm(Invalid, "decision_prompt_option", i18n.M("service.err.decision.prompt_option", "id", r.ID))
+		}
+		in.Choice = c
+	}
 	if in.Choice < 0 || in.Choice > len(r.Options) {
 		return nil, errm(Invalid, "invalid_argument", i18n.M("service.err.decision.choice", "value", in.Choice, "max", len(r.Options)))
 	}
@@ -393,7 +447,14 @@ func (s *Service) AnswerDecision(ctx context.Context, a Actor, in DecisionAnswer
 		HasChoice: in.Choice > 0, Note: in.Note, ActorUserID: u.ID, ActorLogin: u.Login, ActorMachine: label, ActorSession: a.SessionID,
 		TokenID: a.TokenID, Via: a.Via, CreatedAt: s.Now()}
 	text := decisionComment(a.Lang, r, in.Choice, in.Note)
-	_, err = s.mutate(ctx, a, p, r.IssueID, 0, func(tx *sql.Tx, doc *mdformat.Document, it domain.Issue, now string) (change, error) {
+	// コメントとイシューの出来事の経路は、要求の経路（prompt は hook がトークンで送る API）で残す。経路 prompt は判断の依頼の
+	// 出来事にだけ残し、コメントには経路が分かる文を足す（イシューの出来事とコメントの表の経路の制約は変えない）
+	ca := a
+	if prompt {
+		ca.Via = "api"
+		text = decisionCommentPrompt(a.Lang, text)
+	}
+	_, err = s.mutate(ctx, ca, p, r.IssueID, 0, func(tx *sql.Tx, doc *mdformat.Document, it domain.Issue, now string) (change, error) {
 		// 出来事を先に入れる。2 行目は一意の索引で拒まれるので、競った回答と取り下げのどちらかだけが残る。
 		// この Conflict の経路にはテストを置かない。判定が外れても 500 でうるさく落ちるので、踏んだ人がその場で気づける
 		id, err := store.InsertDecisionRequestEvent(ctx, tx, e)
@@ -411,6 +472,9 @@ func (s *Service) AnswerDecision(ctx context.Context, a Actor, in DecisionAnswer
 		}
 		detail["kind"] = domain.LeadDecision
 		detail["decision_request"] = r.ID
+		if prompt {
+			detail["decision_via"] = DecisionViaPrompt
+		}
 		return change{kind: "comment", detail: detail}, nil
 	})
 	if err != nil {

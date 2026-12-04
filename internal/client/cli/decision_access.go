@@ -8,6 +8,7 @@ import (
 	"strconv"
 
 	"github.com/howashoji/looptrack/internal/client/api"
+	"github.com/howashoji/looptrack/internal/client/jsonorder"
 )
 
 // DecisionDeliveryItem は届いた依頼 1 件（hook は使わないが、応答の形を示すために残す欄）。
@@ -20,6 +21,17 @@ type DecisionDelivery struct {
 	Answers []DecisionDeliveryItem `json:"answers"`
 	Expired []DecisionDeliveryItem `json:"expired"`
 	Text    string                 `json:"text"`
+}
+
+// DecisionPromptAnswer は質問のツールで利用者が選んだ答え（選択肢の文字列）を、依頼 id の回答として送る（経路 prompt）。
+// 依頼を出したセッションか・回答者本人か・選択肢と同じ文字列かはサーバが見る。セッション ID は要求のヘッダで送る。
+func (m *MemoryAccess) DecisionPromptAnswer(id int64, option string) error {
+	path, err := m.ctx.ProjectPath("/decisions/" + strconv.FormatInt(id, 10) + "/prompt-answer")
+	if err != nil {
+		return err
+	}
+	body := jsonorder.NewObject().Set("option", option)
+	return m.timelineDo(api.Request{Method: http.MethodPost, Path: path, Body: body}, nil)
 }
 
 // DecisionDeliver はこのセッションに未届の回答と期限切れを limit 件まで受け取る。サーバは届いた記録を先に付け、

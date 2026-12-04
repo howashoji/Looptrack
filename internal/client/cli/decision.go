@@ -2,8 +2,9 @@ package cli
 
 // 判断の依頼のサブコマンド: `looptrack decision ask|list|show|withdraw`。
 // 項目の検査（種類・選択肢の数・推奨の番号・答えが無いときの扱い・期限・秘密）と権限・回答者の解決はサーバの service の 1 か所で、
-// ここでは行わない。回答は Web の画面で回答者の本人だけが行うので、CLI は回答のコマンドを持たない。
-// 届け（回答と期限切れをセッションに渡す）も hook の経路なので持たない。
+// ここでは行わない。回答は回答者の本人だけが、AI の質問のツール（hook が経路 prompt で送る）か Web の画面で行うので、
+// CLI は回答のコマンドを持たない。届け（回答と期限切れをセッションに渡す）も hook の経路なので持たない。
+// ask は、質問のツールで尋ねる手順（サーバの prompt_howto）を依頼の後ろに出す。
 //
 //   - ask は止めているイシューと問いを位置引数で、選択肢を --option の繰り返しで受ける。期限は --ttl（いまからの長さ）か
 //     --expires-at（RFC 3339）で書く
@@ -221,6 +222,8 @@ func cmdDecisionAsk(c *Ctx, v *Values) error {
 	req.Set("machine_label", c.memLabel())
 	var res struct {
 		Decision decisionItem `json:"decision"`
+		// PromptHowto は質問のツールで尋ねる手順（サーバが要求の言語で作る。欄の無い古いサーバでは空）
+		PromptHowto string `json:"prompt_howto"`
 	}
 	raw, err := decisionDo(cl, api.Request{Method: http.MethodPost, Path: path, Body: req}, &res)
 	if err != nil {
@@ -233,6 +236,10 @@ func cmdDecisionAsk(c *Ctx, v *Values) error {
 	c.Println(i18n.T(c.Lang, "cli.decision.quote_note"))
 	c.Println("")
 	c.printDecision(res.Decision, c.decisionLoc())
+	if h := strings.TrimSpace(res.PromptHowto); h != "" {
+		c.Println("")
+		c.Println(h)
+	}
 	return nil
 }
 

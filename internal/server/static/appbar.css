@@ -54,7 +54,8 @@ button.appbar-action{background:transparent; font:inherit; font-size:13px; line-
 .appbar-action + .appbar-action{margin-left:0}
 /* 帯に並べない画面へのリンクをたたむメニュー（ボードの「その他」）。開閉は利用者メニューと同じ <details> で JS を使わない。
    見出しは画面の操作と同じ丸い枠にし、画面の操作のすぐ右（利用者メニューのすぐ左）に置く */
-.appbar-more{flex:none; position:relative}
+.appbar-more{flex:none; position:relative; margin-left:auto}
+.appbar-action ~ .appbar-more{margin-left:0}
 .appbar-more > summary{
   display:flex; align-items:center; gap:6px; list-style:none; cursor:pointer; user-select:none;
   padding:4px 12px; border:1px solid var(--ab-line); border-radius:999px; color:var(--ab-fg-2); font-size:13px; white-space:nowrap;
@@ -74,6 +75,21 @@ button.appbar-action{background:transparent; font:inherit; font-size:13px; line-
 .appbar .appbar-more-item:hover, .appbar .appbar-more-item:focus-visible{background:var(--ab-bg-2); outline:none}
 /* ヘッダの下段（ボードの絞り込み）。行の下に全幅で置く */
 .appbar-below{margin-top:2px; padding-bottom:6px}
+/* プロジェクトの画面のタブ（layout.html の project_tabs）。いまの画面は aria-current="page" で、下線と太字で見分ける
+   （色だけに頼らない）。受信箱のタブの件数は丸い印に数字で出す */
+.ptabs{display:flex; flex-wrap:wrap; gap:4px; padding-bottom:0; border-top:1px solid var(--ab-line)}
+.appbar .ptab{
+  display:inline-flex; align-items:center; gap:6px; padding:8px 12px 7px; border-bottom:3px solid transparent;
+  color:var(--ab-fg-2); font-size:13.5px; text-decoration:none; white-space:nowrap;
+}
+.appbar .ptab:hover{color:var(--ab-fg); background:var(--ab-bg-2)}
+.appbar .ptab:focus-visible{outline:2px solid var(--ab-accent); outline-offset:-2px}
+.appbar .ptab[aria-current="page"]{color:var(--ab-fg); font-weight:700; border-bottom-color:var(--ab-accent)}
+.ptab-badge{
+  min-width:20px; padding:0 6px; border-radius:999px; background:var(--ab-danger); color:var(--ab-bg);
+  font-size:12px; font-weight:700; line-height:20px; text-align:center;
+}
+.visually-hidden{position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap}
 /* ---------- ユーザー名のメニュー ---------- */
 .usermenu{flex:none; position:relative; margin-top:2px}
 .usermenu > summary{

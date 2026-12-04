@@ -70,8 +70,8 @@ func TestDashboardPage(t *testing.T) {
 	for _, lang := range []i18n.Lang{"ja", "en"} {
 		t.Run(string(lang), func(t *testing.T) {
 			_, board := l.e.get(cl, "/im/p/"+l.pr.Slug+"/", "Accept-Language", string(lang))
-			if !strings.Contains(board, `href="/im/p/`+l.pr.Slug+`/dashboard" title="`+i18n.T(lang, "server.web.board.dashboard_title")+`">`+i18n.T(lang, "server.web.board.dashboard")+`</a>`) {
-				t.Error("ボードの帯にダッシュボードへのリンクが無い")
+			if !strings.Contains(board, `href="/im/p/`+l.pr.Slug+`/dashboard" data-tab="dashboard">`+i18n.T(lang, "server.web.tabs.dashboard")+`</a>`) {
+				t.Error("ボードのタブにダッシュボードへのリンクが無い")
 			}
 			res, raw := l.e.get(cl, "/im/p/"+l.pr.Slug+"/dashboard", "Accept-Language", string(lang))
 			if res.StatusCode != http.StatusOK {
@@ -83,8 +83,8 @@ func TestDashboardPage(t *testing.T) {
 					t.Errorf("区画 %s が無い", s)
 				}
 			}
-			if !strings.Contains(page, `href="/im/p/`+l.pr.Slug+`/" title="`+i18n.T(lang, "server.web.dashboard.back_title")+`"`) {
-				t.Error("ダッシュボードからボードへ戻るリンクが無い")
+			if !strings.Contains(page, `href="/im/p/`+l.pr.Slug+`/" data-tab="board">`+i18n.T(lang, "server.web.tabs.board")+`</a>`) {
+				t.Error("ダッシュボードのタブにボードへ戻るリンクが無い")
 			}
 			if !strings.Contains(page, `href="/im/p/`+l.pr.Slug+`/presence">`+i18n.T(lang, "server.web.dashboard.sessions_link")+`</a>`) {
 				t.Error("セッションの区画に在席の画面へのリンクが無い")

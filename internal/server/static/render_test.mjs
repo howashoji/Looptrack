@@ -519,3 +519,81 @@ test("コメントの追記: 応答の secret_notice（秘密らしい文字列�
   assert.equal(res.ok, false);
   assert.match(res.error, /保存しませんでした/);
 });
+
+import { issueDecisions, hubCard, hubNeeds, hubOrder } from "./render.js";
+
+const DECISION_TEXT = {
+  decision_h3: "回答待ちの判断の依頼", decision_intro: "このイシューは次の依頼の答えを待っています。",
+  decision_link: "判断の受信箱で見る", kind_decision: "判断", kind_approval: "承認"
+};
+
+test("イシュー詳細: 回答待ちの依頼があるイシューにだけ問いと受信箱へのリンクを出す", () => {
+  const list = [
+    { id: 7, issue: "DEMO-0001", kind: "decision", question: "<b>どちらで進めますか</b>" },
+    { id: 9, issue: "demo-0001", kind: "approval", question: "設計を承認しますか" },
+    { id: 8, issue: "DEMO-0003", kind: "decision", question: "別のイシューの問い" }
+  ];
+  const html = issueDecisions(list, "DEMO-0001", "/im", "demo", DECISION_TEXT);
+  assert.match(html, /<section class="ddecision" role="status" data-issue-decisions="DEMO-0001">/);
+  assert.match(html, /<h3>回答待ちの判断の依頼<\/h3>/);
+  assert.match(html, /<li data-decision="7">判断 #7: &lt;b&gt;どちらで進めますか&lt;\/b&gt;<\/li>/);   // 値は esc を通す
+  assert.match(html, /<li data-decision="9">承認 #9: 設計を承認しますか<\/li>/);              // ID の大小は区別しない
+  assert.match(html, /<a class="ddecision-link" href="\/im\/p\/demo\/decisions">判断の受信箱で見る<\/a>/);
+  assert.doesNotMatch(html, /別のイシューの問い/);
+  // 対照: 依頼の無いイシューには欄を出さない（上で出ることを確かめた同じ一覧で）
+  assert.equal(issueDecisions(list, "DEMO-0002", "/im", "demo", DECISION_TEXT), "");
+  assert.equal(issueDecisions([], "DEMO-0001", "/im", "demo", DECISION_TEXT), "");
+  assert.equal(issueDecisions(undefined, "DEMO-0001", "/im", "demo", DECISION_TEXT), "");
+});
+
+const HUB_TEXT = { open: "未クローズ", in_progress: "進行中", ready: "着手可能", bugs: "不具合", foot: "クローズ {closed} · 更新 {updated}",
+  go: "開く →", dashboard: "ダッシュボード" };
+const hubProject = (over) => Object.assign({ slug: "demo", name: "デモ", prefix: "DEMO", description: "",
+  counts: { total: 3, open: 2, in_progress: 1, ready: 1, open_bugs: 0, closed: 1, updated: "2026-12-04 10:00",
+    by_status: { "Todo": 1, "In Progress": 1, "Done": 1 } } }, over);
+
+test("ハブのカード: プロジェクトの行からボードとダッシュボードの両方へ行ける", () => {
+  const html = hubCard(hubProject({ slug: "a b", name: "<i>デモ</i>" }), "/im", HUB_TEXT);
+  assert.match(html, /<a class="cname" href="\/im\/p\/a%20b\/">&lt;i&gt;デモ&lt;\/i&gt;<\/a>/);
+  assert.match(html, /<a class="clink" href="\/im\/p\/a%20b\/dashboard" data-link="dashboard">ダッシュボード<\/a>/);
+  // a は入れ子にしない（カードは div で、リンクは名前とダッシュボードの 2 つだけ）
+  assert.match(html, /^<div class="card" data-project="a b">/);
+  assert.equal((html.match(/<a /g) || []).length, 2);
+  assert.match(html, /<b>2<\/b>未クローズ/);
+});
+
+const HUB_NEED_TEXT = Object.assign({}, HUB_TEXT, { needs_label: "人の対応が要るもの",
+  need_decisions: "判断待ち {count} 件", need_in_review: "レビュー待ち {count} 件", need_feedback: "未応答のフィードバック {count} 件",
+  need_feedback_one: "未応答のフィードバック {count} 件" });
+
+test("ハブのカード: 対応の要るものが 1 件以上の種類だけを件数とリンクで出し、カードを目立たせる", () => {
+  const html = hubCard(hubProject({ attention: { decisions: 2, in_review: 0, feedback: 1 } }), "/im", HUB_NEED_TEXT);
+  assert.match(html, /^<div class="card needs" data-project="demo" data-needs="1">/);
+  assert.match(html, /<ul class="cneeds" aria-label="人の対応が要るもの">/);
+  assert.match(html, /<a class="clink cneed cneed-decisions" href="\/im\/p\/demo\/decisions" data-need="decisions" data-n="2">判断待ち 2 件<\/a>/);
+  assert.match(html, /<a class="clink cneed cneed-feedback" href="\/im\/p\/demo\/dashboard#feedback" data-need="feedback" data-n="1">未応答のフィードバック 1 件<\/a>/);
+  assert.doesNotMatch(html, /data-need="in_review"/); // 0 件の種類は出さない
+  const review = hubCard(hubProject({ attention: { decisions: 0, in_review: 3, feedback: 0 } }), "/im", HUB_NEED_TEXT);
+  assert.match(review, /<a class="clink cneed cneed-in_review" href="\/im\/p\/demo\/" data-need="in_review" data-n="3">レビュー待ち 3 件<\/a>/);
+  // 対照: 3 種類とも 0 件のプロジェクトと、attention の無い（読めなかった）プロジェクトは目立たせない
+  for (const p of [hubProject({ attention: { decisions: 0, in_review: 0, feedback: 0 } }), hubProject({})]) {
+    const plain = hubCard(p, "/im", HUB_NEED_TEXT);
+    assert.match(plain, /^<div class="card" data-project="demo">/);
+    assert.doesNotMatch(plain, /cneeds|data-need=/);
+  }
+  // 文面は Web での回答を促さない
+  assert.doesNotMatch(html, /Web/);
+});
+
+test("ハブの並び: 対応の要るプロジェクトを先に、それぞれの中は元の並びのまま", () => {
+  const ps = [
+    hubProject({ slug: "a", attention: { decisions: 0, in_review: 0, feedback: 0 } }),
+    hubProject({ slug: "b", attention: { decisions: 0, in_review: 1, feedback: 0 } }),
+    hubProject({ slug: "c" }),
+    hubProject({ slug: "d", attention: { decisions: 1, in_review: 0, feedback: 0 } })
+  ];
+  assert.deepEqual(hubOrder(ps, "/im").map(p => p.slug), ["b", "d", "a", "c"]);
+  assert.deepEqual(ps.map(p => p.slug), ["a", "b", "c", "d"]); // 元の配列は変えない
+  assert.deepEqual(hubNeeds(ps[0], "/im"), []);
+  assert.deepEqual(hubNeeds(ps[3], "/im").map(x => [x.key, x.n]), [["decisions", 1]]);
+});

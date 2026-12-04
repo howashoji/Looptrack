@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -236,6 +237,52 @@ func TestDecisionREST(t *testing.T) {
 	}
 	if code, _, b := ed.do("POST", wpath, nil); code != http.StatusConflict || errCode(b) != "decision_closed" {
 		t.Errorf("2 回目の取り下げ: %d %s", code, b)
+	}
+}
+
+// 経路 prompt（POST …/decisions/{id}/prompt-answer）: 出した応答に質問のツールの手順（prompt_howto）が付く。
+// トークンの要求で、依頼を出したセッション・選択肢の文字列なら 200 で経路 prompt が残る。別のセッション・選択肢に無い文字列・
+// 画面のセッションは拒む（拒む側と通す側を同じ依頼で並べる）。/answer はトークンからは今までどおり拒む。
+func TestDecisionPromptAnswerREST(t *testing.T) {
+	e := newEnv(t)
+	pr := decisionProject(t, e, "dpr", true)
+	ed := timelinePostMember(t, e, pr, "dpr-ed", "editor", "s1")
+	ed.json(http.StatusCreated, "POST", "/projects/dpr/issues", map[string]any{"title": "止められているイシュー"}, nil)
+	base := "/projects/dpr/decisions"
+	var one struct {
+		Decision    decisionJSON `json:"decision"`
+		PromptHowto string       `json:"prompt_howto"`
+	}
+	ed.json(http.StatusCreated, "POST", base, decisionAskBody("DPR-0001"), &one)
+	d := one.Decision
+	mark := "判断 #" + strconv.FormatInt(d.ID, 10)
+	if !strings.Contains(one.PromptHowto, "AskUserQuestion") || !strings.Contains(one.PromptHowto, mark) {
+		t.Errorf("prompt_howto: %q", one.PromptHowto)
+	}
+	path := fmt.Sprintf("%s/%d/prompt-answer", base, d.ID)
+
+	other := e.apiAs(mustUser(t, e, "dpr-ed"))
+	other.header["X-Looptrack-Session"] = "s-other"
+	if code, _, b := other.do("POST", path, map[string]any{"option": "案 B"}); code != http.StatusForbidden || errCode(b) != "decision_prompt_session" {
+		t.Errorf("別のセッションの回答: %d %s", code, b)
+	}
+	if code, _, b := ed.do("POST", path, map[string]any{"option": "案 C"}); code != http.StatusBadRequest || errCode(b) != "decision_prompt_option" {
+		t.Errorf("選択肢に無い答え: %d %s", code, b)
+	}
+	c, _, csrf := e.boardSession("dpr-ed", "dpr-ed-password-1", "dpr")
+	if code, body := e.formPost(c, csrf, "/api/v1"+path, map[string]any{"option": "案 B"}); code != http.StatusForbidden ||
+		fmt.Sprint(body["error"]) == "" || !strings.Contains(fmt.Sprint(body["error"]), "decision_prompt_token_only") {
+		t.Errorf("画面のセッションの prompt-answer: %d %v", code, body)
+	}
+	if code, _, b := ed.do("POST", fmt.Sprintf("%s/%d/answer", base, d.ID), map[string]any{"choice": 2}); code != http.StatusForbidden || errCode(b) != "decision_answer_web_only" {
+		t.Errorf("トークンの /answer: %d %s", code, b)
+	}
+
+	var got decisionOne
+	ed.json(http.StatusOK, "POST", path, map[string]any{"option": "案 B"}, &got)
+	if got.Decision.State != "answered" || got.Decision.Event == nil || got.Decision.Event.Choice == nil || *got.Decision.Event.Choice != 2 ||
+		got.Decision.Event.Via != "prompt" || got.Decision.Event.SessionID != "s1" {
+		t.Errorf("経路 prompt の回答: %+v %+v", got.Decision, got.Decision.Event)
 	}
 }
 

@@ -4,7 +4,7 @@
 // 値は必ず esc / attr を通して埋める（現行ビューアにあった属性値の引用符・javascript: リンクの穴を塞いだ）。
 import { esc, attr, paint, makeRenderer, assigneeLabel, matchAssignee, assignForm, feedbackTag, matchFeedback,
   newIssueForm, statusForm, commentForm, formRequest, apiErrorMessage, loadTexts, fill,
-  attachmentList, pendingList, pastedName, sendComment, localizeCommentHeading } from "./render.js";
+  attachmentList, pendingList, pastedName, sendComment, localizeCommentHeading, loadData, issueDecisions } from "./render.js";
 import { makePoller, fetchBoard, fetchBody, fetchSearch, makeBodyCache } from "./board_data.js";
 import { TYPES, PRIORITIES, browserStorage, loadPrefs, savePrefs, applyPrefs, dropStale } from "./board_prefs.js";
 
@@ -14,6 +14,8 @@ const SLUG = document.body.dataset.slug;
 // この画面の文面（サーバが <script type="application/json" id="i18n"> で返す。JS には文面を持たない）。
 const TEXT = loadTexts();
 const t = (key, kv) => fill(TEXT[key] || "", kv);
+// 回答待ちの判断の依頼（サーバが <script type="application/json" id="decisions"> で返す。画面を開いた時点の値）
+const DECISIONS = loadData("decisions", []);
 
 const STATUS_COLOR = {
   "Backlog": "#8b8f97", "Todo": "#5c9bd6", "In Progress": "#e0a52b",
@@ -313,6 +315,8 @@ function openIssue(id) {
     + (it.ready ? '<span class="tag ready">' + esc(t("ready")) + "</span>" : "")
     + '<button class="close" id="closeBtn" aria-label="' + attr(t("close")) + '">×</button></div>'
     + "<h2>" + esc(it.title) + "</h2></div>"
+    // 回答待ちの判断の依頼（画面を開いた時点の受信箱から。あるイシューだけに出す）
+    + issueDecisions(DECISIONS, it.id, BASE, SLUG, TEXT)
     + '<dl class="dmeta">'
     // 担当。editor 以上には JS を使わない変更フォームを出す（閲覧のみの原則の例外・DESIGN.md §7）
     + row(t("row_assignee"), (esc(assigneeLabel(it, TEXT)) || esc(t("unassigned")))

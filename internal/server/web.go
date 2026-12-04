@@ -235,10 +235,13 @@ func (s *Server) board(w http.ResponseWriter, r *http.Request, p *principal) {
 		http.Redirect(w, r, s.cfg.BasePath+"/p/"+pr.Slug+"/", http.StatusMovedPermanently)
 		return
 	}
-	s.render(w, r, http.StatusOK, "board.html", map[string]any{"User": p.User, "CSRF": p.Session.CSRFToken,
+	box, pending := s.boardDecisions(r.Context(), reqLang(r), p.User, pr)
+	data := map[string]any{"User": p.User, "CSRF": p.Session.CSRFToken,
 		"Base": s.cfg.BasePath, "Slug": pr.Slug, "Name": pr.Name,
 		// 起票ボタン。API の起票と同じ canWrite（editor 以上）で出し分ける。ドロワーのフォームは board の can_edit で出す
-		"CanEdit": canWrite(role)})
+		"CanEdit": canWrite(role), "PendingDecisions": pending}
+	setProjectTabs(data, tabBoard, box)
+	s.render(w, r, http.StatusOK, "board.html", data)
 }
 
 func (s *Server) notFoundPage(w http.ResponseWriter, r *http.Request, msg string) {

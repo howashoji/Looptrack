@@ -67,13 +67,23 @@ The board in the browser puts issues in a column per status. The In Review colum
 
 ![The board: columns from Backlog to Canceled, with cards marked ready, feedback or waiting](images/en/board.png)
 
-The Dashboard link on the board's bar opens the state of the loops on one page. It lists the issues in progress and ready to start, the In Review issues with how long each has waited, unanswered feedback, and the sessions with their state (working, waiting for a reply or stopped). An issue that has waited more than 48 hours gets a mark, by the same rule as `summary`. The last section shows three baseline figures for the last four completed weeks. The page only reads the records, so nothing can be changed from it.
-A Your turn section at the top lists the decision requests waiting for your answer ([Decision requests](#decision-requests)).
+Three tabs sit at the top of the project pages: Board, Dashboard and Decision inbox. The tab for the page you are on is underlined.
+Each card in the project list also has a Dashboard link.
+A project with at least one decision waiting, review waiting or unanswered feedback gets a colored frame and a count for each kind on its card, and moves to the top of the list. Each count takes you to the inbox, the board or the outside reactions section of the dashboard. Decisions waiting is counted the same way as the dashboard tile.
+The Dashboard opens the state of the loops on one page. It lists the issues in progress and ready to start, the In Review issues with how long each has waited, unanswered feedback, and the sessions with their state (working, waiting for a reply or stopped). An issue that has waited more than 48 hours gets a mark, by the same rule as `summary`. The last section shows three baseline figures for the last four completed weeks. The page only reads the records, so nothing can be changed from it.
+The At a glance section at the top shows number tiles and a breakdown of the open issues. The five tiles count decisions waiting, reviews waiting, in progress, ready to start and open bugs, and each one takes you to the inbox, the board or the matching section.
+Decisions waiting is the number of decision requests in the inbox still waiting for an answer, for everyone. The breakdown is a stacked bar of the open issues by status, type and priority.
+The next section draws issues opened and closed over the last 8 weeks as lines, plus the number still open at the end of each week. Each point carries its number, and Show the numbers in a table opens the same figures.
+After that, the Your turn section lists the decision requests waiting for your answer ([Decision requests](#decision-requests)).
+The Measurements section shows the wait time and the In Review time as gauges of the median. The right end of each gauge is the 90th percentile of the period. AI time has no distribution, so only its value is shown.
+Below it, a bar chart shows the tokens used per day in the period, counted the same way as the token report.
+The chart figures are recounted every 10 minutes. A section with no records shows a line saying so instead of a chart.
 
 ![The dashboard: your turn, in progress and ready to start, waiting for a person, outside reactions, sessions and measurements](images/en/dashboard.png)
 
 In a project with the project rule `stages.view` turned on, a Stage progress section follows Current loop ([Admin guide](server/admin.md#setting-project-rules)).
 For the top five issues in progress it shows the flow (bug, feature, documents and small fixes, or irreversible operation) and its stages (red, implement, green and so on) from left to right.
+Each row carries a progress bar with one segment per stage, and a line giving how many stages have passed and the current one. Open Show each stage in a table to read the state of each stage.
 Each stage reads passed, current, not yet, no evidence source, or current (no evidence source).
 The server derives the stages from decision answers, verify records, commits and PR, CI and merge facts, so neither an agent nor a person can mark a stage as passed by hand.
 The CI, PR and merge stages are judged only in a project that also turns on the project rule `vcs.facts`; elsewhere they show no evidence source. How the facts come in is under PR, CI and merge facts below.
@@ -344,7 +354,8 @@ An agent reads the same records with the MCP tool `issue_vcs`. The records are t
 ## Decision requests
 
 In a project with the project rule `decision.requests` turned on, an agent can stop and ask a person to decide ([Admin guide](server/admin.md#setting-project-rules)).
-The answer is given on the web, and it reaches the session that asked.
+The person usually answers the agent's question right in the prompt, and the answer reaches the session that asked.
+When the prompt is not an option, the answer is given in the web inbox.
 It suits a choice the agent should not make on its own, such as which of two designs to take.
 
 ### Asking
@@ -365,9 +376,30 @@ looptrack decision withdraw 41 --note "No longer needed"
 An agent asks with the MCP tool `decision_ask`, and reads with `decision_list` and `decision_status`.
 Only the person who asked can withdraw a request.
 
+### Answering in the prompt
+
+On Claude Code, the agent that made the request goes on to ask you with the question tool `AskUserQuestion`.
+The question carries the request's mark `Decision #<ID>` (`判断 #<ID>` in Japanese) and a summary of the design to approve, or the path to its document.
+The options are the same strings as the request's options.
+
+When you choose, the loop kit hook `post-ask-decision-answer` records the answer on the server through the `prompt` route.
+It is recorded only from the same session that made the request, only for the answerer in person, and only when the choice matches one of the options exactly.
+The blocking issue gets the same `Decision:` comment as an answer from the inbox, with one line saying it was answered in the prompt.
+The approval stage of the gates passes on this answer too.
+
+Answer in the inbox in these cases:
+
+- You want to give an answer that is not among the options
+- You chose more than one option (it matches none of them, so nothing is recorded)
+- The agent has no such hook wired, as with Codex and Copilot
+
+When the hook could not record the answer, the agent tells you so.
+
 ### Answering in the inbox
 
-Open the inbox with the "Open the decision request inbox" link in the Your turn section at the top of the dashboard, or at `/p/{slug}/decisions`.
+Open the inbox with the Decision inbox tab on the project pages, or at `/p/{slug}/decisions`. The Your turn section of the dashboard also links to it.
+While requests are waiting for an answer, the tab shows how many there are for everyone in the project.
+When you open an issue on the board and it has a request waiting for an answer, the question and a link to the inbox appear above the details.
 On the presence page and in the sessions section of the dashboard, the state of a session waiting for a reply also links to the inbox.
 
 - The inbox has two tables. Requests for you to answer come with a form; requests for others to answer are read-only.
@@ -377,7 +409,8 @@ On the presence page and in the sessions section of the dashboard, the state of 
 - The answer adds a `Decision:` (`判断:`) comment to the blocking issue, written in your language.
 
 The Your turn section shows the top five of your table, and the rest as a count with a link to the inbox.
-Answers come only from the web screen. The CLI, MCP and the API cannot answer, so an agent cannot answer its own request and move on.
+Answers come only from the prompt hook and the web screen. The CLI and MCP have no operation to answer.
+The hook sends with the same token as the agent, so an agent that called the server's API directly could still make an answer. What this stops is an agent answering its own request by slip. The design is in [DESIGN.md](../server/DESIGN.md) §9-12.
 In a project with the rule turned off, the inbox still opens with a line saying so, and the remaining requests can be answered.
 
 ### How the answer reaches the agent

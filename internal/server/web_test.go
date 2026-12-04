@@ -129,9 +129,10 @@ func TestAppBar(t *testing.T) {
 			t.Errorf("%s: 利用者管理のリンク = %v, want %v", page, got, admin)
 		}
 		// 利用者メニューはヘッダの最後の要素（右端）。後ろに続くのは行とヘッダの閉じタグだけ
-		// 行の後ろに置けるのは下段（appbar-below）だけ
+		// 行の後ろに置けるのは下段（プロジェクトの画面のタブ・ボードの絞り込み）だけ
 		if rest := strings.TrimSpace(header[j+len("</details>"):]); !strings.HasPrefix(rest, "</div>") ||
-			(strings.TrimSpace(rest[len("</div>"):]) != "" && !strings.HasPrefix(strings.TrimSpace(rest[len("</div>"):]), `<div class="filters appbar-below"`)) {
+			(strings.TrimSpace(rest[len("</div>"):]) != "" && !strings.HasPrefix(strings.TrimSpace(rest[len("</div>"):]), `<div class="filters appbar-below"`) &&
+				!strings.HasPrefix(strings.TrimSpace(rest[len("</div>"):]), `<nav class="ptabs appbar-below"`)) {
 			t.Errorf("%s: 利用者メニューの後ろに要素がある: %q", page, rest)
 		}
 		// 差し込み枠は利用者メニューより前で閉じる（メニューは差し込み枠の外・行の右端）

@@ -23,6 +23,34 @@ Nothing yet.
 
 まだありません。
 
+## [2.0.0-rc.3] - 2026-12-04
+
+Third release candidate for 2.0.0, relative to `v2.0.0-rc.2`. It is published
+as a pre-release, so `v1.9.1` stays the Latest release on GitHub Releases and keeps the `latest`
+tag on GHCR. Migration 0026 comes with it and needs no new grants.
+
+### Added
+
+- A decision request can now be answered in the prompt. On Claude Code, the agent asks with `AskUserQuestion` and puts the mark `Decision #<ID>` into the question, and the new loop kit hook `post-ask-decision-answer` records the chosen option through the `prompt` route. The server records it only from the session that made the request, only for the answerer in person, and only when the choice matches one of the options exactly. The answer passes the approval stage of the gates in the same way as an answer from the web inbox, which stays as the fallback. The answer from `decision_ask` and `looptrack decision ask` now carries these steps. Codex and Copilot are not wired, so their users answer in the web inbox. The hook sends with the agent's own token, so this stops an agent answering its own request by slip, not on purpose (see §9-12 of `docs/server/DESIGN.md`). Migration 0026 adds `prompt` to the routes allowed in `decision_request_events`.
+- The board, the dashboard and the decision inbox of a project now share the same tabs at the top of the page, and the tab for the page you are on is underlined. The Decision inbox tab shows how many requests are waiting for an answer, counted for everyone in the project, and shows nothing when there are none. The Dashboard link on the board's bar and the back link on the dashboard are replaced by these tabs.
+- When you open an issue on the board and it has a decision request waiting for an answer, the question and a link to the inbox appear above the details.
+- Each project card on the project list now has a Dashboard link next to the link to the board.
+- On the project list, a project with decisions waiting, reviews waiting or unanswered feedback now gets a colored frame and a count for each kind, and comes first. Each count links to the inbox, the board or the dashboard. The count of decisions waiting matches the dashboard tile. The project list API returns the same counts as `attention`.
+- The dashboard now draws charts. At the top are five number tiles (decisions waiting, reviews waiting, in progress, ready to start, open bugs) and stacked bars of the open issues by status, type and priority. A line chart shows issues opened and closed per week over the last 8 weeks, with the number still open at the end of each week. Each issue in Stage progress gets a progress bar, the wait time and the In Review time become gauges against the 90th percentile of the period, and a bar chart shows the tokens used per day. Every chart carries its numbers as text, the figures are recounted every 10 minutes, and nothing is loaded from outside the server.
+
+---
+
+2.0.0 の 3 つ目のリリース候補で `v2.0.0-rc.2` からの差分です。プレリリースとして公開するので、GitHub Releases の Latest は `v1.9.1` のままです。マイグレーション 0026 が入りますが、権限の追加は要りません。
+
+### 追加
+
+- 判断の依頼にプロンプトで答えられるようになりました。Claude Code では AI が `AskUserQuestion` の問いに印 `判断 #<ID>` を入れて尋ね、選んだ答えをループ kit の新しい hook `post-ask-decision-answer` が経路 `prompt` で記録します。サーバが記録するのは依頼を出したセッションから回答者本人が選択肢のどれかをそのまま選んだときだけです。ゲートの承認の段も Web の受信箱での回答と同じに通ります。受信箱は答えられないときの代わりとして残ります。`decision_ask` と `looptrack decision ask` の応答にこの手順が付きます。Codex と Copilot には配線していないので、受信箱から答えてください。hook は AI と同じトークンで送るので、止められるのはうっかりの自己回答までです（設計は `docs/server/DESIGN.md` の §9-12）。マイグレーション 0026 が `decision_request_events` の経路に `prompt` を足します。
+- プロジェクトのボード・ダッシュボード・判断の受信箱の上に、同じ形のタブを置きました。いまの画面のタブには下線が付きます。受信箱のタブには回答待ちの依頼の件数がプロジェクト全員分で出て、0 件なら出ません。ボードの帯の「ダッシュボード」とダッシュボードの「ボードへ」はこのタブに置き換えました。
+- 回答待ちの判断の依頼のあるイシューをボードで開くと、問いと受信箱へのリンクが詳細の上に出ます。
+- プロジェクトの一覧のカードに、ボードへのリンクと並べてダッシュボードへのリンクを置きました。
+- プロジェクトの一覧で、判断待ち・レビュー待ち・未応答のフィードバックが 1 件でもあるプロジェクトには色の付いた枠と種類ごとの件数が出て、先頭に並びます。件数は受信箱・ボード・ダッシュボードへのリンクです。判断待ちの数はダッシュボードのタイルと一致します。プロジェクトの一覧の API も同じ数を `attention` で返します。
+- ダッシュボードにグラフを足しました。上には判断待ち・レビュー待ち・進行中・着手可能・未解決の不具合の 5 つのタイルと、未クローズのイシューを状態・型・優先度で分けた帯グラフが出ます。直近 8 週の起票とクローズは折れ線で、週の終わりの未クローズの数も添えます。工程の進みの各行には進捗バーが付き、待ち時間と In Review の時間は期間の 90% 点に対するゲージになり、日ごとのトークン消費は棒グラフで出ます。どのグラフにも数を文字で添えていて、数は 10 分ごとに数え直します。外部からは何も読み込みません。
+
 ## [2.0.0-rc.2] - 2026-12-04
 
 Second release candidate for 2.0.0, relative to `v2.0.0-rc.1`. It is published
@@ -2718,7 +2746,8 @@ over MCP. MCP behind nginx no longer stalls.
 - **プロンプトを 1 つ貼るだけでリモートのサーバにつなげます。** 「AI ごとの手引き」のガイドに、Claude Code・Codex・GitHub Copilot（VS Code）・Copilot CLI 向けの貼るだけのプロンプトが加わりました。用意するもの・まだ手を動かす必要がある所・うまくいかないときに確かめることも書いています。手を動かす所は auto モードでも Claude Code で要るインストールのコマンド・認可の後の Copilot CLI の 2 回目の再起動・再起動の前の Codex でのトークンの確認です。プロンプトは `setup` のツールに `project` を渡します。Codex は 1 つの MCP の設定をプロジェクトの間で共有するためです。トークンはエージェントに決して渡しません（サインインには `looptrack issue login --browser` を使う）。
 - 新しいガイド「更新」。更新するとき何が自動で何が手作業かは、CLI（`self-update` と、更新された配布スクリプトについてのお知らせ）・サーバ（`install.sh --upgrade`、または `looptrack setup` だけで用意したサーバ）・利用者に配る looptrack のそれぞれについて説明します。
 
-[Unreleased]: https://github.com/howashoji/looptrack/compare/v2.0.0-rc.2...HEAD
+[Unreleased]: https://github.com/howashoji/looptrack/compare/v2.0.0-rc.3...HEAD
+[2.0.0-rc.3]: https://github.com/howashoji/looptrack/compare/v2.0.0-rc.2...v2.0.0-rc.3
 [2.0.0-rc.2]: https://github.com/howashoji/looptrack/compare/v2.0.0-rc.1...v2.0.0-rc.2
 [2.0.0-rc.1]: https://github.com/howashoji/looptrack/releases/tag/v2.0.0-rc.1
 [1.9.1]: https://github.com/howashoji/looptrack/releases/tag/v1.9.1

@@ -87,6 +87,40 @@ func TestGatePassesWithEvidence(t *testing.T) {
 	}
 }
 
+// 経路 prompt の承認（質問のツールの答えを hook が送ったもの）でも設計の段が通り、Done にできる。
+// 同じテストで、承認でない選択肢の prompt の回答では段が通らないことを確かめる（対照）。
+func TestGatePassesWithPromptApproval(t *testing.T) {
+	e := newDecisionEnv(t, gatesOn)
+	p := e.demo
+	approve := func(it *Issue, option string) {
+		t.Helper()
+		in := e.askInput(it.Item.ID)
+		in.Options = []string{"承認する", "差し戻す"}
+		in.Kind, in.Stage, in.ApproveChoice = domain.DecisionKindApproval, domain.DecisionStageDesign, intPtr(1)
+		d := e.ask(inSession(e.editor, "sess-g"), in)
+		if _, err := e.answerPrompt(prompt(e.editor, "sess-g"), d.Request.ID, option); err != nil {
+			t.Fatalf("経路 prompt の回答（%s）: %v", option, err)
+		}
+	}
+
+	rejected := e.redIssue(p, "task", redBody)
+	e.greenWithEvidence(rejected)
+	approve(rejected, "差し戻す")
+	if _, err := e.s.SetStatus(e.ctx, e.editor, p, rejected.Row.ID, "Done", "", ""); ruleOf(err) != domain.GateRule || !strings.Contains(err.Error(), "design") {
+		t.Fatalf("前提が崩れています: 差し戻しの回答で設計の段が通りました: %v", err)
+	}
+
+	task := e.redIssue(p, "task", redBody)
+	e.greenWithEvidence(task)
+	approve(task, "承認する")
+	if _, err := e.s.SetStatus(e.ctx, e.editor, p, task.Row.ID, "Done", "", ""); err != nil {
+		t.Fatalf("経路 prompt の承認と緑のそろった機能: %v", err)
+	}
+	if cur, _ := e.s.Detail(e.ctx, p, task.Row.ID); cur.Item.Status != "Done" {
+		t.Fatalf("Done になっていません: %s", cur.Item.Status)
+	}
+}
+
 // 受け入れ条件 4: 理由付きの上書きで通り、rule_override に規則 gate_stages_required として残り、基準値の集計に出る。
 // 起票を Done で行うときも同じ規則で拒み、上書きは同じく残る。
 func TestGateOverrideCountedInBaseline(t *testing.T) {

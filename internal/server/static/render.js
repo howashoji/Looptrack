@@ -480,3 +480,100 @@ export function formRequest(action, id, slug, v, t) {
   }
   return null;
 }
+
+/* ---------------- 判断の依頼（イシュー詳細） ---------------- */
+// loadData は画面に埋め込んだ JSON（<script type="application/json" id="…">）を読む。読めなければ fallback を返す。
+export function loadData(id, fallback, doc) {
+  try {
+    const el = (doc || document).getElementById(id);
+    const v = el ? JSON.parse(el.textContent) : null;
+    return v === null || v === undefined ? fallback : v;
+  } catch (err) {
+    return fallback;
+  }
+}
+
+// issueDecisions はイシュー詳細の上に出す回答待ちの判断の依頼の欄。list はボードの画面に埋め込んだ依頼
+// （{id, issue, kind, question}）。issueID の依頼が無ければ空文字を返し、欄を出さない。ID は大小を区別しない。
+export function issueDecisions(list, issueID, base, slug, t) {
+  const want = String(issueID || "").toUpperCase();
+  const mine = (list || []).filter(d => String(d.issue || "").toUpperCase() === want && want !== "");
+  if (!mine.length) return "";
+  const href = base + "/p/" + encodeURIComponent(slug) + "/decisions";
+  return '<section class="ddecision" role="status" data-issue-decisions="' + attr(issueID) + '">'
+    + "<h3>" + esc(tx(t, "decision_h3")) + "</h3>"
+    + '<p class="ddecision-intro">' + esc(tx(t, "decision_intro")) + "</p>"
+    + "<ul>" + mine.map(d => '<li data-decision="' + attr(d.id) + '">'
+      + esc(tx(t, d.kind === "approval" ? "kind_approval" : "kind_decision")) + " #" + esc(d.id) + ": " + esc(d.question) + "</li>").join("")
+    + "</ul>"
+    + '<p><a class="ddecision-link" href="' + attr(href) + '">' + esc(tx(t, "decision_link")) + "</a></p>"
+    + "</section>";
+}
+
+/* ---------------- ハブのカード ---------------- */
+const HUB_STATUS_COLOR = {
+  "Backlog": "#8b8f97", "Todo": "#5c9bd6", "In Progress": "#e0a52b",
+  "In Review": "#a26cd6", "Done": "#1f9254", "Canceled": "#8b8f97"
+};
+const HUB_ORDER = ["Backlog", "Todo", "In Progress", "In Review", "Done", "Canceled"];
+
+function hubNum(n) { return String(Number(n) || 0); }
+function hubStat(cls, n, label) {
+  return '<div class="' + attr(cls) + '"><b>' + hubNum(n) + "</b>" + esc(label) + "</div>";
+}
+
+// hubCard はハブのプロジェクト 1 件のカード。p は GET /api/v1/projects の projects の 1 件。
+// カード全体はボードへのリンク（名前のリンクを全面に広げる）で、その上にダッシュボードへのリンクを重ねる
+// （a の入れ子は HTML で許されないため）。
+// hubNeeds は人の対応が要るもの（サーバの attention。数え方はダッシュボードのタイルと同じ）の件数。
+// 1 件以上の種類だけを、リンク先と一緒に返す。attention が無い（読めなかった）ときは空。
+export function hubNeeds(p, base) {
+  const a = p.attention || {};
+  const root = base + "/p/" + encodeURIComponent(p.slug) + "/";
+  return [
+    { key: "decisions", n: a.decisions || 0, href: root + "decisions" },
+    { key: "in_review", n: a.in_review || 0, href: root },
+    { key: "feedback", n: a.feedback || 0, href: root + "dashboard#feedback" }
+  ].filter(x => x.n > 0);
+}
+
+// hubOrder は対応の要るプロジェクトを先に並べる（それぞれの中ではサーバの並びのまま）。元の配列は変えない。
+export function hubOrder(projects, base) {
+  const needs = [], rest = [];
+  for (const p of projects || []) (hubNeeds(p, base || "").length ? needs : rest).push(p);
+  return needs.concat(rest);
+}
+
+export function hubCard(p, base, t) {
+  const c = p.counts || {};
+  const needs = hubNeeds(p, base);
+  const total = c.total || 1;
+  const bar = HUB_ORDER.map(s => {
+    const n = (c.by_status || {})[s] || 0;
+    if (!n) return "";
+    return '<i data-w="' + (n * 100 / total) + '" data-color="' + attr(HUB_STATUS_COLOR[s] || "#8b8f97")
+      + '" title="' + attr(s + ": " + n) + '"></i>';
+  }).join("");
+  const root = base + "/p/" + encodeURIComponent(p.slug) + "/";
+  const needsHTML = needs.length
+    ? '<ul class="cneeds" aria-label="' + attr(tx(t, "needs_label")) + '">' + needs.map(x =>
+      '<li><a class="clink cneed cneed-' + attr(x.key) + '" href="' + attr(x.href) + '" data-need="' + attr(x.key) + '" data-n="' + x.n + '">'
+      + esc(countText(t, "need_" + x.key, x.n, { count: hubNum(x.n) })) + "</a></li>").join("") + "</ul>"
+    : "";
+  return '<div class="card' + (needs.length ? " needs" : "") + '" data-project="' + attr(p.slug) + '"' + (needs.length ? ' data-needs="1"' : "") + ">"
+    + '<div class="ctop"><a class="cname" href="' + attr(root) + '">' + esc(p.name) + "</a>"
+    + '<span class="cpre">' + esc(p.prefix) + "-nnnn</span></div>"
+    + needsHTML
+    + (p.description ? '<p class="cdesc">' + esc(p.description) + "</p>" : "")
+    + '<div class="bar">' + bar + "</div>"
+    + '<div class="stats">'
+    + hubStat("", c.open, tx(t, "open"))
+    + hubStat("warn", c.in_progress, tx(t, "in_progress"))
+    + hubStat("ok", c.ready, tx(t, "ready"))
+    + hubStat("bug", c.open_bugs, tx(t, "bugs"))
+    + "</div>"
+    + '<div class="cfoot"><span>' + esc(tx(t, "foot", { closed: hubNum(c.closed), updated: c.updated || "—" }))
+    + '</span><span class="clinks"><a class="clink" href="' + attr(root + "dashboard") + '" data-link="dashboard">' + esc(tx(t, "dashboard")) + "</a>"
+    + '<span class="go">' + esc(tx(t, "go")) + "</span></span></div>"
+    + "</div>";
+}

@@ -1,6 +1,7 @@
 package server
 
 import (
+	"html/template"
 	"net/http"
 	"strconv"
 	"time"
@@ -42,6 +43,9 @@ type dashboardStage struct {
 type dashboardStageRow struct {
 	ID, Title, Flow string
 	Stages          []dashboardStage
+	// Bar は段ごとに区切った進捗バー、Progress は通った段の数といまの段の文（段が無ければどちらも空）
+	Bar      template.HTML
+	Progress string
 }
 
 // dashboardStageRows は進行中の一覧の上位（top の並びのまま）に、service が導いた段階を当てて画面の行にする。
@@ -59,6 +63,7 @@ func dashboardStageRows(lang i18n.Lang, top []issueJSON, list []service.IssueSta
 			row.Stages = append(row.Stages, dashboardStage{s.Key, state,
 				i18n.T(lang, "server.web.dashboard.stage_cell", "stage", dashboardStageName(lang, s.Key), "state", text)})
 		}
+		row.Bar, row.Progress = dashboardStageBar(lang, row)
 		out = append(out, row)
 	}
 	return out
@@ -206,6 +211,20 @@ func (s *Server) dashboardPage(w http.ResponseWriter, r *http.Request, p *princi
 		"Review": review, "StaleHours": int(reviewStaleAfter / time.Hour),
 		"Feedback": fbRows, "FeedbackCount": fb.Count, "FeedbackIssues": fb.IssueCount, "FeedbackMore": fb.IssueCount - len(fb.Issues),
 		"Sessions": sessions, "Minutes": int(service.PresenceActive / time.Minute), "Hours": int(service.PresenceStopWindow / time.Hour)}
+	if decisionsError {
+		box = nil
+	}
+	setProjectTabs(data, tabDashboard, box)
+	// 上部の数字のタイルと未クローズの内訳（判断待ちとレビュー待ちの数え方は service.ProjectAttention）
+	// 判断の依頼が読めなくても画面は返し、判断待ちのタイルだけを「取得できません」にする（区画 decisions と同じ扱い）
+	att, err := s.svc.ProjectAttention(ctx, pr, set)
+	if err != nil {
+		s.cfg.Logger.Warn("dashboard attention", "project", pr.Slug, "err", err)
+	}
+	c := counts(set)
+	data["Tiles"] = dashboardTiles(lang, s.cfg.BasePath, pr.Slug, att, err != nil, len(inProgress), len(ready), c.OpenBugs)
+	data["Breakdowns"] = dashboardBreakdowns(lang, set)
+	data["TrendWeeks"] = dashboardTrendWeeks
 	b, from, to, err := s.cachedBaseline(ctx, pr)
 	if err != nil {
 		s.cfg.Logger.Warn("dashboard baseline", "project", pr.Slug, "err", err)
@@ -225,6 +244,9 @@ func (s *Server) dashboardPage(w http.ResponseWriter, r *http.Request, p *princi
 			}
 		}
 		data["Period"], data["Metrics"], data["MetricsEmpty"] = baselinePeriodText(lang, from, to, s.svc.Loc), metrics, empty
+		data["Gauges"] = dashboardGauges(lang, b)
 	}
+	// 推移とトークン（トークンは実測と同じ期間）。どちらも読めなくても画面は返し、区画に取れなかったことを出す
+	s.loadDashboardCharts(ctx, lang, pr, set, from, to, data)
 	s.render(w, r, http.StatusOK, "dashboard.html", data)
 }

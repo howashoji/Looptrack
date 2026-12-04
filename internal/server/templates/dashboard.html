@@ -4,11 +4,58 @@
     <a class="appbar-crumb" href="{{base}}/p/{{.Slug}}/">{{.Name}}</a>
     <span class="appbar-sep" aria-hidden="true">/</span>
     <span class="appbar-title">{{T .Lang "server.web.dashboard.title"}}</span>
-    <a class="appbar-action" href="{{base}}/p/{{.Slug}}/" title="{{T .Lang "server.web.dashboard.back_title"}}">{{T .Lang "server.web.dashboard.back"}}</a>
-{{template "appbar_end" .}}
+{{template "appbar_row_end" .}}
+{{template "project_tabs" .}}
+{{template "appbar_close"}}
 <main class="wide">
   <h1>{{T .Lang "server.web.dashboard.h1"}}</h1>
   <p class="muted">{{T .Lang "server.web.dashboard.intro"}}</p>
+
+  <section class="panel" id="overview">
+    <h2>{{T .Lang "server.web.dashboard.overview_h2"}}</h2>
+    <ul class="tiles">
+      {{range .Tiles}}<li class="tile" data-tile="{{.Key}}"><a href="{{.Href}}">{{if .Failed}}<b data-failed>{{T $.Lang "server.web.dashboard.tile_failed"}}</b>{{else}}<b>{{.N}}</b>{{end}}<span>{{.Label}}</span></a></li>
+      {{end}}
+    </ul>
+    <h3>{{T .Lang "server.web.dashboard.breakdown_h3"}}</h3>
+    {{with .Breakdowns}}
+    {{range .}}<div class="breakdown" data-breakdown="{{.Key}}">
+      <p class="breakdown-label">{{.Label}}</p>
+      {{.Chart}}
+      <ul class="legend">{{range .Legend}}<li data-key="{{.Key}}"><svg class="sw" viewBox="0 0 10 10" aria-hidden="true"><rect class="seg {{.Class}}" width="10" height="10" rx="2"/></svg>{{.Label}} <b>{{.N}}</b></li>{{end}}</ul>
+    </div>
+    {{end}}
+    {{else}}
+    <p class="muted" data-empty="breakdown">{{T .Lang "server.web.dashboard.breakdown_none"}}</p>
+    {{end}}
+  </section>
+
+  <section class="panel" id="trend">
+    <h2>{{T .Lang "server.web.dashboard.trend_h2" "weeks" .TrendWeeks}}</h2>
+    {{if .TrendError}}
+    <p class="error">{{T .Lang "server.web.dashboard.trend_error"}}</p>
+    {{else}}{{with .Trend}}
+    <p class="muted">{{T $.Lang "server.web.dashboard.trend_note"}}</p>
+    {{if .Empty}}
+    <p class="muted" data-empty="trend">{{T $.Lang "server.web.dashboard.trend_none"}}</p>
+    {{else}}
+    <ul class="legend"><li><svg class="sw" viewBox="0 0 16 10" aria-hidden="true"><line class="line line-0" x1="0" y1="5" x2="16" y2="5"/></svg>{{T $.Lang "server.web.dashboard.trend_created"}}</li><li><svg class="sw" viewBox="0 0 16 10" aria-hidden="true"><line class="line line-1" x1="0" y1="5" x2="16" y2="5"/></svg>{{T $.Lang "server.web.dashboard.trend_closed"}}</li></ul>
+    {{.Chart}}
+    <h3>{{T $.Lang "server.web.dashboard.trend_open"}}</h3>
+    {{.OpenChart}}
+    {{end}}
+    <details>
+      <summary>{{T $.Lang "server.web.dashboard.show_numbers"}}</summary>
+      <table class="list">
+        <thead><tr><th>{{T $.Lang "server.web.dashboard.th_week"}}</th><th>{{T $.Lang "server.web.dashboard.trend_created"}}</th><th>{{T $.Lang "server.web.dashboard.trend_closed"}}</th><th>{{T $.Lang "server.web.dashboard.trend_open"}}</th></tr></thead>
+        <tbody>
+        {{range .Rows}}<tr data-week="{{.Week}}"><td>{{.Week}}</td><td>{{.Created}}</td><td>{{.Closed}}</td><td>{{.Open}}</td></tr>
+        {{end}}
+        </tbody>
+      </table>
+    </details>
+    {{end}}{{end}}
+  </section>
 
   <section class="panel" id="decisions" data-decisions-dashboard>
     <h2>{{T .Lang "server.web.dashboard.decisions_h2"}}</h2>
@@ -70,6 +117,13 @@
     {{else}}
     <p class="muted">{{T .Lang "server.web.dashboard.stages_intro" "count" .Top}}</p>
     {{with .Stages}}
+    <ul class="stage-bars">
+      {{range .}}<li data-stage-bar="{{.ID}}"><a href="{{base}}/p/{{$.Slug}}/#{{.ID}}">{{.ID}}</a> <span class="name">{{.Title}}</span>
+        {{if .Bar}}<div class="stage-bar">{{.Bar}}<span class="muted">{{.Progress}}</span></div>{{else}}<span class="muted">{{T $.Lang "server.web.dashboard.stages_no_flow"}}</span>{{end}}</li>
+      {{end}}
+    </ul>
+    <details>
+    <summary>{{T $.Lang "server.web.dashboard.stages_table"}}</summary>
     <table class="list">
       <thead><tr><th>{{T $.Lang "server.web.dashboard.th_id"}}</th><th>{{T $.Lang "server.web.dashboard.th_title"}}</th><th>{{T $.Lang "server.web.dashboard.th_flow"}}</th><th>{{T $.Lang "server.web.dashboard.th_stages"}}</th></tr></thead>
       <tbody>
@@ -77,6 +131,7 @@
       {{end}}
       </tbody>
     </table>
+    </details>
     {{else}}
     <p class="muted">{{T .Lang "server.web.dashboard.stages_none"}}</p>
     {{end}}
@@ -142,6 +197,11 @@
     <p class="muted">{{T .Lang "server.web.dashboard.metrics_intro"}}</p>
     <p>{{T .Lang "server.web.dashboard.metrics_period" "period" .Period}}</p>
     {{if .MetricsEmpty}}<p class="muted">{{T .Lang "server.web.dashboard.metrics_none"}}</p>{{end}}
+    <p class="muted">{{T .Lang "server.web.dashboard.gauge_note"}}</p>
+    <ul class="gauges">
+      {{range .Gauges}}<li class="gauge"><p class="gauge-name">{{.Name}}</p>{{if .Chart}}{{.Chart}}{{else}}<p class="gauge-only"><b>{{.Value}}</b></p>{{end}}{{with .Detail}}<p class="muted">{{.}}</p>{{end}}</li>
+      {{end}}
+    </ul>
     <table class="list">
       <thead><tr><th>{{T .Lang "server.web.dashboard.th_metric"}}</th><th>{{T .Lang "server.web.dashboard.th_result"}}</th><th>{{T .Lang "server.web.dashboard.th_n"}}</th></tr></thead>
       <tbody>
@@ -149,6 +209,13 @@
       {{end}}
       </tbody>
     </table>
+    {{end}}
+    <h3>{{T .Lang "server.web.dashboard.tokens_h3"}}</h3>
+    {{with .Tokens}}
+    {{if .Error}}<p class="error">{{T $.Lang "server.web.dashboard.tokens_error"}}</p>
+    {{else if .Empty}}<p class="muted" data-empty="tokens">{{T $.Lang "server.web.dashboard.tokens_none"}}</p>
+    {{else}}<p>{{.Summary}}</p>
+    {{.Chart}}{{end}}
     {{end}}
   </section>
 </main>

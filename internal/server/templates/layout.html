@@ -81,6 +81,18 @@
 
 {{define "appbar_end"}}{{template "appbar_row_end" .}}{{template "appbar_close"}}{{end}}
 
+{{/* project_tabs はプロジェクトの画面（ボード・ダッシュボード・判断の受信箱）の上に置く同じ形のタブ。ヘッダの行の下
+     （appbar_row_end と appbar_close の間）に置く。.Tab はいまの画面（board / dashboard / decisions）、
+     .DecisionsPending は受信箱に並ぶ回答待ちの依頼の数（全員分。projectTabs が決める）。0 件ならバッジを出さない。 */}}
+{{define "project_tabs"}}
+  <nav class="ptabs appbar-below" aria-label="{{T .Lang "server.web.tabs.label"}}" data-project-tabs>
+    <a class="ptab" href="{{base}}/p/{{.Slug}}/" data-tab="board"{{if eq .Tab "board"}} aria-current="page"{{end}}>{{T .Lang "server.web.tabs.board"}}</a>
+    <a class="ptab" href="{{base}}/p/{{.Slug}}/dashboard" data-tab="dashboard"{{if eq .Tab "dashboard"}} aria-current="page"{{end}}>{{T .Lang "server.web.tabs.dashboard"}}</a>
+    <a class="ptab" href="{{base}}/p/{{.Slug}}/decisions" data-tab="decisions"{{if eq .Tab "decisions"}} aria-current="page"{{end}}>{{T .Lang "server.web.tabs.decisions"}}
+      {{- if gt .DecisionsPending 0}} <span class="ptab-badge" data-pending="{{.DecisionsPending}}" title="{{TN .Lang "server.web.tabs.pending" .DecisionsPending "count" .DecisionsPending}}">{{.DecisionsPending}}<span class="visually-hidden"> {{TN .Lang "server.web.tabs.pending" .DecisionsPending "count" .DecisionsPending}}</span></span>{{end}}</a>
+  </nav>
+{{- end}}
+
 {{/* usermenu はヘッダ右端のユーザー名と、クリックで開くメニュー（全画面共通）。
      ログアウトは CSRF が要るため、セッションの無い呼び出し（CSRF 無し）では出さない。ローカルモードでも出さない。 */}}
 {{define "usermenu"}}{{with .User}}

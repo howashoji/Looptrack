@@ -487,6 +487,8 @@ compose は compose.yaml の `environment` に `LOOPTRACK_TRANSCRIPT_DIR: /data/
   それ以外の値は 400 です。プロジェクト管理の画面は同じデータをサーバ側で組み立てます（`ListProjects` + `AllMembers`）。
 - 一覧と `GET /api/v1/projects/<slug>` の各プロジェクトには `member`（参加しているか）を付けます。`<slug>` の `role` は解決の役割です。
   管理者が viewer で参加していれば viewer、参加していなければ viewer・`member: false` になります。
+- 一覧の各プロジェクトには `attention`（人の対応が要る数）も付けます。`decisions` は回答待ちの判断の依頼（受信箱に並ぶ全員分）、`in_review` は In Review のイシュー、
+  `feedback` は未応答のフィードバックの数です。数えるのは一覧に出るプロジェクトだけで、権限の無いものは含みません。読めなかったときは `attention` を付けず、一覧は返します。
 - 権限の判定は `store.AccessibleProjects` の 1 か所で行います。画面（`/looptrack/p/<slug>/` の `can_edit`・担当の変更・レポート作成依頼）・REST
   （`resolveProject` / `resolveIssue` → `canWrite`）・MCP（同じ関数）・CLI（`LOOPTRACK_PROJECT` は REST に渡るだけ）が、すべてここの役割を使います。
   `/looptrack/admin/*` はプロジェクトの役割を見ません（利用者の役割 admin だけを見ます）。
@@ -720,6 +722,7 @@ setup の直後はプロジェクトが 0 件です。プロジェクトを作�
 | `GET /projects/{slug}/decisions/{id}` | 依頼 1 件と届いた記録（`receipts`）。読んでも記録は残さない | `decision show`・MCP `decision_status`（こちらは記録を残す） |
 | `POST /projects/{slug}/decisions/{id}/withdraw` | 取り下げ（`{note, machine_label}`・依頼者本人だけ・出来事があれば 409 `decision_closed`） | `decision withdraw`・MCP `decision_withdraw` |
 | `POST /projects/{slug}/decisions/{id}/answer` | 回答（`{choice, note, machine_label}`）。経路 web の回答者本人だけで、Bearer では 403 `decision_answer_web_only` | 受信箱の画面 |
+| `POST /projects/{slug}/decisions/{id}/prompt-answer` | 質問のツールで利用者が選んだ答え（`{option}`）。Bearer だけで、依頼を出したセッション・回答者本人・選択肢の文字列の一致のときだけ経路 `prompt` で記録する（§9-12「プロンプトでの回答」） | hook `post-ask-decision-answer` |
 | `GET /projects/{slug}/matrix` | トレース表 + 警告 2 種 | `matrix` / `index` |
 | `GET /projects/{slug}/summary` | SessionStart 用（① 進行中・ready 上位 ② In Review と滞留 ③ 未応答のフィードバック の 3 層と、トークン情報の未付与の件数・§9-3-7） | `summary` |
 | `GET /activity?ids=&since=` | ID ごとの最終更新イベント時刻 | `activity` |
@@ -4570,7 +4573,7 @@ AI 間連絡板をタイムラインに改めると決めました。2026-11-10 
 - 判断の依頼が承認する段は migration 0022 で `decision_requests` に足した列 `stage`（空・`solution`・`design`・`plan`）に持ちます。承認に当たる選択肢の番号は同じ回に足した `approve_choice` です。
   依頼を出すときに `looptrack decision ask` の `--stage` と `--approve-choice` で付けます。kind approval では `--approve-choice` が必須で、kind decision には付けられません。
   列を足す前の行は `stage` が空・`approve_choice` が NULL になり、段の証跡には数えません。表は追記専用のままで、`deploy/grants.sql` の権限は変わりません。
-- 回答は Web の経路でしか受け付けないので、ほかの経路の行は数えません。期限が切れて推奨に進んだ依頼は回答の行を作らないので数えません。取り下げた依頼も数えません。
+- 回答は `web` と `prompt` の経路でしか受け付けないので、ほかの経路の行は数えません。期限が切れて推奨に進んだ依頼は回答の行を作らないので数えません。取り下げた依頼も数えません。
 - traces で指す design のイシューから数えるのは設計・計画の承認だけです。解決案はそのイシュー自身の依頼だけを数えます。
 - PR・CI・マージの事実を根拠にしたときは、根拠に事実の出どころ `source`（`gh`・`git`・`manual`）を付けます。出どころが何でも数えます。根拠の `at` は事実を読んだ時刻（`observed_at`）です。
 - 根拠が MCP の自己申告の verify（経路が `mcp` か、記録の detail に `self_reported` がある）のときは、根拠に `self_reported: true` を付けます。数えるかどうかは変わりません。
@@ -4749,10 +4752,12 @@ SQLite でも同じ表を作ります（`migrations/sqlite/0023_issue_vcs_events
 `vcs.facts` が切のプロジェクトでは送る経路も読む経路も 422 `vcs_off` で拒みます。
 要約の CI は最後に CI を記録した head_sha の最新の行で、マージはマージの SHA を持つ `pr_merged` か `merge` の最新の行です。
 
-### 9-12. 判断の依頼（AI が問い、人が Web で答え、回答が AI に届く）
+### 9-12. 判断の依頼（AI が問い、人がプロンプトか Web で答え、回答が AI に届く）
 
 AI のセッションは人の判断が要るところで依頼を出し、回答が届くまで止まれます。
-人は Web の受信箱で答え、回答は hook の注入と MCP の応答で依頼を出したセッションに届きます。
+人は作業中のプロンプトで AI の質問に答えるのが基本です。答えは hook が経路 `prompt` で記録します（下の「プロンプトでの回答」）。
+Web の受信箱は質問の仕組みが無いときや選択肢に無い答えを返すときの代わりとして残します。
+回答は hook の注入と MCP の応答で依頼を出したセッションに届きます。
 依頼を出せるのはプロジェクト別ルール `decision.requests`（既定は切。§9-1）が入のプロジェクトだけです。
 項目の検査は `internal/domain/decision.go` に置きます。権限・回答の経路・状態・届け先は `internal/service/decisions.go` の 1 か所です。
 REST・MCP・CLI・Web のハンドラはここの関数を呼ぶだけです。
@@ -4779,12 +4784,34 @@ REST・MCP・CLI・Web のハンドラはここの関数を呼ぶだけです。
 
 - 出せる人: editor 以上。止めているセッションと届け先は出したときの `X-Looptrack-Session` で決まります。
 - 取り下げ: 依頼者本人だけ
-- 回答は経路 web の回答者本人だけが行えます。CLI・MCP・API からの回答は 403 `decision_answer_web_only` で拒みます。AI が自分の依頼に自分で答えて進むのを防ぐためです。
+- 回答は回答者本人だけが行えます。受け付ける経路は `prompt` と `web` の 2 つです。CLI・MCP・API の通常の経路からの回答は 403 `decision_answer_web_only` で拒みます。AI が自分の依頼に自分で答えて進むのを防ぐためです。MCP と CLI には回答の操作を持たせません。
 - 役割は操作した時点で見ます。依頼の後に viewer に下げられた回答者は答えられません。
 - 回答は同じ取引で、止めているイシューに先頭「判断:」（英語は `Decision:`）のコメントを足します。文面は回答者の言語です。コメントが拒まれたら出来事も残りません。
 - 状態は `pending`（待ち）・`answered`（回答済み）・`withdrawn`（取り下げ）・`expired`（期限切れ）の 4 つで、出来事と読む時点の時刻から引きます。行は書き換えません。
 - 出来事は依頼ごとに 1 行までです。回答と取り下げが競えば先に入った 1 行だけが残り、2 行目は 409 `decision_closed` になります。
 - 期限を過ぎた依頼にも答えられます。
+
+#### プロンプトでの回答（経路 prompt）
+
+依頼を出した AI はまず質問のツールで利用者に尋ねます。Claude Code では `AskUserQuestion` を使います。
+手順の文面は i18n のキー `server.decision.prompt_howto` です。依頼を出したときの応答に付きます（REST の `prompt_howto`・MCP の `decision_ask` の結果・CLI の `decision ask` の出力）。
+kit の skill `issue` と rules の `output-discipline.md` にも同じ手順を書きます。
+
+- 問いの文に依頼の印 `判断 #<ID>`（英語は `Decision #<ID>`）を入れます。印を読むのは `domain.DecisionPromptMarkID` の 1 か所です。日英のどちらの語でも当たります。違う ID の印が 2 つある問いは読みません。
+- 問いには承認してほしい設計の要約か文書のパスを書きます。依頼の文面は問いと選択肢だけなので、承認する中身を利用者がその場で読めるようにするためです。
+- 選択肢の label は依頼の選択肢と同じ文字列です。
+- kit/loop の hook `post-ask-decision-answer`（PostToolUse・matcher `AskUserQuestion`）が、印の付いた問いへの答えを `POST …/decisions/{id}/prompt-answer`（`{option}`）で送ります。印の無い質問では何も送りません。
+- hook が読むのは `tool_response.answers`（問いの文から選んだ label への対応）です。形は Claude Code の公開文書（hooks の PostToolUse と AskUserQuestion）と会話記録の実物で確かめてあります。複数選択の答えは label をカンマでつなぐので、どの選択肢とも一致せず記録されません。
+- サーバが記録するのは次の 4 つがそろったときだけです。トークンの要求であること・`X-Looptrack-Session` が依頼の `requester_session` と同じであること・回答者本人であること・選んだ文字列が選択肢のどれかとそのまま一致することです。拒む理由は 403 `decision_prompt_token_only`・403 `decision_prompt_session`・403 `forbidden`・400 `decision_prompt_option` です。
+- 記録の `decision_request_events.via` は `prompt` です。止めているイシューの「判断:」のコメントには、経路を示す 1 行（`service.decision.comment.via_prompt`）が付きます。コメントとイシューの出来事の経路は要求どおり `api` で、出来事の `detail` に `decision_via: "prompt"` を残します。
+- 工程の段（§9-10）は `web` と `prompt` の回答を同じに数えます。`gates.enforce` のプロジェクトでもプロンプトの承認で承認の段が通ります。
+- hook は結果を 1 行で文脈に入れます。拒まれたときは利用者に Web の受信箱から答えてもらうよう AI に伝えます。
+- Codex と Copilot には配線しません。`AskUserQuestion` に当たる質問のツールとその答えを受け取る PostToolUse を確かめていないからです。これらの AI では利用者が Web の受信箱から答えます。
+
+限界: hook は AI と同じアクセストークンで送ります。だから AI がトークンで `prompt-answer` を直接叩けば、利用者が答えていない回答を経路 `prompt` で作れます。
+Claude Code の PreToolUse の hook が `updatedInput` に `answers` を入れた質問も、人が答えたものと区別できません。
+守れるのは別のセッションからの答え・回答者でない人の答え・選択肢に無い答えの記録までです。hook のガードと同じくうっかりを止める水準にとどまります。
+AI が答えを作れないことを保証したいプロジェクトでは、回答を Web の受信箱だけで受けるかを運用で決めます。
 
 #### 受信箱（Web）
 
@@ -4827,16 +4854,17 @@ REST・MCP・CLI・Web のハンドラはここの関数を呼ぶだけです。
 届いた記録は `GET …/decisions/{id}` と `decision_status` の結果の `decision.receipts` で読めます。要素は `session_id`・`kind`・`created_at` です。届いていなければ空の配列になります。
 一覧と pending と deliver の要素には載りません。
 
-#### 記録（マイグレーション 0021・0022）
+#### 記録（マイグレーション 0021・0022・0026）
 
 | 表 | 内容 |
 | -- | -- |
 | `decision_requests` | 依頼の変わらない部分（項目・回答者・依頼者・出した端末とセッション・経路）。0022 で `stage` と `approve_choice` を足しました |
-| `decision_request_events` | 回答（`answer`）と取り下げ（`withdraw`）。依頼ごとに 1 行まで（`uk_decision_request_events_request`） |
+| `decision_request_events` | 回答（`answer`）と取り下げ（`withdraw`）。依頼ごとに 1 行まで（`uk_decision_request_events_request`）。0026 で経路の CHECK に `prompt` を足しました |
 | `decision_request_receipts` | 届いた記録。主キーは（`request_id`・`user_id`・`session_id`・`kind`） |
 
 3 つとも追記専用です。`deploy/grants.sql` はアプリ用の DB ユーザーに SELECT・INSERT だけを与えます。
 SQLite でも同じ表を作ります（`migrations/sqlite/0021_decision_requests.sql`・`0022_decision_request_stages.sql`）。
+SQLite は CHECK を後から変えられないので、0026 は `decision_request_events` を作り直して追記専用のトリガーも張り直します（`migrations/sqlite/0026_decision_prompt_answers.sql`）。
 
 #### 人への知らせ（Webhook・マイグレーション 0025）
 

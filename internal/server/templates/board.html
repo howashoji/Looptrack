@@ -22,8 +22,7 @@
       </div>
     </div>
     {{if .CanEdit}}<button type="button" class="appbar-action" id="newIssue" title="{{T .Lang "server.web.board.new_title"}}">{{T .Lang "server.web.board.new"}}</button>{{end}}
-    <a class="appbar-action" href="{{base}}/p/{{.Slug}}/dashboard" title="{{T .Lang "server.web.board.dashboard_title"}}">{{T .Lang "server.web.board.dashboard"}}</a>
-    {{/* 帯に並べるのは起票とダッシュボードだけにし、ほかの画面へのリンクは「その他」にたたむ（幅 1280 で帯が 2 段に折り返し、
+    {{/* 帯に並べるのは起票だけにし（ダッシュボードと受信箱はヘッダの下のタブ）、ほかの画面へのリンクは「その他」にたたむ（幅 1280 で帯が 2 段に折り返し、
          プロジェクト名の下の件数と時刻が省略されたため）。開閉は利用者メニューと同じ details で、JS は使わない。 */}}
     <details class="appbar-more">
       <summary>{{T .Lang "server.web.board.more"}}</summary>
@@ -36,6 +35,7 @@
       </div>
     </details>
 {{template "appbar_row_end" .}}
+{{template "project_tabs" .}}
   <div class="filters appbar-below" id="filters"></div>
 {{template "appbar_close"}}
 <div class="load-error" id="loadError" role="alert" hidden></div>
@@ -165,8 +165,15 @@
   "att_sent": "{{T .Lang "server.web.board.att_sent"}}",
   "att_sending": "{{T .Lang "server.web.board.att_sending"}}",
   "att_upload_failed": "{{T .Lang "server.web.board.att_upload_failed"}}",
-  "att_empty": "{{T .Lang "server.web.board.att_empty"}}"
+  "att_empty": "{{T .Lang "server.web.board.att_empty"}}",
+  "decision_h3": "{{T .Lang "server.web.board.decision_h3"}}",
+  "decision_intro": "{{T .Lang "server.web.board.decision_intro"}}",
+  "decision_link": "{{T .Lang "server.web.board.decision_link"}}",
+  "kind_decision": "{{T .Lang "server.web.decisions.kind_decision"}}",
+  "kind_approval": "{{T .Lang "server.web.decisions.kind_approval"}}"
 }</script>
+{{/* 回答待ちの判断の依頼（受信箱に並ぶもの。画面を開いた時点の値）。イシュー詳細が、そのイシューの依頼の問いと受信箱へのリンクを出す。 */}}
+<script type="application/json" id="decisions">{{.PendingDecisions}}</script>
 <script type="module" src="{{base}}/static/board.js"></script>
 </body>
 </html>{{end}}

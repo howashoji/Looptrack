@@ -61,6 +61,14 @@ looptrack issue next              # the next turn
   `close <ID> --comment "Decision: …"`, and on a `Changes requested:` run `status <ID> Todo --comment "Changes requested: …"`
 - When there is no user, or no answer, leave it In Review and go on to the next `next` (do not chase it). List them with `list --status "In Review"`
 
+### Getting a decision request answered in the prompt
+
+- Once you make a decision request (`looptrack decision ask`, or `decision_ask` over MCP), ask your user with your question tool first. On Claude Code that is `AskUserQuestion`
+- Put the request's mark `Decision #<ID>` into the question text as it is, along with a summary of the design to approve or the path of the document. Make each option label the same text as an option of the request
+- When your user answers, a hook records the answer and a `Decision:` comment lands on the issue. Ask from the same session that made the request; an answer from another session is not recorded
+- Without a question tool or the hook, or for an answer outside the options, ask your user to answer from the web inbox
+- Never call the answer API yourself. Your user is the one who answers
+
 ### Reactions from outside
 
 - When the user passes on a reaction from a participant, a tester or a user of the product (an impression, a defect report, a request), comment on the issue it belongs to

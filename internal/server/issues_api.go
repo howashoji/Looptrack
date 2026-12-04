@@ -306,6 +306,14 @@ type projectSummaryJSON struct {
 	Counter int             `json:"counter"`
 	Rules   json.RawMessage `json:"rules"`
 	Counts  *countsJSON     `json:"counts,omitempty"`
+	// Attention は人の対応が要るものの件数（一覧だけが返す。数え方はダッシュボードのタイルと同じ service.ProjectAttention）
+	Attention *attentionJSON `json:"attention,omitempty"`
+}
+
+type attentionJSON struct {
+	Decisions int `json:"decisions"`
+	InReview  int `json:"in_review"`
+	Feedback  int `json:"feedback"`
 }
 
 type countsJSON struct {
@@ -388,6 +396,12 @@ func (s *Server) apiProjects(w http.ResponseWriter, r *http.Request) {
 		sum := summaryOf(pr, role)
 		sum.Member = &member
 		sum.Counts = counts(set)
+		// 対応の要るものが読めないときは attention を付けない（一覧そのものは返す。ハブは目立たせないだけ）
+		if att, err := s.svc.ProjectAttention(r.Context(), pr, set); err != nil {
+			s.cfg.Logger.Warn("projects attention", "project", pr.Slug, "err", err)
+		} else {
+			sum.Attention = &attentionJSON{Decisions: att.Decisions, InReview: att.InReview, Feedback: att.Feedback}
+		}
 		out = append(out, sum)
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"projects": out, "generated": s.stamp()})

@@ -228,7 +228,7 @@ You'll find the layout in detail in ["Distributing from the server's distributio
 In 2.0, a new project starts with decision requests and the gates per flow type turned on.
 Projects you already have keep their rules, so moving to 2.0 does not change how they behave.
 
-1. Update the server as above. 2.0 brings migrations 0021, 0022, 0023 and 0025. With MySQL and the minimum grants, `install.sh --upgrade` asks for the administrative credentials and grants the new tables.
+1. Update the server as above. 2.0 brings migrations 0021, 0022, 0023, 0025 and 0026. With MySQL and the minimum grants, `install.sh --upgrade` asks for the administrative credentials and grants the new tables.
 2. Bring the CLI up to date with `looptrack self-update`, then run `init` once more in each project ([Bringing each project's kit up to date](#bringing-each-projects-kit-up-to-date)). The hook that stops edits before an approval comes with the new kit.
 3. Run `looptrack features` on the server. It lists the features that are still off in every project.
 4. To use the 2.0 defaults on an existing project, read its rules with `looptrack project rules show <slug>`, add `"decision":{"requests":true}`, `"stages":{"view":true}` and `"gates":{"enforce":true}`, and set the whole thing again with `looptrack project rules set <slug> -`. `rules set` replaces the rules, so keep the keys you already have.
