@@ -182,6 +182,9 @@ func generated() []Case {
 func allCases() []Case {
 	out := append(append(append(append(append(generated(), special()...), initCases()...), usageCases()...), attachmentGetCases()...), sessionCases()...)
 	out = append(out, commentSecretCases()...)
+	out = append(out, decisionCases()...)
+	out = append(out, stagesCases()...)
+	out = append(out, vcsCases()...)
 	out = append(out, transcriptCases()...)
 	out = append(out, transcriptPullCases()...)
 	sort.SliceStable(out, func(i, j int) bool { return out[i].Name < out[j].Name })

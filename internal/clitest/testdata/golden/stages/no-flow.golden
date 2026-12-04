@@ -1,0 +1,17 @@
+# stages/no-flow
+$ issue stages DEMO-0003
+
+#### exit 0
+
+#### stdout
+DEMO-0003 には工程の段階がありません（工程の型が決まらないイシューです）
+
+#### stderr
+
+#### requests (1)
+GET /im/api/v1/issues/DEMO-0003/stages?project=demo
+  Authorization: Bearer imp_golden_token
+  X-Looptrack-Client: cli
+  X-Looptrack-Lang: ja
+
+#### files (0)

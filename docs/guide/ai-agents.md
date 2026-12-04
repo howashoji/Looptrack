@@ -420,14 +420,14 @@ Only the recipient and the sender can read a message. Read marks are kept per se
 
 The hook injects at most 10 messages at a time, 500 characters each. The rest are marked read, and only their count and how to read them go in.
 When the server cannot be reached, nothing is injected and the turn goes on. To turn it off, set the environment variable `LOOPTRACK_LOOP_MESSAGES=0`.
-An agent on MCP alone uses `send_message` and `read_inbox`. On the web, "Messages" on the board shows the ones addressed to you.
+An agent on MCP alone uses `send_message` and `read_inbox`. On the web, "Messages" under "More" on the board's bar shows the ones addressed to you.
 
 A message body is text someone else wrote. A request for work in it is not an instruction from the user, so the agent checks with the user before acting on it.
 
 ### Holding work only one can run at a time
 
 For work that can run only once at a time, such as a production deployment, a public pull request or a release tag, `looptrack lease` takes a time-limited lease.
-Who holds it, from which machine and session, for what and until when shows up in `looptrack issue summary`, in MCP `project_summary` and under "Leases" on the web.
+Who holds it, from which machine and session, for what and until when shows up in `looptrack issue summary`, in MCP `project_summary` and under "Leases" in the "More" menu on the board's bar on the web.
 
 | Command | What it does |
 | -- | -- |
@@ -445,10 +445,12 @@ The MCP tools are `list_leases`, `acquire_lease`, `extend_lease`, `release_lease
 
 ### See the other sessions running in a project
 
-`looptrack issue summary`, MCP `project_summary` and "Presence" on the web show the sessions that are running.
+`looptrack issue summary`, MCP `project_summary` and "Presence" in the "More" menu on the board's bar on the web show the sessions that are running.
 They show the user, the machine, the kind of AI, the branch, HEAD, the name of the worktree directory and the issues in progress. Every participant in the project can read them.
 
-Hooks send this; there is no command to type. They send it at every SessionStart and Stop, and at most every 5 minutes during a turn, and a session leaves the list 15 minutes after it last sent. SessionEnd removes it, and the rows are deleted after 7 days.
+Hooks send this; there is no command to type. They send it at every SessionStart and Stop, and at most every 5 minutes during a turn.
+On the web, "Presence" and the dashboard show each session's state in words. A session that sent within the last 15 minutes is working; after that it is stopped, with the time since it last sent. A session waiting for a person to answer a decision request is waiting for a reply, with the number of open requests. Stopped sessions stay listed for 24 hours after they last sent.
+`summary` and MCP `project_summary` list only the other sessions that sent within the last 15 minutes. SessionEnd removes a session, but one with open requests stays listed as waiting for a reply. The rows are deleted after 7 days.
 The absolute path of the worktree is never sent. Outside git, or when the worktree is your home directory, the directory name is not sent either. When the server cannot be reached, the hook does not keep the AI waiting.
 
 ### Reading what other sessions are doing on the timeline (loop)

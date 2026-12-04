@@ -56,9 +56,12 @@ func changeScopeVerdict(ctx context.Context, ev hookio.Event, e *Env, r, p strin
 	if sid == "" {
 		return hookio.Result{}, false
 	}
-	sc, have := changeScopeCopy(ctx, ev, e, vars, r, sid)
+	sc, have := changeScopeCopy(ctx, ev, e, vars, r, sid, false)
 	if !have || len(sc.Issues) == 0 {
 		return hookio.Result{}, false
+	}
+	if res, ok := gateVerdict(ctx, ev, e, vars, r, sid, sc, top, p); ok {
+		return res, true
 	}
 	for _, it := range sc.Issues {
 		if it.ChangeScope == nil {
@@ -147,10 +150,11 @@ func changeScopeExempt(ev hookio.Event, e *Env, r, top, p string) bool {
 
 // changeScopeCopy はこのセッションの写し。古ければ summary を取り直す（直近 60 秒に失敗していれば取り直さない）。
 // 取り直しに失敗したら時刻を残して古い写しを使う。写しが無ければ have が false。
-func changeScopeCopy(ctx context.Context, ev hookio.Event, e *Env, vars clientenv.Env, r, sid string) (hookstate.Scope, bool) {
+// force が true なら、古くない写しでも取り直す（承認を待つ印が回答の後も残らないように。gateVerdict）。
+func changeScopeCopy(ctx context.Context, ev hookio.Event, e *Env, vars clientenv.Env, r, sid string, force bool) (hookstate.Scope, bool) {
 	sc, have := hookstate.SessionScope(vars, sid)
 	now := time.Now()
-	if !hookstate.Stale(vars, sid) || hookstate.RecentFailure(vars, now) {
+	if (!force && !hookstate.Stale(vars, sid)) || hookstate.RecentFailure(vars, now) {
 		return sc, have
 	}
 	limit := changeScopeRefreshLimit
@@ -176,7 +180,7 @@ func changeScopeCopy(ctx context.Context, ev hookio.Event, e *Env, vars clienten
 		return sc, have
 	}
 	hookstate.SaveFromSummary(vars, sid, o)
-	if fresh, ok := hookstate.SessionScope(vars, sid); ok && !hookstate.Stale(vars, sid) {
+	if fresh, ok := hookstate.SessionScope(vars, sid); ok && !hookstate.Stale(vars, sid) && (!force || !fresh.FetchedAt.Before(now.UTC().Add(-time.Second))) {
 		return fresh, true
 	}
 	// 写しを書けなかった（状態の置き場に書けない）: 取り直した応答をそのまま判定に使う（読み方は同じ関数）
@@ -184,4 +188,35 @@ func changeScopeCopy(ctx context.Context, ev hookio.Event, e *Env, vars clienten
 		return fresh, true
 	}
 	return sc, have
+}
+
+// gateRecheckAge は承認を待つ印のある写しを取り直す間隔。回答は Web で付くので、写しの期限（hookstate.ScopeMaxAge）まで
+// 止め続けないよう、これより古い写しで止める前に summary を取り直す。
+var gateRecheckAge = 30 * time.Second
+
+// gateVerdict は工程の型ごとのゲートの承認の前の編集を止める（deny）。着手中のどれか 1 件に承認を待つ印
+// （summary の gate_pending）があれば止める。変更範囲の節の有無には関わらない。印のある写しが gateRecheckAge より
+// 古ければ取り直してから判定する（取り直せなければ写しのまま止める。最後の判定は Done の遷移のゲートが行う）。
+func gateVerdict(ctx context.Context, ev hookio.Event, e *Env, vars clientenv.Env, r, sid string, sc hookstate.Scope, top, p string) (hookio.Result, bool) {
+	pending := func(sc hookstate.Scope) *hookstate.ScopeIssue {
+		for i := range sc.Issues {
+			if sc.Issues[i].GatePending != nil {
+				return &sc.Issues[i]
+			}
+		}
+		return nil
+	}
+	it := pending(sc)
+	if it == nil {
+		return hookio.Result{}, false
+	}
+	if time.Since(sc.FetchedAt) > gateRecheckAge {
+		if fresh, ok := changeScopeCopy(ctx, ev, e, vars, r, sid, true); ok {
+			if it = pending(fresh); it == nil {
+				return hookio.Result{}, false
+			}
+		}
+	}
+	return hookio.Result{Deny: i18n.T(e.lang(), "loop.gate.deny.approval", "id", it.ID, "flow", it.GatePending.Flow,
+		"stage", it.GatePending.Stage, "path", relpath(p, top)), Kind: "change-scope: gate"}, true
 }

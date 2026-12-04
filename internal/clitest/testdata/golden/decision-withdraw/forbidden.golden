@@ -1,0 +1,23 @@
+# decision-withdraw/forbidden
+$ decision withdraw 8
+env LOOPTRACK_MACHINE_LABEL=desk-a
+
+#### exit 1
+
+#### stdout
+
+#### stderr
+エラー: 判断の依頼 #8 を取り下げられるのは依頼者だけです
+
+#### requests (1)
+POST /im/api/v1/projects/demo/decisions/8/withdraw
+  Authorization: Bearer imp_golden_token
+  Content-Type: application/json; charset=utf-8
+  X-Looptrack-Client: cli
+  X-Looptrack-Lang: ja
+  body:
+    {
+      "machine_label": "desk-a"
+    }
+
+#### files (0)

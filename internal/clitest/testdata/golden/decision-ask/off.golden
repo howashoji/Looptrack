@@ -1,0 +1,34 @@
+# decision-ask/off
+$ decision ask DEMO-0001 保存の形をどちらにしますか --option 'A: 既存の表に列を足す' --option 'B: 表を分ける' --recommended 1 --rationale 'A は移行が要りません' --on-timeout recommended --expires-at 2026-12-24T18:00:00+09:00 --answerer alice
+env LOOPTRACK_MACHINE_LABEL=desk-a
+
+#### exit 1
+
+#### stdout
+
+#### stderr
+エラー: demo では判断の依頼を使っていません（プロジェクト別ルール decision.requests が切です）
+
+#### requests (1)
+POST /im/api/v1/projects/demo/decisions
+  Authorization: Bearer imp_golden_token
+  Content-Type: application/json; charset=utf-8
+  X-Looptrack-Client: cli
+  X-Looptrack-Lang: ja
+  body:
+    {
+      "answerer": "alice",
+      "expires_at": "2026-12-24T18:00:00+09:00",
+      "issue": "DEMO-0001",
+      "machine_label": "desk-a",
+      "on_timeout": "recommended",
+      "options": [
+        "A: 既存の表に列を足す",
+        "B: 表を分ける"
+      ],
+      "question": "保存の形をどちらにしますか",
+      "rationale": "A は移行が要りません",
+      "recommended": 1
+    }
+
+#### files (0)

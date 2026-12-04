@@ -1,0 +1,25 @@
+# stages/label
+$ issue stages DEMO-0002
+
+#### exit 0
+
+#### stdout
+DEMO-0002 の工程: bug（ラベルから）・いまの段: green・到達した段: fix
+  red: 通過
+    根拠: issue_events#12（cli・2026-12-02 12:00）
+  fix: 通過
+    根拠: timeline_events#7（cli・2026-12-02 13:00）
+    根拠: timeline_events#8（cli・2026-12-02 13:10）
+  green: 未通過
+  ci: 証跡の源なし（判定しない）
+  merge: 証跡の源なし（判定しない）
+
+#### stderr
+
+#### requests (1)
+GET /im/api/v1/issues/DEMO-0002/stages?project=demo
+  Authorization: Bearer imp_golden_token
+  X-Looptrack-Client: cli
+  X-Looptrack-Lang: ja
+
+#### files (0)

@@ -1,0 +1,18 @@
+# vcs-show/empty
+$ vcs show DEMO-0002
+
+#### exit 0
+
+#### stdout
+DEMO-0002 の PR・CI・マージ（記録 0 件）
+  記録はありません
+
+#### stderr
+
+#### requests (1)
+GET /im/api/v1/issues/DEMO-0002/vcs?project=demo
+  Authorization: Bearer imp_golden_token
+  X-Looptrack-Client: cli
+  X-Looptrack-Lang: ja
+
+#### files (0)

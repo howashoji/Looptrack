@@ -131,6 +131,7 @@ func IssueCommand(lang i18n.Lang) *Command {
 				jsonArg(lang),
 			}},
 			{Name: "show", Help: i18n.T(lang, "cli.cmd.show"), Run: cmdShow, Args: []*Arg{{Name: "id"}, jsonArg(lang)}},
+			{Name: "stages", Help: i18n.T(lang, "cli.cmd.stages"), Run: cmdStages, Args: []*Arg{{Name: "id"}, jsonArg(lang)}},
 			{Name: "comment", Help: i18n.T(lang, "cli.cmd.comment"), Run: cmdComment, Args: []*Arg{
 				{Name: "id"},
 				{Name: "text", Help: i18n.T(lang, "cli.arg.comment.text")},

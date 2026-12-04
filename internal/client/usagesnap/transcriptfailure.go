@@ -38,6 +38,12 @@ func RecordTranscriptFailure(dir string, now time.Time, reason string, status, f
 	recordFailureIn(dir, transcriptFailureFile, now, reason, status, files)
 }
 
+// RecordTranscriptRefusal はサーバが 4xx で拒んだ失敗を、サーバのエラーのコードと一緒に書く
+// （要約が拒まれた理由を出せるように。形の外れたコードは残さない）。
+func RecordTranscriptRefusal(dir string, now time.Time, reason string, status int, code string) {
+	recordFailureCodeIn(dir, transcriptFailureFile, now, reason, status, 0, code)
+}
+
 // ClearTranscriptFailure は会話記録を送れたときに最後の失敗の記録を消す。
 func ClearTranscriptFailure(dir string) {
 	if dir == "" {

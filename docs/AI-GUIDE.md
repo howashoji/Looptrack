@@ -291,6 +291,7 @@ looptrack issue matrix                      # 要件→設計→実装→テス�
 looptrack issue list --type bug --json      # hook・スクリプトからは --json（list / ready / show）
 looptrack issue activity EX-0142 --since 1726500000 --json   # 指定時刻以降の更新の有無
 looptrack issue export --xlsx 課題管理表.xlsx --all   # 課題管理表（Excel）に書き出す（絞り込みは list と同じ引数）
+looptrack issue stages EX-0142                  # 工程の段階（段ごとに通ったかと根拠。ルール stages.view のプロジェクトだけ・読み取りだけ）
 looptrack issue usage show EX-0142              # このイシューに使ったトークン（段階ごと）
 looptrack issue usage report --since-last --json > r.json   # 前回のレポート以降の集計（--from 2026-09-01 --to 2026-09-30 で期間指定・--xlsx で数表）
 looptrack issue usage ledger add "2026年9月" --from-report r.json --note report.pdf   # 作ったレポートを台帳に登録（取り消せない）
@@ -413,7 +414,7 @@ EOF
 ## 7. MCP（任意）
 
 Claude Code・Codex・GitHub Copilot などからは、MCP のツールとしても使えます。ツールは `setup` `guide` `next` `list_issues` `get_issue` `create_issue` `add_comment`
-`set_status` `update_issue` `assign_issue` `ready_issues` `project_summary` `get_matrix` `issue_activity` `list_projects` `create_project`（管理者だけ） `verify_issue` `report_verify`、
+`set_status` `update_issue` `assign_issue` `ready_issues` `project_summary` `get_matrix` `issue_activity` `issue_stages` `list_projects` `create_project`（管理者だけ） `verify_issue` `report_verify`、
 トークンの `issue_usage` `usage_missing` `usage_report` `list_usage_ledger` `add_usage_ledger` `list_usage_requests`。
 接続すると、「最初に `setup` で導入状態を確かめ、`guide` を読み、`next` からループを回す」という指示が AI に届きます。
 prompt も 3 つ。ループの定型は `loop`、人の判断待ちと外からの反応を利用者に持ちかけるのは `review`、導入は `setup` です（Claude Code では `/mcp__looptrack__loop`・`/mcp__looptrack__review` など）。

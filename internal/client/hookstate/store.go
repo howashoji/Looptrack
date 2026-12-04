@@ -7,6 +7,7 @@
 //   - session-scope/<鍵>/<セッションの器>.json: そのセッションが着手中のイシューと変更範囲の写し（{fetched_at, issues}）
 //   - session-scope/<鍵>/changed: 更新時刻だけを使う「着手中のものが変わった」印（セッションを問わない）
 //   - session-scope/<鍵>/refresh-failure: 取り直しに最後に失敗した時刻
+//   - project-vcs/<鍵>: プロジェクト別ルール vcs.facts の写し（"1" が入・"0" が切）
 //
 // 書けなくてもエラーにしない（hook を止めない）。読めない・壊れた写しは「写しが無い」と同じに扱う。
 package hookstate
@@ -26,6 +27,7 @@ import (
 
 const (
 	rulesDir       = "project-rules"
+	vcsDir         = "project-vcs"
 	scopeDir       = "session-scope"
 	changedFile    = "changed"
 	failureFile    = "refresh-failure"
@@ -48,10 +50,17 @@ type ChangeScope struct {
 	Avoid []string `json:"avoid"`
 }
 
-// ScopeIssue は着手中のイシューの 1 件。ChangeScope が nil なら節が無い。
+// GatePending は工程の型ごとのゲートが求める人の承認の段をまだ通っていない印（summary の gate_pending）。
+type GatePending struct {
+	Flow  string `json:"flow"`
+	Stage string `json:"stage"`
+}
+
+// ScopeIssue は着手中のイシューの 1 件。ChangeScope が nil なら節が無い。GatePending が nil なら承認を待っていない。
 type ScopeIssue struct {
 	ID          string       `json:"id"`
 	ChangeScope *ChangeScope `json:"change_scope"`
+	GatePending *GatePending `json:"gate_pending,omitempty"`
 }
 
 // Scope はセッションが着手中のイシューの写し。
@@ -78,6 +87,14 @@ func rulesFile(e env.Env) string {
 		return ""
 	}
 	return filepath.Join(dir, rulesDir, key+".json")
+}
+
+func vcsFile(e env.Env) string {
+	dir, key := usagesnap.StateDir(e), projectKey(e)
+	if dir == "" || key == "" {
+		return ""
+	}
+	return filepath.Join(dir, vcsDir, key)
 }
 
 func scopeRoot(e env.Env) string {
@@ -138,12 +155,18 @@ func writeAtomic(p string, b []byte) {
 
 // SaveFromSummary は summary の応答 doc から写しを書く。
 //   - irreversible_commands が配列であればルールの写しを書く（空の配列なら 0 件の写し）。欄が無い古いサーバでは触らない。
+//   - vcs.facts の写しを書く。サーバは入のときだけ vcs_facts: true を返すので、欄が無ければ切（経路を持たない古いサーバも切と同じ）。
 //   - sid が空でなければ、in_progress のうち own_session が真の項目をそのセッションの写しに書き、7 日より古い写しを消す。
 func SaveFromSummary(e env.Env, sid string, doc *jsonorder.Object) {
 	if doc == nil {
 		return
 	}
 	now := time.Now().UTC()
+	vcs := "0"
+	if v, _ := doc.Get("vcs_facts"); v == true {
+		vcs = "1"
+	}
+	writeAtomic(vcsFile(e), []byte(vcs))
 	if x, ok := doc.Get("irreversible_commands"); ok {
 		if arr, isArr := x.([]any); isArr {
 			saveRules(e, now, arr)
@@ -194,7 +217,7 @@ func ScopeFromSummary(doc *jsonorder.Object) (Scope, bool) {
 		if id == "" {
 			continue
 		}
-		sc.Issues = append(sc.Issues, ScopeIssue{ID: id, ChangeScope: changeScopeOf(get(o, "change_scope"))})
+		sc.Issues = append(sc.Issues, ScopeIssue{ID: id, ChangeScope: changeScopeOf(get(o, "change_scope")), GatePending: gatePendingOf(get(o, "gate_pending"))})
 	}
 	return sc, true
 }
@@ -231,6 +254,19 @@ func changeScopeOf(v any) *ChangeScope {
 		return nil
 	}
 	return &ChangeScope{Touch: strs(get(o, "touch")), Avoid: strs(get(o, "avoid"))}
+}
+
+// gatePendingOf は gate_pending の値（{flow, stage} か無し）を読む。段が空なら nil。
+func gatePendingOf(v any) *GatePending {
+	o, _ := v.(*jsonorder.Object)
+	if o == nil {
+		return nil
+	}
+	g := &GatePending{Flow: jsonorder.Str(get(o, "flow")), Stage: jsonorder.Str(get(o, "stage"))}
+	if g.Stage == "" {
+		return nil
+	}
+	return g
 }
 
 func strs(v any) []string {
@@ -282,6 +318,17 @@ func Rules(e env.Env) ([]Rule, bool) {
 		doc.Irreversible = []Rule{}
 	}
 	return doc.Irreversible, true
+}
+
+// VCSFacts はプロジェクト別ルール vcs.facts の写し（入なら true）。写しが無い・読めないときは切と同じ false
+// （hook は入と分かっているときだけ `vcs sync` の子を起こす。summary を一度も取れていない端末では何も起こさない）。
+func VCSFacts(e env.Env) bool {
+	p := vcsFile(e)
+	if p == "" {
+		return false
+	}
+	b, err := os.ReadFile(p)
+	return err == nil && strings.TrimSpace(string(b)) == "1"
 }
 
 // SessionScope はセッション sid の写し。写しが無い・読めないときは ok が false。

@@ -1,0 +1,33 @@
+# vcs-record/gitlab
+$ vcs record DEMO-0001 --pr https://gitlab.example.com/group/sub/app/-/merge_requests/7
+
+#### exit 0
+
+#### stdout
+記録 1 件・既にあった 0 件・結ぶ先の無い事実 0 件
+  pr_open #7（manual）→ DEMO-0001（explicit）
+
+#### stderr
+
+#### requests (1)
+POST /im/api/v1/projects/demo/vcs/facts
+  Authorization: Bearer imp_golden_token
+  Content-Type: application/json; charset=utf-8
+  X-Looptrack-Client: cli
+  X-Looptrack-Lang: ja
+  body:
+    {
+      "facts": [
+        {
+          "host": "gitlab.example.com",
+          "issue": "DEMO-0001",
+          "kind": "pr_open",
+          "pr_number": 7,
+          "repo": "group/sub/app",
+          "source": "manual",
+          "url": "https://gitlab.example.com/group/sub/app/-/merge_requests/7"
+        }
+      ]
+    }
+
+#### files (0)

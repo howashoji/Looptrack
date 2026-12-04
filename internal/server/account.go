@@ -89,6 +89,30 @@ func (s *Server) fmtWebTime(t sql.NullTime) string {
 
 // ---- アカウント設定（全利用者） ----
 
+// accountNotify は判断の依頼の知らせの送り先（Webhook の URL）を保存する。空にすると設定を消し、何も送らない状態に戻す。
+// 検査（https・内向きの宛先の拒否）は service.SetNotifyWebhook の 1 か所にある。URL は鍵を兼ねうるのでログには host も出さない。
+func (s *Server) accountNotify(w http.ResponseWriter, r *http.Request, p *principal) {
+	v := r.PostFormValue("url")
+	if r.PostFormValue("clear") != "" {
+		v = ""
+	}
+	if err := s.svc.SetNotifyWebhook(r.Context(), actor(r), v); err != nil {
+		var se *service.Error
+		if errors.As(err, &se) {
+			s.renderAccount(w, r, p, accountResult{Error: i18n.Text(reqLang(r), err), status: http.StatusBadRequest})
+			return
+		}
+		s.internalError(w, r, err)
+		return
+	}
+	done := "notify"
+	if strings.TrimSpace(v) == "" {
+		done = "notify-off"
+	}
+	s.cfg.Logger.Info("account", "action", "notify_webhook", "user", p.User.Login, "set", done == "notify")
+	http.Redirect(w, r, s.cfg.BasePath+"/account?done="+done, http.StatusSeeOther)
+}
+
 type accountResult struct {
 	Notice   string
 	Error    string
@@ -108,6 +132,10 @@ func (s *Server) accountPage(w http.ResponseWriter, r *http.Request, p *principa
 		res.Notice = i18n.T(reqLang(r), "server.web.account.notice_totp_off")
 	case "lang":
 		res.Notice = i18n.T(reqLang(r), "server.web.account.notice_lang_changed")
+	case "notify":
+		res.Notice = i18n.T(reqLang(r), "server.web.account.notice_notify_saved")
+	case "notify-off":
+		res.Notice = i18n.T(reqLang(r), "server.web.account.notice_notify_cleared")
 	}
 	s.renderAccount(w, r, p, res)
 }
@@ -123,6 +151,16 @@ func (s *Server) renderAccount(w http.ResponseWriter, r *http.Request, p *princi
 		s.internalError(w, r, err)
 		return
 	}
+	notify, err := s.svc.NotifyWebhook(r.Context(), actor(r))
+	if err != nil {
+		s.internalError(w, r, err)
+		return
+	}
+	var notifyLast map[string]string
+	if l := notify.Last; l != nil {
+		notifyLast = map[string]string{"At": s.fmtWebTime(sql.NullTime{Time: l.CreatedAt, Valid: true}), "Host": l.Host, "Detail": l.Detail,
+			"Status": l.Status}
+	}
 	status := res.status
 	if status == 0 {
 		status = http.StatusOK
@@ -135,6 +173,7 @@ func (s *Server) renderAccount(w http.ResponseWriter, r *http.Request, p *princi
 		"BrowserLogin": s.placedCommandLines(reqLang(r), "issue login --browser --url "+loginURL),
 		"PasteLogin":   s.placedCommandLines(reqLang(r), "issue login --url "+loginURL),
 		"RevokeAction": s.cfg.BasePath + "/account/tokens/revoke", "TwoFactorRequired": policy == store.TwoFactorRequired,
+		"NotifyHost": notify.Host, "NotifyLast": notifyLast,
 	})
 }
 

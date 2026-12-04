@@ -83,7 +83,7 @@ func TestPresenceOnlyOwnSession(t *testing.T) {
 	if err := e.report(withSession(e.outside, "x"), PresenceInput{}); !isCode(err, "not_found") {
 		t.Fatalf("参加していないプロジェクトは 404: %v", err)
 	}
-	if _, _, err := e.s.ListPresence(e.ctx, e.outside, e.demo.Slug); !isCode(err, "not_found") {
+	if _, _, err := e.s.ListSessionStates(e.ctx, e.outside, e.demo.Slug); !isCode(err, "not_found") {
 		t.Fatalf("参加していない者の一覧は 404: %v", err)
 	}
 	if err := e.report(e.editor, PresenceInput{}); !isCode(err, "invalid_argument") {

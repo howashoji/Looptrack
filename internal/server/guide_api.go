@@ -121,6 +121,8 @@ type nextJSON struct {
 	Timeline map[string]any `json:"timeline,omitempty"`
 	// UsageNotice は started（In Progress にした）ときだけ載る、トークン情報の付与の指示（service.UsageNotice）
 	UsageNotice string `json:"usage_notice,omitempty"`
+	// Decisions は MCP の next だけが載せる、このセッションへの未届の判断の回答と期限切れ（届けるものが無ければ省く。decisions_api.go）
+	Decisions map[string]any `json:"decisions,omitempty"`
 	// AcceptanceNotice は started のとき、受け入れ条件が雛形のままなら載る注意（service.StatusResult と同じ文面）
 	AcceptanceNotice string `json:"acceptance_notice,omitempty"`
 	// SecretNotice は started のとき、同時のコメントが秘密の検査に当たったまま保存した注記（service.StatusResult と同じ文面）

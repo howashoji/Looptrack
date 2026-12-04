@@ -119,6 +119,10 @@ func serve() int {
 		if err := srv.Shutdown(shutdown); err != nil {
 			return fail(err)
 		}
+		// 判断の依頼の知らせは要求の後に別の goroutine で送るので、Shutdown では待たれない。残りを同じ締切まで待つ
+		if !h.Service().WaitNotificationsContext(shutdown) {
+			logger.Warn("decision notifications still sending at shutdown")
+		}
 		logger.Info("stopped")
 	}
 	return 0

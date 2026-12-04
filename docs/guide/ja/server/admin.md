@@ -166,6 +166,10 @@ looptrack project rules clear demo
 | `verify.repeat_fail_threshold` | 既定は 3 で、ルールを何も設定していないプロジェクトにも効きます。同じコマンドが通常の `verify` で続けてこの回数だけ失敗すると、verify の応答に In Review にして人に諮るよう知らせを付けます。拒否はしません。1 未満と 200 を超える値と整数でない値は `looptrack project rules set` が拒否します（[日々の使い方](../daily-use.md#検証コマンド節)） |
 | `session.digest_required` | 既定は切。入にすると、ループ kit の Stop hook が、引き継ぎの backend に関わらず、このセッションが着手中のイシューに完了より新しいセッション要約（`looptrack session digest <ID> -` で送る）が無いと、セッションを終わらせません。サーバ自体はこのルールで何も拒否しません。値は summary の応答の `session_digest_required` で hook に届きます |
 | `session.transcripts` | 既定は切。入にすると、利用者が AI との会話記録をこのプロジェクトのサーバに置けます（`looptrack session transcript push`）。切のときは記録の登録と追記を拒否します（送った記録の読み出しと消去はできます）。hook が自動で送るには、利用者の端末ごとの `LOOPTRACK_SESSION_TRANSCRIPTS=1` も要ります。置いた記録を読めるのは持ち主だけです。値は、会話記録の登録とチャンクの追記の応答の `transcripts_enabled` でクライアントに届きます |
+| `decision.requests` | 既定は切。入にすると、AI のセッションが人に判断を求める依頼を出せます（`looptrack decision ask`・MCP の `decision_ask`）。回答は hook と MCP の応答で依頼を出したセッションに届きます。答えられるのは回答者に指定された本人だけで、Web の判断の依頼の受信箱から答えます。切のときは新しい依頼を拒み、hook と MCP の応答への添え書きでは何も届けません。残っている依頼の読み取り・取り下げ・回答はでき、`decision_status` で読めば届いた記録も残ります（[日々の使い方](../daily-use.md#判断の依頼)） |
+| `stages.view` | 既定は切。入にすると、イシューごとの工程の段階（赤・実装・緑などの段を通ったか）を `looptrack issue stages <ID>` と MCP の `issue_stages` で読めます。ダッシュボードにも「工程の進み」の区画が出ます。段階は判断の依頼の回答・検証の記録・コミットから読む時点で導くので、書き込む欄はありません。切のときは段階を読む経路を拒み、区画を出しません（[日々の使い方](../daily-use.md#1-日の流れ)） |
+| `vcs.facts` | 既定は切。入にすると、手元の `looptrack` が gh と git で読んだ PR・CI・マージの事実をイシューに記録して読めます（`looptrack vcs sync`・`record`・`show`、MCP の `issue_vcs`）。ループ kit の hook は push や `gh pr` の操作の後に裏で読み直します。サーバは GitHub に問い合わせないので、事実は出どころ（`gh`・`git`・`manual`）つきの申告として残ります。CI の結果は gh で読んだものだけを受けます。切のときは送る経路も読む経路も拒みます（[日々の使い方](../daily-use.md#prciマージの事実)） |
+| `gates.enforce` | 既定は切。入にすると、Done にするとき工程の型ごとに決めた段の証跡を求めます。欠けていれば拒み、段ごとの次の行動を示します。求める段は `gates.require` で型ごとに変えられます。人の承認の段（`solution`・`design`・`plan`）は型ごとに 1 つまでで、`bug` と `docs` には置けません。承認の段を求めるなら `decision.requests` も入にします（切なら保存を拒みます）。承認の段を求める型では、承認の前の編集をループ kit の hook が止めます（[日々の使い方](../daily-use.md#工程の型ごとのゲート)） |
 | `comment.reject_secret` | 既定で入。コメント（状態の変更と同時のコメントを含む）の本文に秘密らしい文字列（`token=…`・`Bearer …` など）があると拒否します。示すのは行番号と規則の語だけで、値は出しません。`false` にすると拒否の代わりに、保存して注記を返します。セッション要約はこのルールに関わらず拒否します |
 
 知らないキーや綴りの誤りは登録の時点で拒否されます。
@@ -174,11 +178,27 @@ looptrack project rules clear demo
 既定で切のルールは版を上げた後もどこでも切のまま気づかれずに残りがちです。
 アーカイブしていないどのプロジェクトでも切のルールがあると、サーバはそのことを入れ方と一緒に知らせます。
 出る場所はサーバの起動時のログ・`<サーバの URL>/admin/projects` の上・`looptrack features` の出力です。`looptrack features` はサーバの上で実行します。`install.sh --upgrade` も最後にこれを呼びます。
-いま対象になるのは 1.1.0 で足した `session.transcripts` です。
+いま対象になるのは 1.1.0 で足した `session.transcripts` と、2.0.0 で足した `decision.requests`・`stages.view`・`vcs.facts`・`gates.enforce` です。
+2.0.0 以降で作ったプロジェクトは `decision.requests`・`stages.view`・`gates.enforce` を入れた状態で始まります（下の「新しいプロジェクトのルール」）。そうしたプロジェクトが 1 つでもあれば、この 3 つの知らせは消えます。
 
 ```bash
 looptrack features    # 既定で切の機能ごとに入のプロジェクトの数を出す（終了コードはいつも 0）
 ```
+
+### 新しいプロジェクトのルール
+
+2.0.0 からは新しく作ったプロジェクトが `decision.requests`・`stages.view`・`gates.enforce` の 3 つを入れた状態で始まります。
+作り方は問いません。`looptrack project create`・MCP の `create_project`・`<サーバの URL>/admin/projects`・`looptrack setup` とデスクトップ版が作る最初のプロジェクトのどれでも同じです。
+ゲートの承認の段は判断の依頼への回答で通るので、この 2 つはそろえて入れています。
+`vcs.facts` と `session.transcripts` は切のままです。手元から送るものがあり、送るかは利用者が決めることだからです。
+
+```json
+{"decision":{"requests":true},"stages":{"view":true},"gates":{"enforce":true}}
+```
+
+既にあるプロジェクトのルールは変わりません。版を上げても何も足しません。
+既にあるプロジェクトで 2.0 の既定を使うときは、上の断片を `looptrack project rules set` でルールに足します（[1.x から 2.0 への更新](updating.md#1x-から-20-への更新)）。
+新しいプロジェクトを 1.x と同じ動きに戻すときは `looptrack project rules clear <slug>` を実行するか、この 3 つを除いたルールを設定します。
 
 ### irreversible（取り消せないコマンド）
 
@@ -268,7 +288,7 @@ AI の会話のトークン消費はイシューごと・段階ごとにサー�
 記録されるもの・集計の仕方・レポートの作り方は [トークンレポート](../token-report.md) に詳しくまとめました。
 期間ごとに集計して PDF のレポートを作り、台帳に登録できます。
 
-1. プロジェクトのボード（`<サーバの URL>/p/<slug>/`）の「レポート作成」で期間を指定して、作成を依頼します。
+1. プロジェクトのボード（`<サーバの URL>/p/<slug>/`）の帯の「その他」にある「レポート作成」で期間を指定して、作成を依頼します。
 2. 依頼は `summary` の末尾に出ます。skill `token-report` の入ったプロジェクトなら、AI に「トークンレポートを作成して」と頼むだけ。集計・本文・PDF・台帳の登録まで進みます。この skill は `looptrack issue init` が Claude Code 向けに `.claude/skills/token-report/SKILL.md` として置きます。PDF を作るのは `looptrack report pdf` です。
 3. 手で集計するなら次のコマンドを使います。
 

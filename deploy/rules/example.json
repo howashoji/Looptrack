@@ -43,6 +43,22 @@
   "comment": {
     "reject_secret": true
   },
+  "decision": {
+    "requests": true
+  },
+  "stages": {
+    "view": true
+  },
+  "vcs": {
+    "facts": true
+  },
+  "gates": {
+    "enforce": true,
+    "require": {
+      "bug": ["red", "green"],
+      "feature": ["design", "green", "ci"]
+    }
+  },
   "acceptance": {
     "require_on_close": true,
     "statuses": [

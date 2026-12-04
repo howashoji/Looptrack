@@ -67,6 +67,14 @@ A few other things are brought in line with the new app on their own:
 - The CLI location gets fixed too. On macOS and Linux the link keeps pointing at the app, and on Windows the CLI copy is refreshed on the next start.
   A copy you updated yourself with `self-update` is left alone, though ([Updating only the CLI with self-update](#updating-only-the-cli-with-self-update)).
 
+## Moving from 1.x to 2.0
+
+In 2.0, a new project starts with decision requests, stage reading and the gates per flow type turned on (`decision.requests`, `stages.view` and `gates.enforce`).
+This covers the first project of the first-run screen and the projects you create later.
+Projects you made with 1.x keep their rules, so updating the app does not change how they behave.
+Update the app as above, then run `init` once more in each project so its kit gets the hook that stops edits before an approval.
+What the three rules do and how to change them is in [Rules a new project starts with](../server/admin.md#rules-a-new-project-starts-with) of the server guide.
+
 ## Updating only the CLI with self-update
 
 What `looptrack self-update` does depends on the OS, because the CLI is a different kind of file on each.

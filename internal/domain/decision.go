@@ -1,0 +1,184 @@
+package domain
+
+import (
+	"strconv"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/howashoji/looptrack/internal/i18n"
+)
+
+// 判断の依頼（AI のセッションが利用者に判断か承認を求める）の項目の検査と、出来事からいまの状態を引く規則。
+// 権限・届け先・保存は service（decisions.go）が持ち、ここは入力だけで決まるものを置く。
+
+// 依頼の種類。
+const (
+	DecisionKindDecision = "decision"
+	DecisionKindApproval = "approval"
+)
+
+// DecisionKinds は依頼の種類に書ける値。
+var DecisionKinds = []string{DecisionKindDecision, DecisionKindApproval}
+
+// 承認する段（工程の段階のどこを承認する依頼か。表の CHECK と同じ値）。空は段を持たない依頼。
+const (
+	DecisionStageNone     = ""
+	DecisionStageSolution = "solution"
+	DecisionStageDesign   = "design"
+	DecisionStagePlan     = "plan"
+)
+
+// DecisionStages は段に書ける値（空を含む）。
+var DecisionStages = []string{DecisionStageNone, DecisionStageSolution, DecisionStageDesign, DecisionStagePlan}
+
+// 答えが無いまま期限を過ぎたときの扱い。wait は待ち続け、recommended は推奨の選択肢で進む。
+const (
+	DecisionOnTimeoutWait        = "wait"
+	DecisionOnTimeoutRecommended = "recommended"
+)
+
+// DecisionOnTimeouts は答えが無いときの扱いに書ける値。
+var DecisionOnTimeouts = []string{DecisionOnTimeoutWait, DecisionOnTimeoutRecommended}
+
+// 項目の上限。根拠は連絡の本文と同じ 4 KiB にそろえる（どちらも相手の文脈に入る文のため）。
+const (
+	MaxDecisionQuestionBytes  = 500
+	MaxDecisionOptionBytes    = 200
+	MinDecisionOptions        = 2
+	MaxDecisionOptions        = 5
+	MaxDecisionRationaleBytes = 4 * 1024
+)
+
+// 依頼のいまの状態（出来事と読む時点の時刻から引く。表の行は書き換えない）。
+const (
+	DecisionStatePending   = "pending"
+	DecisionStateAnswered  = "answered"
+	DecisionStateWithdrawn = "withdrawn"
+	DecisionStateExpired   = "expired"
+)
+
+// 出来事の種類（表の CHECK と同じ値）。
+const (
+	DecisionActionAnswer   = "answer"
+	DecisionActionWithdraw = "withdraw"
+)
+
+// DecisionInput は依頼の項目。選択肢と推奨の番号は 1 から数える（人が「1 番」と読む番号に合わせる）。
+type DecisionInput struct {
+	Kind        string
+	Question    string
+	Options     []string
+	Recommended int
+	Rationale   string
+	// Issue は止めているイシューの ID（必須）
+	Issue     string
+	OnTimeout string
+	// ExpiresAt は期限（無ければゼロ値）。OnTimeout が recommended なら必須
+	ExpiresAt time.Time
+	// Stage は承認する段（DecisionStages のどれか。空は段を持たない）
+	Stage string
+	// ApproveChoice は承認に当たる選択肢の番号（無ければ nil）。kind approval で必須、decision では渡せない
+	// （回答の番号と比べて承認かを決めるので、承認の意味を持たない decision に付くと読み手が取り違える）
+	ApproveChoice *int
+}
+
+// DecisionError は項目の誤り。Field は誤りのある項目の名前で、Secret は秘密らしい文字列に当たったか
+// （service が拒否の種類を分けるのに使う）。文面は ID を持つ error として包む。
+type DecisionError struct {
+	Field  string
+	Secret bool
+	err    error
+}
+
+func (e *DecisionError) Error() string { return e.err.Error() }
+
+// Unwrap は ID を持つ文面を返す（i18n.Text が訳す）。
+func (e *DecisionError) Unwrap() error { return e.err }
+
+// decisionText は検査する文の項目（名前・値・上限のバイト数）。
+type decisionText struct {
+	field string
+	v     string
+	max   int
+}
+
+func decisionErr(field string, err error) *DecisionError {
+	return &DecisionError{Field: field, err: err}
+}
+
+// Validate は項目を検査する。最初に見つけた誤りを返す。秘密の検査の理由には行番号と規則の語だけを載せ、値は載せない。
+func (in DecisionInput) Validate() error {
+	if !contains(DecisionKinds, in.Kind) {
+		return decisionErr("kind", i18n.Errorf("domain.decision.err.kind", "values", strings.Join(DecisionKinds, " / ")))
+	}
+	if strings.TrimSpace(in.Issue) == "" {
+		return decisionErr("issue", i18n.Errorf("domain.decision.err.issue"))
+	}
+	if n := len(in.Options); n < MinDecisionOptions || n > MaxDecisionOptions {
+		return decisionErr("options", i18n.Errorf("domain.decision.err.options_count", "count", n, "min", MinDecisionOptions, "max", MaxDecisionOptions))
+	}
+	texts := []decisionText{{"question", in.Question, MaxDecisionQuestionBytes}}
+	for i, o := range in.Options {
+		field := "options[" + strconv.Itoa(i+1) + "]"
+		// 選択肢は 1 行に限る（番号を振って並べる 1 行の項目で、2 行目があると読み手がどこまでが選択肢か分からなくなる）。
+		// 問いと根拠は複数行を許す
+		if strings.ContainsAny(o, "\r\n") {
+			return decisionErr(field, i18n.Errorf("domain.decision.err.option_newline", "field", field))
+		}
+		texts = append(texts, decisionText{field, o, MaxDecisionOptionBytes})
+	}
+	texts = append(texts, decisionText{"rationale", in.Rationale, MaxDecisionRationaleBytes})
+	for _, t := range texts {
+		if !utf8.ValidString(t.v) {
+			return decisionErr(t.field, i18n.Errorf("domain.decision.err.encoding", "field", t.field))
+		}
+		if strings.TrimSpace(t.v) == "" {
+			return decisionErr(t.field, i18n.Errorf("domain.decision.err.empty", "field", t.field))
+		}
+		if len(t.v) > t.max {
+			return decisionErr(t.field, i18n.Errorf("domain.decision.err.too_large", "field", t.field, "bytes", len(t.v), "max", t.max))
+		}
+		if f, ok := FindSecret(t.v); ok {
+			e := decisionErr(t.field, i18n.Errorf("domain.decision.err.secret", "field", t.field, "line", f.Line, "label", f.Label))
+			e.Secret = true
+			return e
+		}
+	}
+	if in.Recommended < 1 || in.Recommended > len(in.Options) {
+		return decisionErr("recommended", i18n.Errorf("domain.decision.err.recommended", "value", in.Recommended, "max", len(in.Options)))
+	}
+	if !contains(DecisionOnTimeouts, in.OnTimeout) {
+		return decisionErr("on_timeout", i18n.Errorf("domain.decision.err.on_timeout", "values", strings.Join(DecisionOnTimeouts, " / ")))
+	}
+	if in.OnTimeout == DecisionOnTimeoutRecommended && in.ExpiresAt.IsZero() {
+		return decisionErr("expires_at", i18n.Errorf("domain.decision.err.expires_required"))
+	}
+	if !contains(DecisionStages, in.Stage) {
+		return decisionErr("stage", i18n.Errorf("domain.decision.err.stage", "values", strings.Join(DecisionStages[1:], " / ")))
+	}
+	switch {
+	case in.Kind == DecisionKindApproval && in.ApproveChoice == nil:
+		return decisionErr("approve_choice", i18n.Errorf("domain.decision.err.approve_choice_required"))
+	case in.Kind == DecisionKindApproval && (*in.ApproveChoice < 1 || *in.ApproveChoice > len(in.Options)):
+		return decisionErr("approve_choice", i18n.Errorf("domain.decision.err.approve_choice", "value", *in.ApproveChoice, "max", len(in.Options)))
+	case in.Kind != DecisionKindApproval && in.ApproveChoice != nil:
+		return decisionErr("approve_choice", i18n.Errorf("domain.decision.err.approve_choice_decision", "kind", in.Kind))
+	}
+	return nil
+}
+
+// DecisionState は依頼のいまの状態を返す。action は出来事の種類（無ければ空）、expiresAt は期限（無ければゼロ値）。
+// 出来事が無く期限を過ぎていれば期限切れ（期限ちょうどの時刻からを過ぎたと数える）。
+func DecisionState(action string, expiresAt, now time.Time) string {
+	switch action {
+	case DecisionActionAnswer:
+		return DecisionStateAnswered
+	case DecisionActionWithdraw:
+		return DecisionStateWithdrawn
+	}
+	if !expiresAt.IsZero() && !now.Before(expiresAt) {
+		return DecisionStateExpired
+	}
+	return DecisionStatePending
+}

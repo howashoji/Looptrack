@@ -1,0 +1,17 @@
+# stages/unsupported
+$ issue stages DEMO-0001
+
+#### exit 1
+
+#### stdout
+
+#### stderr
+エラー: このサーバは工程の段階に対応していません（サーバを更新してください）
+
+#### requests (1)
+GET /im/api/v1/issues/DEMO-0001/stages?project=demo  [フィクスチャなし → 404]
+  Authorization: Bearer imp_golden_token
+  X-Looptrack-Client: cli
+  X-Looptrack-Lang: ja
+
+#### files (0)

@@ -42,6 +42,23 @@
     </form>
   </section>
 
+  <section class="panel" id="notify">
+    <h2>{{T .Lang "server.web.account.notify_h2"}}</h2>
+    <p class="muted">{{T .Lang "server.web.account.notify_note"}}</p>
+    {{if .NotifyHost}}<p>{{T .Lang "server.web.account.notify_current" "host" .NotifyHost}}</p>{{else}}<p>{{T .Lang "server.web.account.notify_none"}}</p>{{end}}
+    {{with .NotifyLast}}<p class="muted">{{if eq .Status "sent"}}{{T $.Lang "server.web.account.notify_last_sent" "at" .At "host" .Host}}{{else}}{{T $.Lang "server.web.account.notify_last_failed" "at" .At "host" .Host "detail" .Detail}}{{end}}</p>{{end}}
+    <form method="post" action="{{base}}/account/notify" class="row">
+      <input type="hidden" name="csrf" value="{{.CSRF}}">
+      <label>{{T .Lang "server.web.account.notify_label"}}<input type="url" name="url" placeholder="https://" autocomplete="off"></label>
+      <button type="submit">{{T .Lang "server.web.account.notify_submit"}}</button>
+    </form>
+    {{if .NotifyHost}}<form method="post" action="{{base}}/account/notify" class="row">
+      <input type="hidden" name="csrf" value="{{.CSRF}}">
+      <input type="hidden" name="clear" value="1">
+      <button type="submit">{{T .Lang "server.web.account.notify_clear"}}</button>
+    </form>{{end}}
+  </section>
+
   <section class="panel" id="two-factor">
     <h2>{{T .Lang "server.web.account.totp_h2"}}</h2>
     {{if .User.TOTPEnabled}}

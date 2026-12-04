@@ -1,0 +1,50 @@
+# vcs-record/pr-json
+$ vcs record DEMO-0001 --pr https://github.com/acme/app/pull/12 --json
+
+#### exit 0
+
+#### stdout
+{
+  "recorded": 1,
+  "duplicates": 0,
+  "unlinked": 0,
+  "facts": [
+    {
+      "issues": [
+        "DEMO-0001"
+      ],
+      "link_by": "explicit",
+      "event_ids": [
+        31
+      ],
+      "added": [
+        true
+      ]
+    }
+  ]
+}
+
+#### stderr
+
+#### requests (1)
+POST /im/api/v1/projects/demo/vcs/facts
+  Authorization: Bearer imp_golden_token
+  Content-Type: application/json; charset=utf-8
+  X-Looptrack-Client: cli
+  X-Looptrack-Lang: ja
+  body:
+    {
+      "facts": [
+        {
+          "host": "github.com",
+          "issue": "DEMO-0001",
+          "kind": "pr_open",
+          "pr_number": 12,
+          "repo": "acme/app",
+          "source": "manual",
+          "url": "https://github.com/acme/app/pull/12"
+        }
+      ]
+    }
+
+#### files (0)

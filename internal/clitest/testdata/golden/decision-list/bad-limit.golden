@@ -1,0 +1,13 @@
+# decision-list/bad-limit
+$ decision list --limit 0
+
+#### exit 1
+
+#### stdout
+
+#### stderr
+エラー: --limit には 1 以上の数を書いてください
+
+#### requests (0)
+
+#### files (0)

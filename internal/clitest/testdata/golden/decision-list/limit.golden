@@ -1,0 +1,17 @@
+# decision-list/limit
+$ decision list --limit 2
+
+#### exit 0
+
+#### stdout
+判断の依頼はありません
+
+#### stderr
+
+#### requests (1)
+GET /im/api/v1/projects/demo/decisions?limit=2
+  Authorization: Bearer imp_golden_token
+  X-Looptrack-Client: cli
+  X-Looptrack-Lang: ja
+
+#### files (0)

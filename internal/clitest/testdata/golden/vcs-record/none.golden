@@ -1,0 +1,13 @@
+# vcs-record/none
+$ vcs record DEMO-0001
+
+#### exit 1
+
+#### stdout
+
+#### stderr
+エラー: --pr と --merge のどちらか 1 つを指定してください
+
+#### requests (0)
+
+#### files (0)

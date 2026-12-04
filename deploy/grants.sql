@@ -7,7 +7,8 @@
 --   - DB 単位ではなくテーブル単位で付与する（MySQL は DB 単位の付与からテーブル単位で取り消せないため）。
 --   - comments / issue_events / usage_snapshots / usage_reports / usage_report_requests / setting_changes / issue_event_sessions / attachments / attachment_purges /
 --     transcripts / transcript_chunks / transcript_purges / memory_versions / memory_purges / messages / message_reads / lease_events /
---     timeline_posts / timeline_post_events / timeline_post_receipts / timeline_events / timeline_reads は SELECT・INSERT のみ（追記専用。書き換え・削除させない）。
+--     timeline_posts / timeline_post_events / timeline_post_receipts / timeline_events / timeline_reads /
+--     decision_requests / decision_request_events / decision_request_receipts / decision_notifications / issue_vcs_events は SELECT・INSERT のみ（追記専用。書き換え・削除させない）。
 --   - projects / issues は DELETE を与えない（削除の経路を持たない）。
 --   - memory_bodies は UPDATE を与えない（記憶の版の本体は足すか消すかだけ）。
 --   - スキーマ変更（migrate）と取り込み（import）は管理用の資格情報で行う。
@@ -58,3 +59,9 @@ GRANT SELECT, INSERT                 ON im.timeline_post_receipts TO 'im_app'@'%
 GRANT SELECT, INSERT, UPDATE         ON im.timeline_heads         TO 'im_app'@'%';
 GRANT SELECT, INSERT                 ON im.timeline_events        TO 'im_app'@'%';
 GRANT SELECT, INSERT                 ON im.timeline_reads         TO 'im_app'@'%';
+GRANT SELECT, INSERT                 ON im.decision_requests         TO 'im_app'@'%';
+GRANT SELECT, INSERT                 ON im.decision_request_events   TO 'im_app'@'%';
+GRANT SELECT, INSERT                 ON im.decision_request_receipts TO 'im_app'@'%';
+GRANT SELECT, INSERT                 ON im.decision_notifications    TO 'im_app'@'%';
+GRANT SELECT, INSERT, UPDATE, DELETE ON im.user_notify_webhooks      TO 'im_app'@'%';
+GRANT SELECT, INSERT                 ON im.issue_vcs_events          TO 'im_app'@'%';

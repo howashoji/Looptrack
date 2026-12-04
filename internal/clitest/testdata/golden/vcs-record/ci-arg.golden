@@ -1,0 +1,14 @@
+# vcs-record/ci-arg
+$ vcs record DEMO-0001 --ci success
+
+#### exit 2
+
+#### stdout
+
+#### stderr
+usage: looptrack vcs [-h] {sync,record,show} ...
+looptrack vcs: error: unrecognized arguments: --ci success
+
+#### requests (0)
+
+#### files (0)

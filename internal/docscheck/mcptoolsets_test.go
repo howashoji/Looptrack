@@ -63,6 +63,9 @@ const leaseToolWhy = "占有の表（leases・lease_events）だけを書き、i
 const timelinePostToolWhy = "タイムラインの表（timeline_post_events）だけを書き、issue_events を書かないので付与の対象ではない。" +
 	"loop の PreToolUse は他プロジェクトへの誤爆の確認の対象に入れている"
 
+const decisionToolWhy = "判断の依頼の表（decision_requests・decision_request_events）だけを書き、issue_events を書かないので付与の対象ではない。" +
+	"回答の「判断:」のコメントは Web の経路だけが書き、MCP のツールは書かない。loop の PreToolUse は他プロジェクトへの誤爆の確認の対象に入れている"
+
 // mcpWriteTools は宣言表。**一覧を書くのはここ 1 か所だけ**。
 //
 // 「扱いが揃っている」= serverWrite・event・hookOp・inPretool の 4 つが同じ側（すべて有・すべて無）。
@@ -114,6 +117,11 @@ var mcpWriteTools = []mcpWriteTool{
 	{tool: "timeline_seen", serverWrite: true,
 		why: "自分のセッションの読んだ位置（timeline_reads）だけを書く。issue_events は書かないので付与の対象ではなく、" +
 			"loop の PreToolUse の確認にも当たらない（timeline_ack・read_inbox の既読と同じ扱い）"},
+	{tool: "decision_ask", serverWrite: true, inPretool: true, why: decisionToolWhy},
+	{tool: "decision_withdraw", serverWrite: true, inPretool: true, why: decisionToolWhy},
+	{tool: "decision_status", serverWrite: true,
+		why: "依頼者のセッションが回答か期限切れを読んだときだけ、届いた記録の表（decision_request_receipts）を書く。issue_events は書かないので付与の対象ではなく、" +
+			"自分のセッションの届いた記録だけの操作なので loop の PreToolUse の確認にも当たらない（timeline_ack と同じ扱い）"},
 	{tool: "verify_issue", inPretool: true,
 		why: "読み取り専用（ReadOnlyHint）で何も書かないが、loop の PreToolUse は" +
 			"他プロジェクトのイシューを読み違えないように確認の対象に入れている"},

@@ -63,3 +63,17 @@ label.choice input { display: inline; width: auto; margin: 0; }
 textarea { display: block; width: 100%; margin-top: 4px; padding: 9px 10px; font: inherit; color: var(--fg);
   background: var(--bg); border: 1px solid var(--line); border-radius: 8px; resize: vertical; }
 button.inline { width: auto; }
+/* ダッシュボードの工程の進み。段の状態は文で書き、枠の太さと線の種類は補いにする（色では分けない） */
+ol.stages { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
+ol.stages li { padding: 2px 8px; border: 1px solid var(--line); border-radius: 8px; white-space: nowrap; }
+ol.stages li[data-state^="current"] { border-width: 2px; font-weight: 600; }
+ol.stages li[data-state$="unavailable"] { border-style: dashed; }
+/* ダッシュボードの人の判断待ちで、長く待っているものの印 */
+.stale { color: var(--error); font-weight: 600; }
+/* 判断の依頼の受信箱（decisions.html） */
+.decision { padding: 14px 0; border-top: 1px solid var(--line); }
+.decision h3 { margin: 0 0 8px; font-size: 16px; }
+.decision-meta { display: grid; grid-template-columns: max-content 1fr; gap: 4px 16px; margin: 8px 0; font-size: 14px; }
+.decision-meta dt { color: var(--muted); }
+.decision-meta dd { margin: 0; }
+.decision-rationale { font-family: inherit; white-space: pre-wrap; }

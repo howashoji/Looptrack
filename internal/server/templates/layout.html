@@ -28,7 +28,7 @@
        {{template "appbar_start" .}} … {{template "appbar_row_end" .}} <div class="appbar-below">…</div> {{template "appbar_close"}}
      行はブランド・差し込み枠（appbar-slot）・利用者メニューの 3 列で折り返さない。差し込み枠の中だけが折り返すので、
      どの幅でも利用者メニューは 1 行目の右端に残る（幅 1000px 以下は appbar-wide の要素だけを次の行へ全幅で回す）。
-     差し込む要素のクラスは static/appbar.css（appbar-sep / appbar-crumb / appbar-title / appbar-action / appbar-wide / appbar-below）。 */}}
+     差し込む要素のクラスは static/appbar.css（appbar-sep / appbar-crumb / appbar-title / appbar-action / appbar-more / appbar-wide / appbar-below）。 */}}
 {{define "nav"}}{{template "appbar_start" .}}{{template "appbar_end" .}}{{end}}
 
 {{define "appbar_start"}}

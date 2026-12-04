@@ -1,0 +1,14 @@
+# stages/no-id
+$ issue stages
+
+#### exit 2
+
+#### stdout
+
+#### stderr
+usage: looptrack issue stages [-h] [--json] id
+looptrack issue stages: error: the following arguments are required: id
+
+#### requests (0)
+
+#### files (0)

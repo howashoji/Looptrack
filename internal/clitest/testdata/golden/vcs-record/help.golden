@@ -1,0 +1,24 @@
+# vcs-record/help
+$ vcs record -h
+
+#### exit 0
+
+#### stdout
+usage: looptrack vcs record [-h] [--pr URL] [--merge SHA] [--json] id
+
+PR の URL かマージの SHA を手で記録する
+
+positional arguments:
+  id                     イシューの ID
+
+options:
+  -h, --help             show this help message and exit
+  --pr URL               PR の URL（…/owner/name/pull/12 など）
+  --merge SHA            マージの SHA（ホストと owner/name は手元の remote から読む）
+  --json                 JSON で出す
+
+#### stderr
+
+#### requests (0)
+
+#### files (0)

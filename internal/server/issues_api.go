@@ -61,6 +61,15 @@ type issueJSON struct {
 	LatestDigest *latestDigestJSON `json:"latest_digest,omitempty"`
 	// ChangeScope は本文の「## 変更範囲」節（summary の in_progress だけに付ける。節が無ければ出さない）
 	ChangeScope *changeScopeJSON `json:"change_scope,omitempty"`
+	// GatePending は工程の型ごとのゲート（gates.enforce）が求める人の承認の段をまだ通っていない印（summary の in_progress の
+	// own_session の項目だけに付ける。pre-tool-scope-guard が承認の前の編集を止める）
+	GatePending *gatePendingJSON `json:"gate_pending,omitempty"`
+}
+
+// gatePendingJSON は承認の前の編集を止める材料（工程の型と承認の段）。
+type gatePendingJSON struct {
+	Flow  string `json:"flow"`
+	Stage string `json:"stage"`
 }
 
 // latestDigestJSON は最新のセッション要約（service.LatestDigest）の応答の形（summary と next で共通）。
@@ -496,7 +505,32 @@ func markOtherSession(ctx context.Context, lang i18n.Lang, db *sql.DB, projectID
 func (s *Server) markInProgress(ctx context.Context, lang i18n.Lang, pr store.Project, me service.Actor, rows []service.Issue, items []issueJSON) error {
 	markOtherSession(ctx, lang, s.db, pr.ID, me, items)
 	s.markChangeScope(ctx, rows, items)
+	s.markGatePending(ctx, pr, items)
 	return s.markDigests(ctx, lang, pr, me, items)
+}
+
+// markGatePending は要求のセッションが着手中の項目（own_session）に、ゲートが求める承認をまだ通っていない印を付ける。
+// 読めなければ付けない（summary 全体は止めない。ログに残す。最後の判定は Done の遷移のゲートが行う）。
+func (s *Server) markGatePending(ctx context.Context, pr store.Project, items []issueJSON) {
+	var ids []string
+	for _, it := range items {
+		if it.OwnSession {
+			ids = append(ids, it.ID)
+		}
+	}
+	if len(ids) == 0 {
+		return
+	}
+	pend, err := s.svc.GatePendings(ctx, pr, ids)
+	if err != nil {
+		s.cfg.Logger.Warn("gate pending", "err", err)
+		return
+	}
+	for i := range items {
+		if g, ok := pend[items[i].ID]; ok && items[i].OwnSession {
+			items[i].GatePending = &gatePendingJSON{Flow: g.Flow, Stage: g.Stage}
+		}
+	}
 }
 
 // markChangeScope は要求のセッションが着手中の項目（own_session）に本文の変更範囲を付ける（節が無いものには付けない）。
@@ -735,6 +769,11 @@ func (s *Server) apiMatrix(w http.ResponseWriter, r *http.Request) {
 		"requirements_ready": closablesJSON(reqLang(r), set.ClosableRequirements())})
 }
 
+// statusItems は状態が status のイシューを優先度の順に返す（summary とダッシュボードの画面で共用）。
+func statusItems(pr store.Project, set *domain.Set, rows []service.Issue, status string) []issueJSON {
+	return itemsJSON(pr, rows, set.List(domain.Filter{Status: status}, "priority", false))
+}
+
 // summaryUsageDays は summary に出す未付与の期間。
 const summaryUsageDays = 7
 
@@ -758,9 +797,7 @@ func (s *Server) apiSummary(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ready, closable := set.Ready(), set.ClosableRequirements()
-	byStatus := func(status string) []issueJSON {
-		return itemsJSON(pr, rows, set.List(domain.Filter{Status: status}, "priority", false))
-	}
+	byStatus := func(status string) []issueJSON { return statusItems(pr, set, rows, status) }
 	// 呼び出した利用者の AI 操作のうち、直近 7 日でトークン情報が付いていないもの（次のセッションで回収させる）
 	missing, err := s.usageCoverage(r.Context(), pr, principalFrom(r.Context()).User.ID, summaryUsageDays)
 	if err != nil {
@@ -822,6 +859,11 @@ func (s *Server) apiSummary(w http.ResponseWriter, r *http.Request) {
 	// ルールを読めないときは欄を返さない（CLI は欄が無ければ手元の写しに触らない）
 	if cmds, ok := service.IrreversibleCommands(pr); ok {
 		res["irreversible_commands"] = cmds
+	}
+	// vcs_facts はプロジェクト別ルール vcs.facts。入のときだけ返す（既定の切では応答を変えない）。kit/loop の hook が summary の写しから読み、
+	// 入のプロジェクトでだけ `looptrack vcs sync` の子を起こす（欄が無ければ切。経路を持たない古いサーバも同じ扱いになる）
+	if service.VCSFactsEnabled(pr) {
+		res["vcs_facts"] = true
 	}
 	writeJSON(w, http.StatusOK, res)
 }

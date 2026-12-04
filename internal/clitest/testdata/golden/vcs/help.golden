@@ -1,0 +1,24 @@
+# vcs/help
+$ vcs -h
+
+#### exit 0
+
+#### stdout
+usage: looptrack vcs [-h] {sync,record,show} ...
+
+PR・CI・マージの事実を手元の git と gh から読んでイシューに記録し、記録を読みます（CI の結果を手で入れる経路はありません）
+
+positional arguments:
+  {sync,record,show}
+    sync                 手元の git と gh から読み直して送る（イシューを省くとサーバがブランチ名などで結ぶ）
+    record               PR の URL かマージの SHA を手で記録する
+    show                 イシュー 1 件の PR・CI・マージの記録と出どころを出す
+
+options:
+  -h, --help             show this help message and exit
+
+#### stderr
+
+#### requests (0)
+
+#### files (0)

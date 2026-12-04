@@ -5,6 +5,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/howashoji/looptrack/internal/i18n"
 	"github.com/howashoji/looptrack/internal/service"
 )
 
@@ -13,6 +14,7 @@ import (
 //
 //	POST   /api/v1/projects/{slug}/presence  在席を送る（{agent, machine_label, branch, head_sha, directory, start}。start はセッションの開始の印）
 //	DELETE /api/v1/projects/{slug}/presence  セッションの終わり（在席を外す）
+//	GET    /api/v1/projects/{slug}/presence  セッションを状態つきで返す（作業中・返答待ち・停止。参加者が読め、自分のセッションも含む）
 
 // presenceJSON は動いているセッション 1 本。
 type presenceJSON struct {
@@ -25,6 +27,14 @@ type presenceJSON struct {
 	Directory    string   `json:"directory"`
 	Issues       []string `json:"issues"`
 	LastSeenAt   string   `json:"last_seen_at"`
+	// State は working・waiting・stopped のどれか
+	State string `json:"state"`
+	// PendingDecisions は返答待ちに数える判断の依頼の件数
+	PendingDecisions int `json:"pending_decisions"`
+	// WaitingSince は返答待ちの依頼のうち最も古いものを出した時刻（無ければ空）
+	WaitingSince string `json:"waiting_since"`
+	// IdleSeconds は最後に送ってからの秒数（在席の行が無く依頼から作った行は null）
+	IdleSeconds *int64 `json:"idle_seconds"`
 }
 
 func presencesJSON(list []service.PresenceState) []presenceJSON {
@@ -34,8 +44,19 @@ func presencesJSON(list []service.PresenceState) []presenceJSON {
 		if issues == nil {
 			issues = []string{}
 		}
-		out = append(out, presenceJSON{User: p.UserLogin, Agent: p.Agent, MachineLabel: p.MachineLabel, SessionID: p.SessionID, Branch: p.Branch,
-			HeadSHA: p.HeadSHA, Directory: p.Directory, Issues: issues, LastSeenAt: p.LastSeenAt.UTC().Format(time.RFC3339)})
+		j := presenceJSON{User: p.UserLogin, Agent: p.Agent, MachineLabel: p.MachineLabel, SessionID: p.SessionID, Branch: p.Branch,
+			HeadSHA: p.HeadSHA, Directory: p.Directory, Issues: issues, LastSeenAt: p.LastSeenAt.UTC().Format(time.RFC3339),
+			State: p.State, PendingDecisions: p.PendingDecisions}
+		if !p.WaitingSince.IsZero() {
+			j.WaitingSince = p.WaitingSince.UTC().Format(time.RFC3339)
+		}
+		if p.NoPresence { // 送った時刻が無い行（依頼から作った行）は時刻を空にする
+			j.LastSeenAt = ""
+		} else {
+			idle := int64(p.Idle / time.Second)
+			j.IdleSeconds = &idle
+		}
+		out = append(out, j)
 	}
 	return out
 }
@@ -96,22 +117,65 @@ func (s *Server) apiEndPresence(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 }
 
-// presenceListPage は /p/{slug}/presence（動いているセッションの一覧。閲覧だけ）。
+// apiListPresence は GET /projects/{slug}/presence。状態の規則と権限は service（SessionStates・memoryAccess）にある。
+func (s *Server) apiListPresence(w http.ResponseWriter, r *http.Request) {
+	list, _, err := s.svc.ListSessionStates(r.Context(), actor(r), r.PathValue("slug"))
+	if err != nil {
+		s.serviceError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"sessions": presencesJSON(list)})
+}
+
+// presenceListPage は /p/{slug}/presence（セッションを状態つきで並べる一覧。閲覧だけ）。状態の規則と権限は service（SessionStates・memoryAccess）にある。
 func (s *Server) presenceListPage(w http.ResponseWriter, r *http.Request, p *principal) {
-	a := service.Actor{UserID: p.User.ID, Via: "web", Lang: reqLang(r)}
-	list, pr, err := s.svc.ListPresence(r.Context(), a, r.PathValue("slug"))
+	lang := reqLang(r)
+	a := service.Actor{UserID: p.User.ID, Via: "web", Lang: lang}
+	list, pr, err := s.svc.ListSessionStates(r.Context(), a, r.PathValue("slug"))
 	if err != nil {
 		s.memoryPageError(w, r, err)
 		return
 	}
-	type row struct {
-		service.PresenceState
-		Head, Seen, IssueList string
-	}
-	rows := make([]row, 0, len(list))
-	for _, x := range list {
-		rows = append(rows, row{x, presenceHead(x.HeadSHA), x.LastSeenAt.In(s.svc.Loc).Format("2006-01-02 15:04"), strings.Join(x.Issues, ", ")})
-	}
 	s.render(w, r, http.StatusOK, "presence.html", map[string]any{"User": p.User, "CSRF": p.Session.CSRFToken, "Base": s.cfg.BasePath,
-		"Slug": pr.Slug, "Name": pr.Name, "Sessions": rows, "Minutes": int(service.PresenceActive / time.Minute)})
+		"Slug": pr.Slug, "Name": pr.Name, "Sessions": s.presenceRows(lang, list),
+		"Minutes": int(service.PresenceActive / time.Minute), "Hours": int(service.PresenceStopWindow / time.Hour)})
+}
+
+// presenceRow は在席の画面とダッシュボードのセッションの区画の 1 行（表示の形だけ。状態は service が決めた値）。
+type presenceRow struct {
+	service.PresenceState
+	Head, Seen, IssueList, StateText string
+}
+
+// presenceRows は状態つきの一覧を画面の行にする。依頼から作った行（送った時刻が無い）の時刻は「-」にする。
+func (s *Server) presenceRows(lang i18n.Lang, list []service.PresenceState) []presenceRow {
+	rows := make([]presenceRow, 0, len(list))
+	for _, x := range list {
+		seen := "-"
+		if !x.NoPresence {
+			seen = x.LastSeenAt.In(s.svc.Loc).Format("2006-01-02 15:04")
+		}
+		rows = append(rows, presenceRow{x, presenceHead(x.HeadSHA), seen, strings.Join(x.Issues, ", "), presenceStateText(lang, x)})
+	}
+	return rows
+}
+
+// presenceStateText は状態を文字で出す。返答待ちには未回答の依頼の件数を、停止には最後に送ってからの経過時間を添える。
+func presenceStateText(lang i18n.Lang, x service.PresenceState) string {
+	switch x.State {
+	case service.PresenceStateWaiting:
+		return i18n.TN(lang, "server.web.presence.state_waiting", x.PendingDecisions, "count", x.PendingDecisions)
+	case service.PresenceStateStopped:
+		return i18n.T(lang, "server.web.presence.state_stopped", "elapsed", presenceElapsed(lang, x.Idle))
+	}
+	return i18n.T(lang, "server.web.presence.state_working")
+}
+
+// presenceElapsed は経過時間を分か「時間と分」で出す（停止は PresenceStopWindow までなので日の単位は要らない）。
+func presenceElapsed(lang i18n.Lang, d time.Duration) string {
+	m := int(d / time.Minute)
+	if m < 60 {
+		return i18n.T(lang, "server.web.presence.elapsed_minutes", "minutes", m)
+	}
+	return i18n.T(lang, "server.web.presence.elapsed_hours", "hours", m/60, "minutes", m%60)
 }

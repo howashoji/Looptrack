@@ -1,0 +1,13 @@
+# vcs-sync/no-repo
+$ vcs sync
+
+#### exit 0
+
+#### stdout
+送る事実はありません（git のリポジトリでない・remote が無い・PR もマージも見つからない）
+
+#### stderr
+
+#### requests (0)
+
+#### files (0)

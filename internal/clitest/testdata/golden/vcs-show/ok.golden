@@ -1,0 +1,20 @@
+# vcs-show/ok
+$ vcs show DEMO-0001
+
+#### exit 0
+
+#### stdout
+DEMO-0001 の PR・CI・マージ（記録 3 件）
+  PR: acme/app#12 open（出どころ manual・2026-12-03 10:00・記録 #31）
+  CI: 333333333333 success（出どころ gh・2026-12-03 11:00・記録 #32）
+  マージ: 222222222222（出どころ git・2026-12-03 12:00・記録 #33）
+
+#### stderr
+
+#### requests (1)
+GET /im/api/v1/issues/DEMO-0001/vcs?project=demo
+  Authorization: Bearer imp_golden_token
+  X-Looptrack-Client: cli
+  X-Looptrack-Lang: ja
+
+#### files (0)

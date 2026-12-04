@@ -120,7 +120,7 @@ The PDF never goes to the server.
 
 ### Asking an agent from the board
 
-1. On the project board (`<server URL>/p/<slug>/`), open **Token report** and register a request. The period is "since the last report" or a date range, and you can add a target and a note for the agent. Editor or above is needed.
+1. On the project board (`<server URL>/p/<slug>/`), open **Token report** from **More** on the bar and register a request. The period is "since the last report" or a date range, and you can add a target and a note for the agent. Editor or above is needed.
 2. The next time a coding agent starts a session, the request shows up at the end of `summary`.
 3. Then just tell the agent `トークンレポートを作成して（依頼 #N）` ("make the token report, request #N"). The `token-report` skill takes it through the figures, the prose, the PDF and the ledger entry.
 

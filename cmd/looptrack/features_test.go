@@ -55,16 +55,31 @@ func TestFeaturesNotice(t *testing.T) {
 	if en := features(i18n.EN); !strings.Contains(en, "on in 0 of 2 projects") || !strings.Contains(en, "still off in every project") || !strings.Contains(en, hint) {
 		t.Errorf("どこでも切の features（en）:\n%s", en)
 	}
-	if l := logged(); strings.Count(l, "\n") != 1 || !strings.Contains(l, `"level":"WARN"`) || !strings.Contains(l, `"feature":"session.transcripts"`) || !strings.Contains(l, hint) {
+	if !strings.Contains(out, "判断の依頼（decision.requests）: 入のプロジェクトは 2 件のうち 0 件です") {
+		t.Errorf("どこでも切の features に判断の依頼が無い（ja）:\n%s", out)
+	}
+	if !strings.Contains(out, "工程の段階（stages.view）: 入のプロジェクトは 2 件のうち 0 件です") {
+		t.Errorf("どこでも切の features に工程の段階が無い（ja）:\n%s", out)
+	}
+	if !strings.Contains(out, "PR・CI・マージの事実（vcs.facts）: 入のプロジェクトは 2 件のうち 0 件です") {
+		t.Errorf("どこでも切の features に PR・CI・マージの事実が無い（ja）:\n%s", out)
+	}
+	// 既定で切の機能は 5 件（会話記録の保存・判断の依頼・工程の段階・PR・CI・マージの事実・工程の型ごとのゲート）なので、ログも 5 行
+	if l := logged(); strings.Count(l, "\n") != 5 || !strings.Contains(l, `"feature":"vcs.facts"`) || !strings.Contains(l, `"level":"WARN"`) || !strings.Contains(l, `"feature":"session.transcripts"`) ||
+		!strings.Contains(l, `"feature":"decision.requests"`) || !strings.Contains(l, `"feature":"stages.view"`) || !strings.Contains(l, `"feature":"gates.enforce"`) || !strings.Contains(l, hint) {
 		t.Errorf("どこでも切の起動ログ: %s", l)
 	}
 
 	// どこかで入: 数の 1 行だけ・ログは無し
 	bb, _ := store.ProjectBySlug(ctx, admin, "bb")
-	if err := store.SetRules(ctx, admin, bb.ID, []byte(`{"session":{"transcripts":true}}`)); err != nil {
+	if err := store.SetRules(ctx, admin, bb.ID, []byte(`{"session":{"transcripts":true},"decision":{"requests":true},"stages":{"view":true},"vcs":{"facts":true},"gates":{"enforce":true}}`)); err != nil {
 		t.Fatal(err)
 	}
-	if out := features(i18n.JA); out != "会話記録の保存（session.transcripts）: 入のプロジェクトは 2 件のうち 1 件です\n" {
+	if out := features(i18n.JA); out != "会話記録の保存（session.transcripts）: 入のプロジェクトは 2 件のうち 1 件です\n"+
+		"判断の依頼（decision.requests）: 入のプロジェクトは 2 件のうち 1 件です\n"+
+		"工程の段階（stages.view）: 入のプロジェクトは 2 件のうち 1 件です\n"+
+		"PR・CI・マージの事実（vcs.facts）: 入のプロジェクトは 2 件のうち 1 件です\n"+
+		"工程の型ごとのゲート（gates.enforce）: 入のプロジェクトは 2 件のうち 1 件です\n" {
 		t.Errorf("どこかで入の features: %q", out)
 	}
 	if l := logged(); l != "" {

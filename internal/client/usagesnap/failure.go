@@ -20,6 +20,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -52,6 +53,8 @@ type Failure struct {
 	Count  int       `json:"count"`            // 送信に成功するまでに続けて失敗した回数
 	// Files は会話記録の変換が止めたファイルの数（transcript_rejected のときだけ。件数だけで、名前も中身も持たない）
 	Files int `json:"files,omitempty"`
+	// Code はサーバが 4xx で拒んだときのエラーのコード（会話記録の rejected のときだけ。ValidFailureCode の形だけを残す）
+	Code string `json:"code,omitempty"`
 }
 
 // StateDir は usage-spool・usage-last・usage-failure.json の置き場（資格情報と同じ looptrack の置き場。
@@ -71,6 +74,20 @@ func RecordFailure(dir string, now time.Time, reason string, status int) {
 
 // recordFailureIn は dir の name に最後の失敗を書く（使用量と会話記録で同じ形。置き場のファイルだけが違う）。
 func recordFailureIn(dir, name string, now time.Time, reason string, status, files int) {
+	recordFailureCodeIn(dir, name, now, reason, status, files, "")
+}
+
+// failureCodeRe はサーバのエラーのコードの形（英小文字・数字・下線）。要約は AI の文脈に入るので、外れた文字列は残さない。
+var failureCodeRe = regexp.MustCompile(`^[a-z0-9_]{1,64}$`)
+
+// ValidFailureCode はサーバのエラーのコードとして記録してよい形か。
+func ValidFailureCode(code string) bool { return failureCodeRe.MatchString(code) }
+
+// recordFailureCodeIn は recordFailureIn に、サーバのエラーのコード（形の外れたものは捨てる）を足したもの。
+func recordFailureCodeIn(dir, name string, now time.Time, reason string, status, files int, code string) {
+	if !ValidFailureCode(code) {
+		code = ""
+	}
 	if dir == "" {
 		return
 	}
@@ -79,7 +96,7 @@ func recordFailureIn(dir, name string, now time.Time, reason string, status, fil
 	if f != nil {
 		n = f.Count + 1
 	}
-	b, err := json.Marshal(Failure{At: now.UTC(), Reason: reason, Status: status, Count: n, Files: files})
+	b, err := json.Marshal(Failure{At: now.UTC(), Reason: reason, Status: status, Count: n, Files: files, Code: code})
 	if err != nil {
 		return
 	}

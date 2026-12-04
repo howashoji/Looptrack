@@ -106,7 +106,14 @@ func TestAppBar(t *testing.T) {
 		}
 		header := body[strings.Index(body, `<header class="appbar`):]
 		header = header[:strings.Index(header, "</header>")]
-		i, j := strings.Index(header, `<details class="usermenu">`), strings.Index(header, "</details>")
+		// 閉じタグは利用者メニューの後ろから探す（ボードは差し込み枠に「その他」の details を持つ）
+		i := strings.Index(header, `<details class="usermenu">`)
+		j := -1
+		if i >= 0 {
+			if k := strings.Index(header[i:], "</details>"); k >= 0 {
+				j = i + k
+			}
+		}
 		if i < 0 || j < i {
 			t.Errorf("%s: ユーザー名のメニューが無い", page)
 			return

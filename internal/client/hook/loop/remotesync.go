@@ -73,7 +73,8 @@ func SessionStartRemoteSync(ctx context.Context, ev hookio.Event) (hookio.Result
 	if remote == "." {
 		return hookio.Result{}, nil // 上流が手元のブランチ
 	}
-	if state := remoteSyncFetched(ctx, e, top, remote); state != remoteSyncOK {
+	state, fetched := remoteSyncFetched(ctx, e, top, remote)
+	if state != remoteSyncOK {
 		// fetch できなかった（今回か、間隔の内側の前回）。リモートの設定が無いのは該当なしで、あるのに届かないときだけ失敗にする。
 		// 別のセッションが fetch している最中の印（fetching）は失敗ではないので控えない
 		if state == remoteSyncActive {
@@ -84,33 +85,46 @@ func SessionStartRemoteSync(ctx context.Context, ev hookio.Event) (hookio.Result
 		}
 		return hookio.Result{}, nil
 	}
+	// 今回の fetch が通ったときだけ、PR・CI・マージの事実を読み直す子を起こす（人が GitHub の画面でマージした事実と、
+	// 後から終わった CI の結果を拾う。vcssync.go）。gh が無ければ知らせの 1 行を、差の 1 行の後ろに足す
+	vcsNote := ""
+	if fetched {
+		vcsNote = vcsKick(ctx, ev, e, top)
+	}
+	result := func(note string) hookio.Result {
+		switch {
+		case note != "" && vcsNote != "":
+			return hookio.Result{Context: note + "\n" + vcsNote, Kind: "remote-sync"}
+		case note != "":
+			return hookio.Result{Context: note, Kind: "remote-sync"}
+		case vcsNote != "":
+			return hookio.Result{Context: vcsNote, Kind: "vcs: gh_missing"}
+		}
+		return hookio.Result{}
+	}
 	ref := remoteSyncRef(ctx, e, top)
 	if ref == "" {
-		return hookio.Result{}, nil // 上流も基準のブランチも無い
+		return result(""), nil // 上流も基準のブランチも無い
 	}
 	// 比べる参照は確かめてあるので、ここで数えられないのは内部の失敗（git の失敗・読めない出力）
 	out, ok := gitLine(ctx, e, top, "rev-list", "--left-right", "--count", "HEAD..."+ref)
 	f := strings.Fields(out)
 	if !ok || len(f) != 2 {
 		hookio.NoteFailure(ctx, "remote-sync: git_failed")
-		return hookio.Result{}, nil
+		return result(""), nil
 	}
 	ahead, err1 := strconv.Atoi(f[0])
 	behind, err2 := strconv.Atoi(f[1])
 	if err1 != nil || err2 != nil {
 		hookio.NoteFailure(ctx, "remote-sync: git_failed")
-		return hookio.Result{}, nil
+		return result(""), nil
 	}
-	note := remoteSyncNote(e.lang(), staleBaseName(ctx, e, top), ref, ahead, behind)
-	if note == "" {
-		return hookio.Result{}, nil
-	}
-	return hookio.Result{Context: note, Kind: "remote-sync"}, nil
+	return result(remoteSyncNote(e.lang(), staleBaseName(ctx, e, top), ref, ahead, behind)), nil
 }
 
 // remoteSyncFetched は fetch の状態（間隔の内側なら前回の印の状態、外側なら今回の fetch の結果）。
-// remoteSyncOK のときだけ比べてよい参照がある。
-func remoteSyncFetched(ctx context.Context, e *Env, top, remote string) string {
+// remoteSyncOK のときだけ比べてよい参照がある。fetched は今回 fetch して成功したとき true（間隔の内側では false）。
+func remoteSyncFetched(ctx context.Context, e *Env, top, remote string) (state string, fetched bool) {
 	interval := DefaultRemoteSyncInterval
 	if v := trimSpace(e.env("LOOPTRACK_LOOP_REMOTE_SYNC_INTERVAL")); v != "" {
 		if d, err := time.ParseDuration(v); err == nil && d > 0 {
@@ -124,17 +138,17 @@ func remoteSyncFetched(ctx context.Context, e *Env, top, remote string) string {
 	now := e.Now()
 	if at, state, ok := readRemoteSyncMarker(marker); ok {
 		if age := now.Sub(at); age >= 0 && age < interval {
-			return state
+			return state, false
 		}
 	}
 	// fetch の前に印を置く。同じリポジトリの別の作業ツリーで同時に開いたセッションが fetch を重ねないように
 	writeRemoteSyncMarker(marker, now, remoteSyncActive)
-	state := remoteSyncFailed
+	state = remoteSyncFailed
 	if remoteSyncFetch(ctx, e, top, remote) {
-		state = remoteSyncOK
+		state, fetched = remoteSyncOK, true
 	}
 	writeRemoteSyncMarker(marker, now, state)
-	return state
+	return state, fetched
 }
 
 // remoteSyncFetch は 1 回 fetch する。失敗・時間切れは false。

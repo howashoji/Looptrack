@@ -53,9 +53,10 @@ func (s *Set) resolved(id string) bool {
 	return false
 }
 
-// IsReady は着手可能か（未クローズかつ In Progress でなく、blocked_by がすべて解決済み）。
+// IsReady は着手可能か（未クローズかつ In Progress・In Review でなく、blocked_by がすべて解決済み）。
+// In Review は人の判断待ちとして別に出すので、着手可能には数えない（両方に並ばないように）。
 func (s *Set) IsReady(it Issue) bool {
-	if it.IsClosed() || it.Status == "In Progress" {
+	if it.IsClosed() || it.Status == "In Progress" || it.Status == "In Review" {
 		return false
 	}
 	for _, d := range it.BlockedBy {

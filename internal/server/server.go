@@ -129,6 +129,8 @@ type Server struct {
 	mcpServersBuilt atomic.Int64
 	// binds は MCP の呼び出しを会話のセッションに結ぶ合鍵の置き場（session_binds.go）。メモリだけに持つ
 	binds *sessionBinds
+	// baselineCache はダッシュボードの画面が読む基準値の集計の保持（baseline_cache.go）
+	baselineCache *baselineCache
 }
 
 // DefaultTOTPIssuer は TOTP の発行者名の既定（認証アプリに表示される）。
@@ -227,7 +229,7 @@ func New(cfg Config, db *sql.DB) (*Server, error) {
 		return nil, err
 	}
 	s := &Server{cfg: cfg, db: db, tmpl: tmpl, mux: http.NewServeMux(), svc: service.New(db, cfg.Now), hashSlot: make(chan struct{}, 2),
-		binds: newSessionBinds(cfg.Now)}
+		binds: newSessionBinds(cfg.Now), baselineCache: newBaselineCache(cfg.Now)}
 	s.svc.AttachDir = cfg.AttachDir
 	s.svc.TranscriptDir = cfg.TranscriptDir
 	if service.BlobRootsNested(cfg.AttachDir, cfg.TranscriptDir) {
@@ -288,6 +290,8 @@ func (s *Server) routes() {
 	api.HandleFunc("GET "+b+"/api/v1/projects/{slug}/board/search", s.apiBoardSearch) // 画面の本文の検索（当たった ID だけを返す）
 	api.HandleFunc("GET "+b+"/api/v1/issues/{id}", s.apiIssue)
 	api.HandleFunc("GET "+b+"/api/v1/issues/{id}/usage", s.apiIssueUsage)                      // トークン消費の段階別
+	api.HandleFunc("GET "+b+"/api/v1/issues/{id}/stages", s.apiIssueStages)                    // 工程の段階（stages_api.go）
+	api.HandleFunc("GET "+b+"/api/v1/issues/{id}/vcs", s.apiIssueVCS)                          // PR・CI・マージの事実（vcs_api.go）
 	api.HandleFunc("POST "+b+"/api/v1/projects/{slug}/usage", s.apiPostUsage)                  // スナップショットの受け取り
 	api.HandleFunc("GET "+b+"/api/v1/projects/{slug}/usage/report", s.apiUsageReport)          // レポート用の集計
 	api.HandleFunc("GET "+b+"/api/v1/projects/{slug}/usage/report.xlsx", s.apiUsageReportXLSX) // 同じ集計の数表
@@ -352,9 +356,20 @@ func (s *Server) routes() {
 	api.HandleFunc("POST "+b+"/api/v1/projects/{slug}/timeline/{id}/withdraw", s.apiWithdrawTimelinePost)
 	api.HandleFunc("POST "+b+"/api/v1/projects/{slug}/timeline/{id}/ack", s.apiAckTimelinePost)
 	api.HandleFunc("GET "+b+"/api/v1/projects/{slug}/timeline/{id}/status", s.apiTimelinePostStatus)
+	// 判断の依頼（規則は service の decisions.go。decisions_api.go）。回答は画面のセッション（経路 web）からだけ通る
+	api.HandleFunc("GET "+b+"/api/v1/projects/{slug}/decisions", s.apiListDecisions)
+	api.HandleFunc("POST "+b+"/api/v1/projects/{slug}/decisions", s.apiAskDecision)
+	api.HandleFunc("GET "+b+"/api/v1/projects/{slug}/decisions/pending", s.apiDecisionPending)
+	api.HandleFunc("POST "+b+"/api/v1/projects/{slug}/decisions/deliver", s.apiDecisionDeliver)
+	api.HandleFunc("GET "+b+"/api/v1/projects/{slug}/decisions/{id}", s.apiGetDecision)
+	api.HandleFunc("POST "+b+"/api/v1/projects/{slug}/decisions/{id}/withdraw", s.apiWithdrawDecision)
+	api.HandleFunc("POST "+b+"/api/v1/projects/{slug}/decisions/{id}/answer", s.apiAnswerDecision)
+	api.HandleFunc("GET "+b+"/api/v1/projects/{slug}/stages", s.apiProjectStages)    // In Progress のイシューの工程の段階（stages_api.go）
+	api.HandleFunc("POST "+b+"/api/v1/projects/{slug}/vcs/facts", s.apiPostVCSFacts) // PR・CI・マージの事実の取り込み（vcs_api.go）
 	// 在席（検査と判定は service の presence.go。presence_api.go）
 	api.HandleFunc("POST "+b+"/api/v1/projects/{slug}/presence", s.apiReportPresence)
 	api.HandleFunc("DELETE "+b+"/api/v1/projects/{slug}/presence", s.apiEndPresence)
+	api.HandleFunc("GET "+b+"/api/v1/projects/{slug}/presence", s.apiListPresence)
 	// MCP の呼び出しを会話に結ぶ合鍵（PreToolUse の hook が送る・session_binds.go）
 	api.HandleFunc("POST "+b+"/api/v1/projects/{slug}/session-binds", s.apiPostSessionBind)
 	api.HandleFunc("GET "+b+"/api/v1/activity", s.apiActivity)
@@ -390,7 +405,8 @@ func (s *Server) routes() {
 	// アカウント設定・利用者管理
 	s.mux.HandleFunc("GET "+b+"/account", s.web(s.accountPage))
 	s.mux.HandleFunc("POST "+b+"/account/password", s.web(s.accountPassword))
-	s.mux.HandleFunc("POST "+b+"/account/lang", s.web(s.accountLang)) // 表示の言語（設定なしに戻せる）
+	s.mux.HandleFunc("POST "+b+"/account/lang", s.web(s.accountLang))     // 表示の言語（設定なしに戻せる）
+	s.mux.HandleFunc("POST "+b+"/account/notify", s.web(s.accountNotify)) // 判断の依頼の知らせの送り先（Webhook。消せる）
 	s.mux.HandleFunc("POST "+b+"/account/tokens", s.web(s.accountCreateToken))
 	s.mux.HandleFunc("POST "+b+"/account/tokens/revoke", s.web(s.accountRevokeToken))
 	s.mux.HandleFunc("GET "+b+"/account/totp", s.web(s.accountTOTPPage)) // 二段階認証の登録・解除
@@ -427,6 +443,9 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("GET "+b+"/p/{slug}/leases", s.web(s.leaseListPage))                          // 占有の一覧（参加者だけ。lease_web.go）
 	s.mux.HandleFunc("GET "+b+"/p/{slug}/leases/{name}", s.web(s.leaseDetailPage))                 // 占有の記録
 	s.mux.HandleFunc("GET "+b+"/p/{slug}/presence", s.web(s.presenceListPage))                     // 動いているセッションの一覧（presence_api.go）
+	s.mux.HandleFunc("GET "+b+"/p/{slug}/dashboard", s.web(s.dashboardPage))                       // ループの状態と実測を 1 枚に並べる画面（dashboard_web.go）
+	s.mux.HandleFunc("GET "+b+"/p/{slug}/decisions", s.web(s.decisionsPage))                       // 判断の依頼の受信箱（decisions_web.go）
+	s.mux.HandleFunc("POST "+b+"/p/{slug}/decisions/{id}/answer", s.web(s.decisionAnswerSubmit))   // 受信箱からの回答（検査は service.AnswerDecision）
 	s.mux.HandleFunc("POST "+b+"/p/{slug}/issues/{id}/assign", s.web(s.assignSubmit))              // 担当の変更（閲覧のみの例外）
 	s.mux.HandleFunc(b+"/", s.web(func(w http.ResponseWriter, r *http.Request, p *principal) {
 		s.notFoundPage(w, r, i18n.T(reqLang(r), "server.web.err.page_not_found"))

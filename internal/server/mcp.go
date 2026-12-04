@@ -763,6 +763,11 @@ func (s *Server) addMCPTools(srv *mcp.Server, lang i18n.Lang) {
 					text = withTimelineText(text, s.timelineMCPFeed(ctx, c.lang, c.actor, f))
 				}
 			}
+			// 判断の依頼の未届の回答と期限切れ（hook の無い AI に届ける。添えたものは届いた記録に残る）
+			if dt, dd := s.mcpDecisionDelivery(ctx, c.lang, c.actor, pr.Slug); dt != "" {
+				text = withDecisionText(text, dt)
+				data["decisions"] = dd
+			}
 			notice := s.usageNotice(ctx, c.lang, c.actor, pr, res.Issue, res.Issue.Closed() && res.From != res.Issue.Item.Status)
 			data["usage_notice"] = notice
 			return result(withNotice(text, notice), data), nil, nil
@@ -934,10 +939,19 @@ func (s *Server) addMCPTools(srv *mcp.Server, lang i18n.Lang) {
 			if len(others) > 0 {
 				text += "\n\n" + i18n.T(c.lang, "server.mcp.summary.presence_heading", "count", len(others)) + "\n" + presenceLines(others, s.svc.Loc)
 			}
-			return result(text, map[string]any{"project": pr.Slug, "counts": cnt, "unread_messages": unread, "timeline": timelineCountsJSON(tlCounts), "leases": leasesJSON(leases), "active_sessions": presencesJSON(others), "in_progress": inProgress, "in_review": inReview, "feedback": fb,
+			// 判断の依頼の未届の回答と期限切れは件数だけ（読み取り専用のツールなので届いた記録を残さない。中身は next・set_status・decision_status で届く）
+			decisions := s.mcpDecisionCounts(ctx, c.actor, pr.Slug)
+			if decisions != nil {
+				text += "\n" + i18n.T(c.lang, "server.mcp.summary.decisions", "answers", decisions["answers"], "expired", decisions["expired"])
+			}
+			data := map[string]any{"project": pr.Slug, "counts": cnt, "unread_messages": unread, "timeline": timelineCountsJSON(tlCounts), "leases": leasesJSON(leases), "active_sessions": presencesJSON(others), "in_progress": inProgress, "in_review": inReview, "feedback": fb,
 				"ready": top, "ready_total": len(ready), "requirements_ready": closableTop, "requirements_ready_total": len(closable),
 				"usage_missing":  map[string]any{"count": missing.Missing, "issues": missing.Issues, "days": missing.Days, "command": missing.Command},
-				"usage_requests": requests}), nil, nil
+				"usage_requests": requests}
+			if decisions != nil {
+				data["decision_counts"] = decisions
+			}
+			return result(text, data), nil, nil
 		})
 
 	addTool(srv, lang, &mcp.Tool{Name: "usage_missing", Description: i18n.T(lang, "server.mcp.tool.usage_missing"), Annotations: ro},
@@ -1019,6 +1033,10 @@ func (s *Server) addMCPTools(srv *mcp.Server, lang i18n.Lang) {
 					v.Text = withTimelineText(v.Text, s.timelineMCPFeed(ctx, c.lang, c.actor, f))
 				}
 			}
+			if dt, dd := s.mcpDecisionDelivery(ctx, c.lang, c.actor, pr.Slug); dt != "" { // 判断の依頼の未届の回答と期限切れ
+				v.Text = withDecisionText(v.Text, dt)
+				v.Decisions = dd
+			}
 			if res.Action == "started" {
 				v.UsageNotice = s.usageNotice(ctx, c.lang, c.actor, pr, res.Issue, false)
 			}
@@ -1093,6 +1111,9 @@ func (s *Server) addMCPTools(srv *mcp.Server, lang i18n.Lang) {
 	s.addLeaseMCPTools(srv, lang, ro)                 // 占有（lease_api.go）
 	s.addTimelinePostMCPTools(srv, lang, ro)          // タイムライン（timeline_api.go）
 	s.addTimelineReadMCPTools(srv, lang, ro)          // タイムラインを読む側（timeline_read_api.go）
+	s.addDecisionMCPTools(srv, lang, ro)              // 判断の依頼（decisions_api.go）
+	s.addStagesMCPTools(srv, lang, ro)                // 工程の段階（stages_api.go）
+	s.addVCSMCPTools(srv, lang, ro)                   // PR・CI・マージの事実（vcs_api.go。読み取りだけ）
 }
 
 // mcpAssign は担当の変更（assign_issue と update_issue の担当だけの変更）。

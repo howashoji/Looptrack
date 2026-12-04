@@ -37,6 +37,12 @@ func TestClassifyHookPush(t *testing.T) {
 			t.Errorf("%s: %v・%d（%v・%d のはず）", c.name, r.Outcome, r.Files, c.want, c.files)
 		}
 	}
+	if r := classifyHookPush(&api.Error{Status: 422, Code: "transcript_quota"}); r.Code != "transcript_quota" || r.Status != 422 {
+		t.Errorf("4xx の拒否はサーバのコードを持つはず: %+v", r)
+	}
+	if r := classifyHookPush(&api.Error{Status: 503, Code: "x"}); r.Code != "" {
+		t.Errorf("試し直す誤りにはコードを持たせない: %+v", r)
+	}
 	if r := classifyHookPush(&api.ConnError{URL: "u"}); !r.Conn {
 		t.Error("届かないときは Conn を立てるはず")
 	}

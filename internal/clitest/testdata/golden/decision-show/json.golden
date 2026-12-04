@@ -1,0 +1,43 @@
+# decision-show/json
+$ decision show 8 --json
+
+#### exit 0
+
+#### stdout
+{
+  "decision": {
+    "id": 8,
+    "issue": "DEMO-0002",
+    "kind": "approval",
+    "question": "リリースしてよいですか",
+    "options": [
+      "はい",
+      "いいえ"
+    ],
+    "recommended": 1,
+    "on_timeout": "wait",
+    "answerer": "alice",
+    "requester": "bob",
+    "via": "mcp",
+    "created_at": "2026-12-02T02:00:00Z",
+    "state": "answered",
+    "event": {
+      "action": "answer",
+      "choice": 2,
+      "note": "週明けにしてください",
+      "user": "alice",
+      "via": "web",
+      "created_at": "2026-12-02T03:30:00Z"
+    }
+  }
+}
+
+#### stderr
+
+#### requests (1)
+GET /im/api/v1/projects/demo/decisions/8
+  Authorization: Bearer imp_golden_token
+  X-Looptrack-Client: cli
+  X-Looptrack-Lang: ja
+
+#### files (0)
