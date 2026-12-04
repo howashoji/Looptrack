@@ -96,58 +96,97 @@ func Doctor(args []string, o DoctorOptions) int {
 		}
 		dir = gitRoot(wd)
 	}
-	r := &doctorReport{w: o.Stdout, lang: o.Lang}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
+	d := &doctorRun{o: o, r: &doctorReport{w: o.Stdout, lang: o.Lang}, ctx: ctx, dir: dir}
+	d.running()
+	d.path()
+	d.verifyShell()
+	d.wiring()
+	d.kitFile()
+	cl, ok := d.apiConfig()
+	if ok && !offline {
+		d.dist(cl)
+	}
+	return d.r.finish(o.Stdout)
+}
 
-	// 1. 実行中
+// doctorRun は doctor の 1 回の実行（段の間で受け渡す値）。
+type doctorRun struct {
+	o   DoctorOptions
+	r   *doctorReport
+	ctx context.Context
+	dir string
+
+	exe      string // 実行中の looptrack（シンボリックリンクを解いたもの）
+	bin      string // 案内のコマンドに書く looptrack の呼び方
+	source   string // 控えの置き方
+	selfRepo bool
+	redo     string
+	update   string
+	desktop  bool // デスクトップ版に同梱の CLI から動いている
+	inPath   bool // PATH で looptrack が解決できる
+	wired    int  // init の配線の数
+}
+
+// running は 1. 実行中の looptrack の版・場所。
+func (d *doctorRun) running() {
+	o := d.o
 	exe, _ := executable()
 	if real, err := filepath.EvalSymlinks(exe); err == nil {
 		exe = real
 	}
-	r.ok(i18n.T(o.Lang, "kitinit.doctor.running", "version", o.Version, "os", runtime.GOOS, "arch", runtime.GOARCH, "path", orDash(exe)))
+	d.exe = exe
+	d.r.ok(i18n.T(o.Lang, "kitinit.doctor.running", "version", o.Version, "os", runtime.GOOS, "arch", runtime.GOARCH, "path", orDash(exe)))
 	// 案内のコマンドの呼び方とやり直し方。サーバ版の導入（控えの置き方が server）では、PATH の looptrack・--url の無い init・
 	// self-update に頼らず、MCP の setup ツールの手順（置き場の looptrack の取得と --url 付きの init）に寄せる
-	bin := runningBin(exe)
-	source := kitSourceOf(dir)
-	selfRepo := cli.IsSelfRepo(dir)
-	redo, update := doctorRedo(o.Lang, source, selfRepo)
-	desktop := desktopBundled(runtime.GOOS, exe, fileExists) // デスクトップ版に同梱の CLI から動いている
+	d.bin = runningBin(exe)
+	d.source = kitSourceOf(d.dir)
+	d.selfRepo = cli.IsSelfRepo(d.dir)
+	d.redo, d.update = doctorRedo(o.Lang, d.source, d.selfRepo)
+	d.desktop = desktopBundled(runtime.GOOS, exe, fileExists)
+}
 
-	// 2. PATH
-	inPath := false
-	if p, err := lookPath("looptrack"); err != nil || p == "" {
-		r.note(pathMissingText(o.Lang, runtime.GOOS, source, redo, desktop))
-	} else {
-		inPath = true
-		real := p
-		if x, err := filepath.EvalSymlinks(p); err == nil {
-			real = x
-		}
-		out, code, err := runCmd(ctx, dir, cleanEnv(o.Lang), p, "version")
-		ver := strings.TrimSpace(strings.SplitN(out, "\n", 2)[0])
-		switch {
-		case err != nil || code != 0:
-			r.bad(i18n.T(o.Lang, "kitinit.doctor.path.err.run", "path", p, "reason", err, "code", code))
-		case exe != "" && !sameFile(real, exe):
-			r.note(i18n.T(o.Lang, "kitinit.doctor.path.other_file", "path", p, "version", ver, "running", exe))
-		default:
-			r.ok(i18n.T(o.Lang, "kitinit.doctor.path.ok", "path", p, "version", ver))
-		}
+// path は 2. PATH で looptrack が解決できるか・解決したものが実行中のものと同じか・その版。
+func (d *doctorRun) path() {
+	o, r := d.o, d.r
+	p, err := lookPath("looptrack")
+	if err != nil || p == "" {
+		r.note(pathMissingText(o.Lang, runtime.GOOS, d.source, d.redo, d.desktop))
+		return
 	}
+	d.inPath = true
+	real := p
+	if x, err := filepath.EvalSymlinks(p); err == nil {
+		real = x
+	}
+	out, code, err := runCmd(d.ctx, d.dir, cleanEnv(o.Lang), p, "version")
+	ver := strings.TrimSpace(strings.SplitN(out, "\n", 2)[0])
+	switch {
+	case err != nil || code != 0:
+		r.bad(i18n.T(o.Lang, "kitinit.doctor.path.err.run", "path", p, "reason", err, "code", code))
+	case d.exe != "" && !sameFile(real, d.exe):
+		r.note(i18n.T(o.Lang, "kitinit.doctor.path.other_file", "path", p, "version", ver, "running", d.exe))
+	default:
+		r.ok(i18n.T(o.Lang, "kitinit.doctor.path.ok", "path", p, "version", ver))
+	}
+}
 
-	// 2-2. 検証コマンドのシェル（Windows だけ）
-	if show, good, msg := verifyShellCheck(o.Lang, runtime.GOOS, lookPath, o.Env.Get, fileExists); show {
+// verifyShell は 2-2. 検証コマンドのシェル（Windows だけ）。
+func (d *doctorRun) verifyShell() {
+	if show, good, msg := verifyShellCheck(d.o.Lang, runtime.GOOS, lookPath, d.o.Env.Get, fileExists); show {
 		if good {
-			r.ok(msg)
+			d.r.ok(msg)
 		} else {
-			r.note(msg)
+			d.r.note(msg)
 		}
 	}
+}
 
-	// 3. 配線
+// wiring は 3. プロジェクトの配線（hook の実行ファイル・hook の名前・--agent）。
+func (d *doctorRun) wiring() {
+	o, r, dir, redo := d.o, d.r, d.dir, d.redo
 	r.ok(i18n.T(o.Lang, "kitinit.doctor.project", "dir", dir))
-	wired := 0
 	for _, f := range []struct{ rel, agent string }{
 		{".claude/settings.json", "claude-code"}, {".claude/settings.local.json", "claude-code"},
 		{".codex/hooks.json", "codex"}, {copilotHooks, "copilot"}, {legacyCopilotHooks, "copilot"},
@@ -179,10 +218,10 @@ func Doctor(args []string, o DoctorOptions) int {
 				r.note(i18n.T(o.Lang, "kitinit.doctor.wire.agent_mismatch", "file", f.rel, "agent", f.agent, "cmd", e.cmd))
 			}
 			switch {
-			case bin == "looptrack" && !inPath && selfRepo:
+			case bin == "looptrack" && !d.inPath && d.selfRepo:
 				// 正本では init をしないので、init が配線し直す旨を添えない（直し方は redo だけ）
 				r.bad(i18n.T(o.Lang, "kitinit.doctor.wire.not_in_path.self_repo", "file", f.rel, "hook", name, "redo", redo))
-			case bin == "looptrack" && !inPath:
+			case bin == "looptrack" && !d.inPath:
 				r.bad(i18n.T(o.Lang, "kitinit.doctor.wire.not_in_path", "file", f.rel, "hook", name, "redo", redo))
 			case bin != "looptrack":
 				p := strings.Trim(bin, `"'`)
@@ -191,55 +230,67 @@ func Doctor(args []string, o DoctorOptions) int {
 				}
 			}
 		}
-		wired += n
+		d.wired += n
 		if n > 0 {
 			r.ok(i18n.T(o.Lang, "kitinit.doctor.wire.count", "file", f.rel, "count", n))
 		}
 	}
 	switch {
-	case wired == 0 && selfRepo:
+	case d.wired == 0 && d.selfRepo:
 		r.note(i18n.T(o.Lang, "kitinit.doctor.wire.none.self_repo"))
-	case wired == 0:
+	case d.wired == 0:
 		r.note(i18n.T(o.Lang, "kitinit.doctor.wire.none"))
 	}
+}
 
-	// 4. .looptrack-kit.json と API の設定
-	if b, err := os.ReadFile(filepath.Join(dir, filepath.FromSlash(kitJSON))); err == nil {
-		if data, err := jsonorder.DecodeObject(b); err == nil {
-			lo := data.Object("loop")
-			installed, _ := func() (any, bool) {
-				if lo == nil {
-					return nil, false
-				}
-				return lo.Get("installed")
-			}()
-			ls := i18n.T(o.Lang, "kitinit.doctor.kit.loop_unset")
-			if installed == true {
-				ls = i18n.T(o.Lang, "kitinit.doctor.kit.loop_on", "version", orDash(lo.String("version")))
-			} else if lo != nil && lo.String("declined_at") != "" {
-				ls = i18n.T(o.Lang, "kitinit.doctor.kit.loop_declined")
-			}
-			r.ok(i18n.T(o.Lang, "kitinit.doctor.kit.ok", "file", kitJSON, "project", orDash(data.String("project")),
-				"source", orDash(data.String("source")), "loop", ls))
-			if which := staleEmbeddedKit(data, embedded(), selfRepo); which != "" {
-				r.note(i18n.T(o.Lang, "kitinit.doctor.kit.stale", "file", kitJSON, "which", which, "command", bin+" issue init"))
-			}
-		} else {
-			r.bad(i18n.T(o.Lang, "kitinit.doctor.err.read_file", "file", kitJSON, "reason", err))
+// kitFile は 4. の前半。.claude/.looptrack-kit.json（置き方・loop）。
+func (d *doctorRun) kitFile() {
+	o, r := d.o, d.r
+	b, err := os.ReadFile(filepath.Join(d.dir, filepath.FromSlash(kitJSON)))
+	if err != nil {
+		if d.selfRepo {
+			r.ok(i18n.T(o.Lang, "kitinit.doctor.kit.self_repo", "file", kitJSON))
+		} else if d.wired > 0 {
+			r.note(i18n.T(o.Lang, "kitinit.doctor.kit.missing", "file", kitJSON))
 		}
-	} else if selfRepo {
-		r.ok(i18n.T(o.Lang, "kitinit.doctor.kit.self_repo", "file", kitJSON))
-	} else if wired > 0 {
-		r.note(i18n.T(o.Lang, "kitinit.doctor.kit.missing", "file", kitJSON))
+		return
 	}
+	data, err := jsonorder.DecodeObject(b)
+	if err != nil {
+		r.bad(i18n.T(o.Lang, "kitinit.doctor.err.read_file", "file", kitJSON, "reason", err))
+		return
+	}
+	lo := data.Object("loop")
+	installed, _ := func() (any, bool) {
+		if lo == nil {
+			return nil, false
+		}
+		return lo.Get("installed")
+	}()
+	ls := i18n.T(o.Lang, "kitinit.doctor.kit.loop_unset")
+	if installed == true {
+		ls = i18n.T(o.Lang, "kitinit.doctor.kit.loop_on", "version", orDash(lo.String("version")))
+	} else if lo != nil && lo.String("declined_at") != "" {
+		ls = i18n.T(o.Lang, "kitinit.doctor.kit.loop_declined")
+	}
+	r.ok(i18n.T(o.Lang, "kitinit.doctor.kit.ok", "file", kitJSON, "project", orDash(data.String("project")),
+		"source", orDash(data.String("source")), "loop", ls))
+	if which := staleEmbeddedKit(data, embedded(), d.selfRepo); which != "" {
+		r.note(i18n.T(o.Lang, "kitinit.doctor.kit.stale", "file", kitJSON, "which", which, "command", d.bin+" issue init"))
+	}
+}
+
+// apiConfig は 4. の後半。API の設定（URL・トークンの有無）。ok = false なら 5. へ進まない。
+func (d *doctorRun) apiConfig() (*api.Client, bool) {
+	o, r := d.o, d.r
 	cl, err := api.New(o.Env)
 	if err != nil {
 		r.bad(i18n.T(o.Lang, "kitinit.doctor.api.err.config", "reason", err))
-		return r.finish(o.Stdout)
+		return nil, false
 	}
 	if cl.BaseURL == "" {
 		r.note(i18n.T(o.Lang, "kitinit.doctor.api.no_url", "env", env.Name(env.APIURL)))
-		return r.finish(o.Stdout)
+		return nil, false
 	}
 	tok, from, _ := cl.TokenSource(cl.BaseURL)
 	switch {
@@ -248,35 +299,35 @@ func Doctor(args []string, o DoctorOptions) int {
 	case cl.LocalMode(cl.BaseURL): // ローカルモードのサーバは認証を省くのでトークンは要らない
 		r.ok(i18n.T(o.Lang, "kitinit.doctor.api.local", "url", cl.BaseURL))
 	default:
-		r.note(i18n.T(o.Lang, "kitinit.doctor.api.no_token", "url", cl.BaseURL, "bin", bin))
-		return r.finish(o.Stdout)
+		r.note(i18n.T(o.Lang, "kitinit.doctor.api.no_token", "url", cl.BaseURL, "bin", d.bin))
+		return nil, false
 	}
+	return cl, true
+}
 
-	// 5. 配布の最新
-	if offline {
-		return r.finish(o.Stdout)
-	}
+// dist は 5. 配布の最新の版と、サーバ自身の新しい版。
+func (d *doctorRun) dist(cl *api.Client) {
+	o, r := d.o, d.r
 	l, err := selfupdate.FetchListing(cl)
 	if err != nil {
 		r.note(i18n.T(o.Lang, "kitinit.doctor.dist.err.listing", "reason", err))
-		return r.finish(o.Stdout)
+		return
 	}
 	b := l.For(runtime.GOOS, runtime.GOARCH)
 	switch {
-	case b == nil && desktop:
+	case b == nil && d.desktop:
 		// デスクトップ版は配布ディレクトリに looptrack を置かないのが普通（CLI はアプリと一緒に更新される）。注意にしない
 		r.ok(i18n.T(o.Lang, "kitinit.doctor.dist.desktop"))
 	case b == nil:
 		r.note(i18n.T(o.Lang, "kitinit.doctor.dist.none", "os", runtime.GOOS, "arch", runtime.GOARCH))
 	case relver.Older(o.Version, b.Version):
-		r.note(i18n.T(o.Lang, "kitinit.doctor.dist.outdated", "latest", b.Version, "local", o.Version, "update", update))
+		r.note(i18n.T(o.Lang, "kitinit.doctor.dist.outdated", "latest", b.Version, "local", o.Version, "update", d.update))
 	default:
 		r.ok(i18n.T(o.Lang, "kitinit.doctor.dist.latest", "latest", b.Version, "local", o.Version))
 	}
 	if msg := serverUpdateNote(o.Lang, l.ServerUpdate); msg != "" {
 		r.note(msg)
 	}
-	return r.finish(o.Stdout)
 }
 
 // runningBin は案内のコマンドに書く looptrack の呼び方（実行中の実行ファイルの絶対パス。分からなければ PATH の名前）。

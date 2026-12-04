@@ -585,21 +585,18 @@ func reportText(lang i18n.Lang, rep usageReportJSON, loc *time.Location) string 
 	return b.String()
 }
 
-// defaultTZ は時間帯を名乗る前のサーバが時刻を描いていた時間帯（internal/client/report の DefaultTZ と同じ）。
-const defaultTZ = "Asia/Tokyo"
-
 // tzName は loc の IANA 名。名前で引き直せない（tzdata が無くて固定の時差に倒れた）ときは
 // 既定の Asia/Tokyo とみなす（その固定の時差は日本時間そのもの）。
 func tzName(loc *time.Location) string {
 	if loc == nil {
-		return defaultTZ
+		return domain.DefaultTimezone
 	}
 	name := loc.String()
-	if name == defaultTZ {
-		return defaultTZ
+	if name == domain.DefaultTimezone {
+		return domain.DefaultTimezone
 	}
 	if _, err := time.LoadLocation(name); err != nil {
-		return defaultTZ
+		return domain.DefaultTimezone
 	}
 	return name
 }
@@ -609,7 +606,7 @@ func tzName(loc *time.Location) string {
 // そのまま出す（PDF を描く internal/client/report の tz.label と同じ流儀）。
 // 既定のときの文面は、時間帯を名乗るようにする前と一字も変わらない。
 func tzLabel(lang i18n.Lang, loc *time.Location) string {
-	if name := tzName(loc); name != defaultTZ {
+	if name := tzName(loc); name != domain.DefaultTimezone {
 		return name
 	}
 	return i18n.T(lang, "server.api.report.tz_jst")

@@ -200,11 +200,6 @@ func orMap(v any) map[string]any {
 	return map[string]any{}
 }
 
-func asString(v any) (string, bool) {
-	s, ok := v.(string)
-	return s, ok
-}
-
 // truthy は値の真偽（nil・false・""・0・空のオブジェクト/配列が偽。以前の CLI（1.0.0 より前）と同じ）。
 func truthy(v any) bool {
 	switch x := v.(type) {

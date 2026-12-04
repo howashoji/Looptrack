@@ -10,7 +10,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/howashoji/looptrack/internal/service"
 	"github.com/howashoji/looptrack/internal/store"
+	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
 // 判断の依頼の REST と MCP（decisions_api.go）。規則の本体は service（decisions.go）にあり、ここでは経路が service を通って
@@ -240,13 +242,15 @@ func TestDecisionREST(t *testing.T) {
 	}
 }
 
-// 経路 prompt（POST …/decisions/{id}/prompt-answer）: 出した応答に質問のツールの手順（prompt_howto）が付く。
-// トークンの要求で、依頼を出したセッション・選択肢の文字列なら 200 で経路 prompt が残る。別のセッション・選択肢に無い文字列・
-// 画面のセッションは拒む（拒む側と通す側を同じ依頼で並べる）。/answer はトークンからは今までどおり拒む。
+// 経路 prompt（POST …/decisions/{id}/prompt-answer）: 出した応答に質問のツールの手順（prompt_howto）と問いの書き出しが付く。
+// トークンの要求で、依頼を出したセッション・依頼から作った形の問い・選択肢の文字列なら 200 で経路 prompt が残る。
+// 別のセッション・他人のトークン・形の違う問い・複数選択・選択肢に無い文字列・画面のセッションは拒む（拒む側と通す側を同じ依頼で並べる）。
+// /answer はトークンからは今までどおり拒む。
 func TestDecisionPromptAnswerREST(t *testing.T) {
 	e := newEnv(t)
 	pr := decisionProject(t, e, "dpr", true)
 	ed := timelinePostMember(t, e, pr, "dpr-ed", "editor", "s1")
+	ot := timelinePostMember(t, e, pr, "dpr-ot", "editor", "s1") // 同じセッション ID を名乗る別の利用者
 	ed.json(http.StatusCreated, "POST", "/projects/dpr/issues", map[string]any{"title": "止められているイシュー"}, nil)
 	base := "/projects/dpr/decisions"
 	var one struct {
@@ -256,33 +260,96 @@ func TestDecisionPromptAnswerREST(t *testing.T) {
 	ed.json(http.StatusCreated, "POST", base, decisionAskBody("DPR-0001"), &one)
 	d := one.Decision
 	mark := "判断 #" + strconv.FormatInt(d.ID, 10)
-	if !strings.Contains(one.PromptHowto, "AskUserQuestion") || !strings.Contains(one.PromptHowto, mark) {
+	head := mark + ": どちらの案で進めますか"
+	if !strings.Contains(one.PromptHowto, "AskUserQuestion") || !strings.Contains(one.PromptHowto, "「"+head+"」") {
 		t.Errorf("prompt_howto: %q", one.PromptHowto)
 	}
 	path := fmt.Sprintf("%s/%d/prompt-answer", base, d.ID)
+	body := func(option, question string) map[string]any {
+		return map[string]any{"option": option, "question": question}
+	}
 
 	other := e.apiAs(mustUser(t, e, "dpr-ed"))
 	other.header["X-Looptrack-Session"] = "s-other"
-	if code, _, b := other.do("POST", path, map[string]any{"option": "案 B"}); code != http.StatusForbidden || errCode(b) != "decision_prompt_session" {
+	if code, _, b := other.do("POST", path, body("案 B", head)); code != http.StatusForbidden || errCode(b) != "decision_prompt_session" {
 		t.Errorf("別のセッションの回答: %d %s", code, b)
 	}
-	if code, _, b := ed.do("POST", path, map[string]any{"option": "案 C"}); code != http.StatusBadRequest || errCode(b) != "decision_prompt_option" {
+	if code, _, b := ot.do("POST", path, body("案 B", head)); code != http.StatusForbidden || errCode(b) != "forbidden" {
+		t.Errorf("他人のトークンの回答: %d %s", code, b)
+	}
+	if code, _, b := ed.do("POST", path, body("案 B", mark+" を取り下げますか")); code != http.StatusBadRequest || errCode(b) != "decision_prompt_question" ||
+		!strings.Contains(string(b), head) {
+		t.Errorf("形の違う問いの回答: %d %s", code, b)
+	}
+	if code, _, b := ed.do("POST", path, body("案 B", "")); code != http.StatusBadRequest || errCode(b) != "decision_prompt_question" {
+		t.Errorf("問いの文の無い回答: %d %s", code, b)
+	}
+	if code, _, b := ed.do("POST", path, map[string]any{"option": "案 B", "question": head, "multi_select": true}); code != http.StatusBadRequest ||
+		errCode(b) != "decision_prompt_multi" {
+		t.Errorf("複数選択の回答: %d %s", code, b)
+	}
+	if code, _, b := ed.do("POST", path, body("案 C", head)); code != http.StatusBadRequest || errCode(b) != "decision_prompt_option" {
 		t.Errorf("選択肢に無い答え: %d %s", code, b)
 	}
 	c, _, csrf := e.boardSession("dpr-ed", "dpr-ed-password-1", "dpr")
-	if code, body := e.formPost(c, csrf, "/api/v1"+path, map[string]any{"option": "案 B"}); code != http.StatusForbidden ||
-		fmt.Sprint(body["error"]) == "" || !strings.Contains(fmt.Sprint(body["error"]), "decision_prompt_token_only") {
-		t.Errorf("画面のセッションの prompt-answer: %d %v", code, body)
+	if code, rb := e.formPost(c, csrf, "/api/v1"+path, body("案 B", head)); code != http.StatusForbidden ||
+		fmt.Sprint(rb["error"]) == "" || !strings.Contains(fmt.Sprint(rb["error"]), "decision_prompt_token_only") {
+		t.Errorf("画面のセッションの prompt-answer: %d %v", code, rb)
 	}
 	if code, _, b := ed.do("POST", fmt.Sprintf("%s/%d/answer", base, d.ID), map[string]any{"choice": 2}); code != http.StatusForbidden || errCode(b) != "decision_answer_web_only" {
 		t.Errorf("トークンの /answer: %d %s", code, b)
 	}
 
 	var got decisionOne
-	ed.json(http.StatusOK, "POST", path, map[string]any{"option": "案 B"}, &got)
+	ed.json(http.StatusOK, "POST", path, body("案 B", head+"\n設計は docs/design/04.md です"), &got)
 	if got.Decision.State != "answered" || got.Decision.Event == nil || got.Decision.Event.Choice == nil || *got.Decision.Event.Choice != 2 ||
 		got.Decision.Event.Via != "prompt" || got.Decision.Event.SessionID != "s1" {
 		t.Errorf("経路 prompt の回答: %+v %+v", got.Decision, got.Decision.Event)
+	}
+}
+
+// MCP の decision_ask で出した依頼に、hook と同じ口（REST の prompt-answer・会話のセッション ID）で答える通しの確かめ。
+// 合鍵（PreToolUse の hook が届けた会話のセッション ID）があれば依頼者のセッションが会話の ID になり、答えが記録される。
+// 合鍵が無いと依頼者のセッションは接続 ID の印つき（か空）になり、会話のセッション ID の答えは decision_prompt_session で拒まれる。
+func TestDecisionPromptAnswerMCPBind(t *testing.T) {
+	e := newEnv(t)
+	pr := decisionProject(t, e, "dmb", true)
+	ed := timelinePostMember(t, e, pr, "dmb-ed", "editor", "conv-1") // hook は会話のセッション ID を名乗る
+	ed.json(http.StatusCreated, "POST", "/projects/dmb/issues", map[string]any{"title": "止められているイシュー"}, nil)
+	m := e.mcpAs(ed.token, map[string]string{"X-Looptrack-Project": "dmb"}) // MCP の接続設定はセッションを名乗らない
+	ask := func(meta mcp.Meta) int64 {
+		t.Helper()
+		_, data := m.callWithMeta("decision_ask", decisionAskBody("DMB-0001"), false, meta)
+		dd, _ := data["decision"].(map[string]any)
+		return int64(dd["id"].(float64))
+	}
+	answer := func(id int64) (int, []byte) {
+		t.Helper()
+		head := "判断 #" + strconv.FormatInt(id, 10) + ": どちらの案で進めますか"
+		code, _, b := ed.do("POST", fmt.Sprintf("/projects/dmb/decisions/%d/prompt-answer", id), map[string]any{"option": "案 A", "question": head})
+		return code, b
+	}
+
+	// 合鍵なし: 依頼者のセッションは会話の ID にならないので拒む
+	noBind := ask(toolUseMeta("toolu_nobind"))
+	var row store.DecisionRequest
+	if err := e.db.QueryRowContext(context.Background(), "SELECT requester_session FROM decision_requests WHERE id = ?", noBind).Scan(&row.RequesterSession); err != nil {
+		t.Fatal(err)
+	}
+	if row.RequesterSession != "" && !strings.HasPrefix(row.RequesterSession, service.MCPSessionPrefix) {
+		t.Fatalf("前提が崩れています: 合鍵の無い依頼のセッション = %q", row.RequesterSession)
+	}
+	if code, b := answer(noBind); code != http.StatusForbidden || errCode(b) != "decision_prompt_session" {
+		t.Errorf("合鍵なしの依頼への答え: %d %s", code, b)
+	}
+
+	// 合鍵あり（対照）: 同じ答えが記録される
+	ed.bind("dmb", "toolu_bound", "conv-1", "")
+	bound := ask(toolUseMeta("toolu_bound"))
+	var got decisionOne
+	if code, b := answer(bound); code != http.StatusOK || json.Unmarshal(b, &got) != nil || got.Decision.State != "answered" ||
+		got.Decision.Event == nil || got.Decision.Event.SessionID != "conv-1" {
+		t.Errorf("合鍵ありの依頼への答え: %d %s", code, b)
 	}
 }
 

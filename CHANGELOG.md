@@ -23,6 +23,42 @@ Nothing yet.
 
 まだありません。
 
+## [2.0.0-rc.4] - 2026-12-05
+
+Fourth release candidate for 2.0.0, relative to `v2.0.0-rc.3`. It is published
+as a pre-release, so `v1.9.1` stays the Latest release on GitHub Releases and keeps the `latest`
+tag on GHCR. There is no new migration.
+
+### Changed
+
+- The project tabs and the New issue button now use a color for each feature. The board is blue, the dashboard is teal and the decision inbox is orange, each tab carries a dot in its color, and the tab you are on gets an underline and a light background in that color. New issue is a filled green button. Every text color keeps a contrast ratio of at least 4.5:1 in both the light and the dark theme.
+- A prompt answer to a decision request is now recorded only when the question starts with the mark, a colon and the first line of the request's question, as in `Decision #12: Which plan do we take?`. A question that merely mentions the mark, such as one asking whether to withdraw the request, no longer records an answer. Answers from a multiple-choice question are refused, because a decision request takes a single choice. The answer from `decision ask` shows the exact opening to use, and the hook still works against a 2.0.0-rc.3 server.
+- The project list no longer reads every waiting decision request each time it refreshes. It counts them with a single query instead, so the count stays the same while the load on the database drops.
+- The project summary now returns the same number of items over REST and MCP: 10 by default and at most 100. The limit applies to the lists of issues ready to start, unanswered feedback and requirements ready to close. Over REST the default rose from 5 to 10, a limit of 101 or more is rounded down to 100 instead of falling back to the default, and `limit=0` returns no items. The MCP tool `project_summary` had no upper bound and now stops at 100. The CLI always sends a limit, so its output does not change.
+
+- Updated the documentation.
+
+### Fixed
+
+- The weekly open count on the dashboard no longer shifts for past weeks when an issue was recorded with a clock running ahead of the server.
+
+---
+
+2.0.0 の 4 つ目のリリース候補で `v2.0.0-rc.3` からの差分です。プレリリースとして公開するので、GitHub Releases の Latest は `v1.9.1` のままです。新しいマイグレーションはありません。
+
+### 変更
+
+- プロジェクトのタブと起票のボタンを機能ごとの色にしました。色はボードが青・ダッシュボードが青緑・判断の受信箱が橙です。タブには機能の色の丸い印が付き、いま開いているタブはその色の下線と薄い背景で示します。起票は緑の塗りつぶしのボタンになりました。文字の色は明るい表示と暗い表示のどちらでもコントラスト比 4.5:1 以上を保ちます。
+- 判断の依頼へのプロンプトでの回答を記録するのは、問いが印とコロンと依頼の問いの 1 行目で始まるときだけになりました（例は `判断 #12: どちらの案で進めますか`）。依頼を取り下げるかを尋ねる問いのように、印を含むだけの問いの答えは記録しません。判断の依頼は単一の選択なので、複数選択の問いの答えは拒みます。使う書き出しは `decision ask` の結果に出ます。hook は 2.0.0-rc.3 のサーバにもこれまでどおり送れます。
+- プロジェクトの一覧を読み込むたびに回答待ちの判断の依頼を全部読むのをやめました。いまは 1 回の問い合わせで件数だけを数えるので、件数は同じまま DB の負荷が下がります。
+- プロジェクトの summary が返す件数を REST と MCP でそろえ、既定を 10 件・上限を 100 件にしました。件数が効くのは着手可能・未応答のフィードバック・閉じられる要件の一覧です。REST では既定が 5 件から 10 件に増え、101 以上の指定は既定に戻さずに 100 件に丸めます。`limit=0` は 0 件です。MCP の `project_summary` には上限が無かったので 100 件で止めます。CLI はいつも件数を送るので出力は変わりません。
+
+- ドキュメントを最新に更新しました。
+
+### 修正
+
+- 時計が進んだ端末で記録されたイシューがあると、ダッシュボードの週ごとの未クローズの数が過去の週でずれていました。ずれないように直しました。
+
 ## [2.0.0-rc.3] - 2026-12-04
 
 Third release candidate for 2.0.0, relative to `v2.0.0-rc.2`. It is published
@@ -2746,7 +2782,8 @@ over MCP. MCP behind nginx no longer stalls.
 - **プロンプトを 1 つ貼るだけでリモートのサーバにつなげます。** 「AI ごとの手引き」のガイドに、Claude Code・Codex・GitHub Copilot（VS Code）・Copilot CLI 向けの貼るだけのプロンプトが加わりました。用意するもの・まだ手を動かす必要がある所・うまくいかないときに確かめることも書いています。手を動かす所は auto モードでも Claude Code で要るインストールのコマンド・認可の後の Copilot CLI の 2 回目の再起動・再起動の前の Codex でのトークンの確認です。プロンプトは `setup` のツールに `project` を渡します。Codex は 1 つの MCP の設定をプロジェクトの間で共有するためです。トークンはエージェントに決して渡しません（サインインには `looptrack issue login --browser` を使う）。
 - 新しいガイド「更新」。更新するとき何が自動で何が手作業かは、CLI（`self-update` と、更新された配布スクリプトについてのお知らせ）・サーバ（`install.sh --upgrade`、または `looptrack setup` だけで用意したサーバ）・利用者に配る looptrack のそれぞれについて説明します。
 
-[Unreleased]: https://github.com/howashoji/looptrack/compare/v2.0.0-rc.3...HEAD
+[Unreleased]: https://github.com/howashoji/looptrack/compare/v2.0.0-rc.4...HEAD
+[2.0.0-rc.4]: https://github.com/howashoji/looptrack/compare/v2.0.0-rc.3...v2.0.0-rc.4
 [2.0.0-rc.3]: https://github.com/howashoji/looptrack/compare/v2.0.0-rc.2...v2.0.0-rc.3
 [2.0.0-rc.2]: https://github.com/howashoji/looptrack/compare/v2.0.0-rc.1...v2.0.0-rc.2
 [2.0.0-rc.1]: https://github.com/howashoji/looptrack/releases/tag/v2.0.0-rc.1

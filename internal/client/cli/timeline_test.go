@@ -14,6 +14,7 @@ import (
 	"testing"
 
 	"github.com/howashoji/looptrack/internal/client/env"
+	"github.com/howashoji/looptrack/internal/domain"
 )
 
 // タイムラインの経路が無い古いサーバ（404 unknown_api）では「このサーバは対応していない」と言って終了コード 1 で止まる（占有と同じ扱い）。
@@ -155,7 +156,7 @@ func TestTimelineCommitLogRealGit(t *testing.T) {
 	git("init", "-q", "-b", "main")
 	c1 := commit("c1")
 	// 初回: since 無し・コミットが 1 つ
-	if cs, total, err := timelineCommitLog(dir, "", "", maxTimelineCommits); err != nil || total != 1 || strings.Join(subjects(cs), ",") != "c1" {
+	if cs, total, err := timelineCommitLog(dir, "", "", domain.MaxTimelineCommits); err != nil || total != 1 || strings.Join(subjects(cs), ",") != "c1" {
 		t.Fatalf("初回: %v %d %v", subjects(cs), total, err)
 	}
 	// merge で取り込んだほかの人のコミット（o1・o2）は載せない。自分の c2 とマージのコミットだけ
@@ -165,7 +166,7 @@ func TestTimelineCommitLogRealGit(t *testing.T) {
 	git("checkout", "-q", "main")
 	commit("c2")
 	git("merge", "-q", "--no-ff", "-m", "merge other", "other")
-	cs, total, err := timelineCommitLog(dir, c1, "", maxTimelineCommits)
+	cs, total, err := timelineCommitLog(dir, c1, "", domain.MaxTimelineCommits)
 	if err != nil || total != 2 || strings.Join(subjects(cs), ",") != "c2,merge other" {
 		t.Fatalf("merge の後: %v %d %v", subjects(cs), total, err)
 	}
@@ -177,10 +178,10 @@ func TestTimelineCommitLogRealGit(t *testing.T) {
 	before := commit("c3")
 	git("commit", "-q", "--allow-empty", "--amend", "-m", "c3 amended")
 	commit("c4")
-	if cs, total, err := timelineCommitLog(dir, before, "", maxTimelineCommits); err != nil || total != 1 || strings.Join(subjects(cs), ",") != "c4" {
+	if cs, total, err := timelineCommitLog(dir, before, "", domain.MaxTimelineCommits); err != nil || total != 1 || strings.Join(subjects(cs), ",") != "c4" {
 		t.Fatalf("先祖でない since: %v %d %v", subjects(cs), total, err)
 	}
-	if cs, total, err := timelineCommitLog(dir, "deadbeefdeadbeef", "", maxTimelineCommits); err != nil || total != 1 || strings.Join(subjects(cs), ",") != "c4" {
+	if cs, total, err := timelineCommitLog(dir, "deadbeefdeadbeef", "", domain.MaxTimelineCommits); err != nil || total != 1 || strings.Join(subjects(cs), ",") != "c4" {
 		t.Fatalf("無い since: %v %d %v", subjects(cs), total, err)
 	}
 	// 20 件を超えたら新しい 20 件を古い順に、全体の件数も返す
@@ -188,7 +189,7 @@ func TestTimelineCommitLogRealGit(t *testing.T) {
 	for i := 1; i <= 25; i++ {
 		commit("n" + strconv.Itoa(i))
 	}
-	cs, total, err = timelineCommitLog(dir, base, "", maxTimelineCommits)
+	cs, total, err = timelineCommitLog(dir, base, "", domain.MaxTimelineCommits)
 	if err != nil || total != 25 || len(cs) != 20 || cs[0][1] != "n6" || cs[19][1] != "n25" {
 		t.Fatalf("20 件を超えた: %v %d %v", subjects(cs), total, err)
 	}

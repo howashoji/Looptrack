@@ -72,6 +72,12 @@ type Error struct {
 
 func (e *Error) Error() string { return e.Message }
 
+// IsUnknownAPI は、err が「サーバがその経路を持たない」404（コード unknown_api）か。古いサーバの判定に使う。
+func IsUnknownAPI(err error) bool {
+	var ae *Error
+	return errors.As(err, &ae) && ae.Status == http.StatusNotFound && ae.Code == "unknown_api"
+}
+
 // proxyBodyLimitMsg は、前段のリバースプロキシが本文の大きさの上限で止めたとき（JSON の error を持たない 413）の文面の ID
 // （i18n の検査は文字列リテラルの ID しか数えないので、作る側は i18n.M にリテラルで渡す。ここは比べるだけ）。
 const proxyBodyLimitMsg = "cli.err.proxy_body_limit"

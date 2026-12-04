@@ -301,20 +301,7 @@ func SimpleCommands(cmd string) ([][]string, bool) {
 	return simpleCommandsFrom(toks), true
 }
 
-// SimpleCommandsWin は SimpleCommands と同じだが、`\` をエスケープとして扱わない（winEscape）。
-// PowerShell / cmd に渡された引用符なしの Windows の絶対パス（`C:\tools\git.exe`）が、posix の規則
-// （`\` は次の 1 文字を打ち消す）では区切りを失って 1 語のまま読めない（`C:\tools\git.exe` →
-// `C:toolsgit.exe`）。git ガードが posix の判定と**両方**に掛けて二重に見るときだけ使う
-// （利用者・監督の決定「案 1」）。
-func SimpleCommandsWin(cmd string) ([][]string, bool) {
-	toks, _, err := shlexTokens(StripHeredocs(cmd), winEscape)
-	if err != nil {
-		return nil, false
-	}
-	return simpleCommandsFrom(toks), true
-}
-
-// simpleCommandsFrom は SimpleCommands / SimpleCommandsWin の共通部分（語の並びを単純コマンドごとに分ける）。
+// simpleCommandsFrom は語の並びを単純コマンドごとに分ける（SimpleCommands の後段）。
 func simpleCommandsFrom(toks []string) [][]string {
 	out := [][]string{}
 	var cur []string
@@ -357,7 +344,9 @@ func CommandWords(cmd string) ([][]string, bool) {
 }
 
 // CommandWordsWin は CommandWords と同じだが、`\` をエスケープとして扱わない（winEscape）。
-// SimpleCommandsWin と同じ理由で、git ガードが posix の判定と**両方**に掛けて二重に見るときだけ使う
+// PowerShell / cmd に渡された引用符なしの Windows の絶対パス（`C:\tools\git.exe`）が、posix の規則
+// （`\` は次の 1 文字を打ち消す）では区切りを失って 1 語のまま読めない（`C:\tools\git.exe` →
+// `C:toolsgit.exe`）。git ガードが posix の判定と**両方**に掛けて二重に見るときだけ使う
 // （利用者・監督の決定「案 1」）。
 func CommandWordsWin(cmd string) ([][]string, bool) {
 	return commandWordsFrom(StripHeredocs(cmd), winEscape)

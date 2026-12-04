@@ -95,9 +95,6 @@ func first(e env.Env, names ...string) (string, string) {
 	return "", ""
 }
 
-// IsAI は AI の下で動いているか（セッション ID か AI の種類が分かる）。
-func (m Mark) IsAI() bool { return m.Session != "" || m.Agent != "" }
-
 // Headers は要求に付けるヘッダ（X-Looptrack-Session は 128 文字で切る）。
 func (m Mark) Headers() map[string]string {
 	h := map[string]string{}

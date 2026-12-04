@@ -197,6 +197,38 @@ func DecisionPromptMark(lang i18n.Lang, id int64) string {
 	return "判断 #" + strconv.FormatInt(id, 10)
 }
 
+// 回答として扱う問いの決まった形。先頭に印とコロンを置き、続けて依頼の問いの 1 行目をそのまま書く
+// （例「判断 #12: どちらの案で進めますか」）。印を含むだけの問い（「判断 #12 を取り下げますか」）は依頼への答えではないので
+// この形に当たらない。承認する設計の要約や文書のパスは、この後ろ（次の行など）に書ける。
+// 空白には全角の空白（U+3000）も数える。日本語の入力でコロンの後に全角の空白を打っても拒まないため。
+var decisionPromptHeadRe = regexp.MustCompile(`^[\s\x{3000}]*(?i:判断|decision)[\s\x{3000}]*#(\d{1,18})[\s\x{3000}]*[:：][\s\x{3000}]*`)
+
+// DecisionPromptHead は依頼 id の問いの文の書き出し（印・コロン・依頼の問いの 1 行目）。AI はこれで問いの文を始める。
+func DecisionPromptHead(lang i18n.Lang, id int64, question string) string {
+	return DecisionPromptMark(lang, id) + ": " + decisionPromptFirstLine(question)
+}
+
+// DecisionPromptQuestionOK は質問のツールの問いの文が、依頼 id（問い question）から作った決まった形かを返す。
+// 印は日英どちらの語でも読む。印のすぐ後ろにコロンが無い・ID が違う・依頼の問いの 1 行目で続かないものは偽。
+func DecisionPromptQuestionOK(text string, id int64, question string) bool {
+	m := decisionPromptHeadRe.FindStringSubmatchIndex(text)
+	if m == nil {
+		return false
+	}
+	got, err := strconv.ParseInt(text[m[2]:m[3]], 10, 64)
+	if err != nil || got != id {
+		return false
+	}
+	first := decisionPromptFirstLine(question)
+	return first != "" && strings.HasPrefix(text[m[1]:], first)
+}
+
+// decisionPromptFirstLine は依頼の問いの 1 行目（前後の空白を除く）。問いが長くても 1 行目で依頼と結べば足りる。
+func decisionPromptFirstLine(question string) string {
+	first, _, _ := strings.Cut(strings.TrimSpace(question), "\n")
+	return strings.TrimSpace(first)
+}
+
 // DecisionPromptMarkID は問いの文の中の印から依頼の ID を読む。印が無いときと、違う ID の印が 2 つ以上あるときは偽
 // （どの依頼への答えか決められない問いには送らない）。
 func DecisionPromptMarkID(text string) (int64, bool) {

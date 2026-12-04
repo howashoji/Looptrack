@@ -31,7 +31,7 @@ import (
 //	                                                       質問のツールで利用者が選んだ答え（{option, machine_label}）。hook がトークンで送る。
 //	                                                       経路 prompt で記録し、依頼を出したセッション・回答者本人・選択肢の文字列の一致は service が見る
 //
-// 出したときの応答（REST の prompt_howto と MCP の結果）には、AI の質問のツールで印を付けて尋ねる手順を添える（decisionPromptHowto）。
+// 出したときの応答（REST の prompt_howto と MCP の結果）には、AI の質問のツールで決まった書き出しの問いで尋ねる手順を添える（decisionPromptHowto）。
 // MCP は出す・一覧・1 件・取り下げの 4 つだけを持つ。回答は人の経路に残すので作らない。届けは hook の経路（deliver）で、
 // MCP では decision_status が依頼者のセッションから呼ばれたときに同じ届いた記録を残す。hook の無い AI に届けるため、
 // next・set_status の応答にも未届の回答と期限切れを添える（mcpDecisionDelivery）。deliver と添え書きは同じ service.DeliverDecisions を
@@ -194,7 +194,7 @@ func (s *Server) apiAskDecision(w http.ResponseWriter, r *http.Request) {
 		in.LinkBase = s.notifyLinkBase()
 		var d *service.Decision
 		if d, err = s.svc.AskDecision(r.Context(), actor(r), in); err == nil {
-			writeJSON(w, http.StatusCreated, map[string]any{"decision": toDecisionJSON(*d), "prompt_howto": decisionPromptHowto(reqLang(r), d.Request.ID)})
+			writeJSON(w, http.StatusCreated, map[string]any{"decision": toDecisionJSON(*d), "prompt_howto": decisionPromptHowto(reqLang(r), d.Request.ID, d.Request.Question)})
 			return
 		}
 	}
@@ -274,7 +274,10 @@ func (s *Server) apiAnswerDecision(w http.ResponseWriter, r *http.Request) {
 
 // decisionPromptAnswerRequest は経路 prompt の回答の本文（option は利用者が選んだ選択肢の文字列）。
 type decisionPromptAnswerRequest struct {
-	Option       string `json:"option"`
+	Option string `json:"option"`
+	// Question は利用者に示した問いの文、MultiSelect はその問いが複数選択だったか（判定は service）
+	Question     string `json:"question"`
+	MultiSelect  bool   `json:"multi_select,omitempty"`
 	MachineLabel string `json:"machine_label,omitempty"`
 }
 
@@ -296,7 +299,7 @@ func (s *Server) apiPromptAnswerDecision(w http.ResponseWriter, r *http.Request)
 	a := actor(r)
 	a.Via = service.DecisionViaPrompt
 	d, err := s.svc.AnswerDecision(r.Context(), a, service.DecisionAnswerInput{Project: r.PathValue("slug"), ID: id, Option: req.Option,
-		MachineLabel: req.MachineLabel})
+		Question: req.Question, MultiSelect: req.MultiSelect, MachineLabel: req.MachineLabel})
 	if err != nil {
 		s.serviceError(w, r, err)
 		return
@@ -304,9 +307,10 @@ func (s *Server) apiPromptAnswerDecision(w http.ResponseWriter, r *http.Request)
 	writeJSON(w, http.StatusOK, map[string]any{"decision": toDecisionJSON(*d)})
 }
 
-// decisionPromptHowto は依頼を出した AI への案内。質問のツールの問いに印を付け、承認する中身を問いに含めて尋ねる手順（文面は lang）。
-func decisionPromptHowto(lang i18n.Lang, id int64) string {
-	return i18n.T(lang, "server.decision.prompt_howto", "mark", domain.DecisionPromptMark(lang, id))
+// decisionPromptHowto は依頼を出した AI への案内。質問のツールの問いを決まった書き出し（印・コロン・依頼の問いの 1 行目）で始め、
+// 承認する中身を問いに含めて尋ねる手順（文面は lang）。
+func decisionPromptHowto(lang i18n.Lang, id int64, question string) string {
+	return i18n.T(lang, "server.decision.prompt_howto", "head", domain.DecisionPromptHead(lang, id, question))
 }
 
 // decisionWrite は 1 件への書き込み（取り下げ・回答）の共通部分。本文は任意。
@@ -421,17 +425,6 @@ func (s *Server) mcpDecisionCounts(ctx context.Context, a service.Actor, slug st
 	return map[string]any{"answers": n.Answers, "expired": n.Expired}
 }
 
-// withDecisionText は応答の文の末尾に届けの文を足す（届けるものが無ければそのまま）。
-func withDecisionText(text, add string) string {
-	if add == "" {
-		return text
-	}
-	if text == "" {
-		return add
-	}
-	return strings.TrimRight(text, "\n") + "\n\n" + add
-}
-
 type (
 	decisionIDArg struct {
 		projectArg
@@ -486,7 +479,7 @@ func (s *Server) addDecisionMCPTools(srv *mcp.Server, lang i18n.Lang, ro *mcp.To
 				return nil, nil, s.toolError(c.lang, "decision_ask", err)
 			}
 			return result(i18n.T(c.lang, "server.mcp.decision.asked", "id", d.Request.ID)+"\n"+decisionBlock(c.lang, *d, s.svc.Loc)+
-				"\n\n"+decisionPromptHowto(c.lang, d.Request.ID),
+				"\n\n"+decisionPromptHowto(c.lang, d.Request.ID, d.Request.Question),
 				map[string]any{"decision": toDecisionJSON(*d)}), nil, nil
 		})
 

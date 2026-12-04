@@ -658,28 +658,6 @@ func syncFlatLoop(hooks *jsonorder.Object, desired []want) {
 	}
 }
 
-// stripManagedFlat は Copilot の init の配線をすべて外す。
-func stripManagedFlat(hooks *jsonorder.Object) {
-	for _, ev := range hooks.Keys() {
-		v, _ := hooks.Get(ev)
-		entries, ok := v.([]any)
-		if !ok {
-			continue
-		}
-		var kept []any
-		for _, h := range entries {
-			if classify(cmdOf(asObj(h))).kind == kindOther {
-				kept = append(kept, h)
-			}
-		}
-		if len(kept) == 0 {
-			hooks.Delete(ev)
-		} else {
-			hooks.Set(ev, kept)
-		}
-	}
-}
-
 // ---------------------------------------------------------------- Copilot の SessionStart の合成
 
 // Copilot CLI（1.0.86 で実測）は、同じイベントの複数の hook が additionalContext を出すと最後の 1 つしか AI に渡さない。

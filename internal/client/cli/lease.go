@@ -6,8 +6,6 @@ package cli
 // 書き込みには端末のラベルを添え、記録に残す。
 
 import (
-	"encoding/json"
-	"errors"
 	"net/http"
 	"strings"
 	"time"
@@ -64,21 +62,8 @@ type leaseItem struct {
 // leaseDo は占有の API を呼び、応答の本文を v に読む（v が nil なら読まない）。古いサーバ（経路が無い 404）は
 // 「このサーバは占有に対応していない」にする。
 func leaseDo(cl *api.Client, req api.Request, v any) (*api.Response, error) {
-	req.Raw = true
-	res, err := cl.Do(req)
-	if err != nil {
-		var ae *api.Error
-		if errors.As(err, &ae) && ae.Status == http.StatusNotFound && ae.Code == "unknown_api" {
-			return nil, i18n.Errorf("cli.err.lease.unsupported")
-		}
-		return nil, err
-	}
-	if v != nil {
-		if err := json.Unmarshal(res.Raw, v); err != nil {
-			return nil, i18n.Errorf("cli.err.lease.bad_response", "reason", err)
-		}
-	}
-	return res, nil
+	return doRaw(cl, req, v, i18n.Errorf("cli.err.lease.unsupported"),
+		func(err error) error { return i18n.Errorf("cli.err.lease.bad_response", "reason", err) })
 }
 
 // leasePath は /projects/<slug>/leases/<name><suffix>。

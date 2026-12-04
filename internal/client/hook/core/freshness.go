@@ -29,13 +29,13 @@ import (
 	"github.com/howashoji/looptrack/internal/client/env"
 	"github.com/howashoji/looptrack/internal/client/hook/hookcmd"
 	"github.com/howashoji/looptrack/internal/client/hook/loop"
+	"github.com/howashoji/looptrack/internal/client/hookstate"
 	"github.com/howashoji/looptrack/internal/client/jsonorder"
 	"github.com/howashoji/looptrack/internal/hookio"
 	"github.com/howashoji/looptrack/internal/i18n"
 )
 
 const (
-	noSession     = "_nosession" // session_id が取れない環境（Codex 等）の器
 	staleScopeSec = 7 * 24 * 3600
 	// freshnessTimeout は API の 1 要求の待ち時間（以前の hook と同じ 5 秒）。
 	freshnessTimeout = 5 * time.Second
@@ -57,29 +57,14 @@ func newGuard(c *Call) *guard { return newGuardAt(c, c.root()) }
 func newGuardAt(c *Call, root string) *guard {
 	g := &guard{c: c, root: root, issues: filepath.Join(root, ".claude", "issues"), state: filepath.Join(root, ".claude", ".looptrack-freshness")}
 	g.sessions = filepath.Join(g.state, "sessions")
-	g.scope = filepath.Join(g.sessions, noSession)
+	g.scope = filepath.Join(g.sessions, hookstate.NoSession)
 	return g
 }
 
 func (g *guard) projectFile() string       { return filepath.Join(g.state, "project.json") }
 func (g *guard) scopeFile(n string) string { return filepath.Join(g.scope, n) }
 
-var scopeUnsafe = regexp.MustCompile(`[^A-Za-z0-9_.-]`)
-
-// scopeKey は session_id を器のディレクトリ名にする（パスとして安全な文字だけにする）。
-func scopeKey(sid string) string {
-	rs := []rune(scopeUnsafe.ReplaceAllString(sid, "_"))
-	if len(rs) > 128 {
-		rs = rs[:128]
-	}
-	key := strings.Trim(string(rs), ".")
-	if key == "" {
-		return noSession
-	}
-	return key
-}
-
-func (g *guard) useScope(sid string) { g.scope = filepath.Join(g.sessions, scopeKey(sid)) }
+func (g *guard) useScope(sid string) { g.scope = filepath.Join(g.sessions, hookstate.ScopeKey(sid)) }
 
 // cliScope はフック入力の無い CLI（ack・reset・show）が扱う器を選ぶ（CLAUDE_CODE_SESSION_ID の器、無ければ最後に記録された器）。
 //
@@ -90,12 +75,12 @@ func (g *guard) useScope(sid string) { g.scope = filepath.Join(g.sessions, scope
 func (g *guard) cliScope() {
 	sid := g.c.getenv("CLAUDE_CODE_SESSION_ID")
 	if sid != "" {
-		if isDir(filepath.Join(g.sessions, scopeKey(sid))) {
+		if isDir(filepath.Join(g.sessions, hookstate.ScopeKey(sid))) {
 			g.useScope(sid)
 			return
 		}
 		if m := loop.MainWorktreeRoot(g.root); m != "" {
-			if mg := newGuardAt(g.c, m); isDir(filepath.Join(mg.sessions, scopeKey(sid))) {
+			if mg := newGuardAt(g.c, m); isDir(filepath.Join(mg.sessions, hookstate.ScopeKey(sid))) {
 				*g = *mg
 				g.useScope(sid)
 				return
@@ -607,7 +592,7 @@ func fullIDs(w string, pat *idMatcher) []string {
 var msgHeredocOpen = regexp.MustCompile(`^["']?\$\(` + spaceClass + `*cat` + spaceClass + `+<<-?` + spaceClass + `*["']?[A-Za-z_][A-Za-z0-9_]*["']?` + spaceClass + `*\)?\r?\n`)
 
 // spaceClass は空白文字の類（正規表現の \s。Unicode）。
-const spaceClass = `[\t\n\v\f\r \x{1c}-\x{1f}\x{85}\x{a0}\x{1680}\x{2000}-\x{200a}\x{2028}\x{2029}\x{202f}\x{205f}\x{3000}]`
+const spaceClass = "[" + hookcmd.SpaceClass + "]"
 
 // bashWork は Bash のコマンドが実作業（git の commit・merge・push）かを「実際に実行される語」だけで見て、
 // 記録の引数（workLabel）を返す。引用符の組の取り方は posix と Windows の読み方（hookcmd.CommandTexts）の

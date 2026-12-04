@@ -20,22 +20,10 @@ const transcriptChangesShown = 50
 // transcriptLimitNames は会話記録の上限と保持期間の設定名（画面と変更の記録の並び順）。
 var transcriptLimitNames = []string{store.SettingTranscriptMaxChunk, store.SettingTranscriptMaxUser, store.SettingTranscriptRetentionDays}
 
-// transcriptAdmin は操作した利用者が管理者（利用者の役割 admin）であることを確かめる。
-func (s *Service) transcriptAdmin(ctx context.Context, a Actor) (store.User, error) {
-	u, err := s.actorUser(ctx, a)
-	if err != nil {
-		return u, err
-	}
-	if u.Role != "admin" {
-		return u, errm(Forbidden, "forbidden", i18n.M("service.err.transcript.admin_only"))
-	}
-	return u, nil
-}
-
 // SetTranscriptLimits は会話記録の上限（1 チャンク・1 利用者）と保持日数を変える。管理者だけ。
 // 変えた設定ごとに setting_changes へ変更前後の値と操作した人を残す（同じ値の項目は記録しない）。変えた設定の名前を返す。
 func (s *Service) SetTranscriptLimits(ctx context.Context, a Actor, l store.TranscriptLimits, ip string) ([]string, error) {
-	u, err := s.transcriptAdmin(ctx, a)
+	u, err := s.adminUser(ctx, a, i18n.M("service.err.attach.no_user"), i18n.M("service.err.transcript.admin_only"))
 	if err != nil {
 		return nil, err
 	}
@@ -92,7 +80,7 @@ type TranscriptOverview struct {
 
 // TranscriptOverview は管理者の画面に出すもの（上限・保持日数・利用者ごとの使用量・変更の記録）を返す。管理者だけ。
 func (s *Service) TranscriptOverview(ctx context.Context, a Actor) (*TranscriptOverview, error) {
-	if _, err := s.transcriptAdmin(ctx, a); err != nil {
+	if _, err := s.adminUser(ctx, a, i18n.M("service.err.attach.no_user"), i18n.M("service.err.transcript.admin_only")); err != nil {
 		return nil, err
 	}
 	out := &TranscriptOverview{Available: s.TranscriptsAvailable()}

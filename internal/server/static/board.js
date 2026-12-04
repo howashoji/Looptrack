@@ -14,6 +14,9 @@ const SLUG = document.body.dataset.slug;
 // この画面の文面（サーバが <script type="application/json" id="i18n"> で返す。JS には文面を持たない）。
 const TEXT = loadTexts();
 const t = (key, kv) => fill(TEXT[key] || "", kv);
+const toLogin = () => { location.href = BASE + "/login"; };
+const loadError = msg => '<p class="load-error">' + esc(msg) + "</p>";
+const priBadge = p => '<span class="pri ' + attr(p) + '">' + esc(p) + "</span>";
 // 回答待ちの判断の依頼（サーバが <script type="application/json" id="decisions"> で返す。画面を開いた時点の値）
 const DECISIONS = loadData("decisions", []);
 
@@ -140,7 +143,7 @@ function tags(it) {
 function card(it) {
   return '<button class="card" data-issue="' + attr(it.id) + '">'
     + '<div class="top"><span>' + esc(it.id) + "</span>"
-    + '<span class="pri ' + attr(it.priority) + '">' + esc(it.priority) + "</span>"
+    + priBadge(it.priority)
     + "<span>" + esc(typeLabel(it.type)) + "</span></div>"
     + '<div class="ttl">' + esc(it.title) + "</div>"
     + '<div class="bot">' + tags(it) + "</div></button>";
@@ -157,7 +160,7 @@ function viewBoard(list) {
 function viewList(list) {
   const rows = sorted(list).map(it =>
     '<tr data-issue="' + attr(it.id) + '"><td class="id">' + esc(it.id) + "</td>"
-    + '<td><span class="pri ' + attr(it.priority) + '">' + esc(it.priority) + "</span></td>"
+    + "<td>" + priBadge(it.priority) + "</td>"
     + "<td>" + esc(typeLabel(it.type)) + "</td>"
     + '<td><span class="dot" data-color="' + attr(color(it.status)) + '"></span> ' + esc(it.status) + "</td>"
     + "<td>" + (esc(assigneeLabel(it, TEXT)) || "—") + "</td>"
@@ -290,7 +293,7 @@ function loadBody(it) {
       console.error("looptrack: " + it.id + ": " + t("body_failed", { reason: e.message }), e);
       const el = document.getElementById("dbodyText");
       if (openId === it.id && el) {
-        el.innerHTML = '<p class="load-error">' + esc(t("body_failed", { reason: e.message })) + "</p>";
+        el.innerHTML = loadError(t("body_failed", { reason: e.message }));
       }
     });
 }
@@ -309,7 +312,7 @@ function openIssue(id) {
   const cached = bodies.get(it.id, it.version);
   d.innerHTML =
     '<div class="dhead"><div class="top"><span>' + esc(it.id) + "</span>"
-    + '<span class="pri ' + attr(it.priority) + '">' + esc(it.priority) + "</span>"
+    + priBadge(it.priority)
     + '<span class="dot" data-color="' + attr(color(it.status)) + '"></span><span>' + esc(it.status) + "</span>"
     + "<span>" + esc(typeLabel(it.type)) + "</span>"
     + (it.ready ? '<span class="tag ready">' + esc(t("ready")) + "</span>" : "")
@@ -387,7 +390,7 @@ function loadAttachments(id) {
     { credentials: "same-origin", cache: "no-store" })
     .then(r => r.json().catch(() => null).then(data => ({ r, data })))
     .then(({ r, data }) => {
-      if (r.status === 401) { location.href = BASE + "/login"; return; }
+      if (r.status === 401) { toLogin(); return; }
       if (!r.ok) throw new Error(apiErrorMessage(r.status, data, TEXT));
       const list = (data && data.attachments) || [];
       attachCache.set(id, list);
@@ -397,7 +400,7 @@ function loadAttachments(id) {
     .catch(e => {
       console.error("looptrack: " + id + ": " + t("att_list_failed", { reason: e.message }), e);
       const el = document.getElementById("attList");
-      if (openId === id && el) el.innerHTML = '<p class="load-error">' + esc(t("att_list_failed", { reason: e.message })) + "</p>";
+      if (openId === id && el) el.innerHTML = loadError(t("att_list_failed", { reason: e.message }));
     });
 }
 // submitComment はコメントのフォームの送信。送る順と空の送信の歯止めは render.js の sendComment にあり、ここは画面の表示だけを持つ。
@@ -417,7 +420,7 @@ async function submitComment(form) {
       text: form.elements.text.value, pending: pendingOf(id), t: TEXT,
       onProgress: msg => { status.textContent = msg; status.hidden = false; },
       onUploaded: () => refreshPending(form) });
-    if (res.login) { location.href = BASE + "/login"; return; }
+    if (res.login) { toLogin(); return; }
     if (!res.ok) { fail(res.error); return; }
     commentNotice = res.notice ? { id, text: res.notice } : null;
     pendingAttach.delete(id);
@@ -486,7 +489,7 @@ function submitForm(form) {
   })
     .then(r => r.json().catch(() => null).then(data => ({ r, data })))
     .then(({ r, data }) => {
-      if (r.status === 401) { location.href = BASE + "/login"; return; }
+      if (r.status === 401) { toLogin(); return; }
       if (!r.ok) {
         err.textContent = apiErrorMessage(r.status, data, TEXT);
         err.hidden = false;
@@ -696,7 +699,7 @@ function load(first) {
       if (open && byId[open] && (first || !drawerBusy())) openIssue(open);
     })
     .catch(e => {
-      if (e && e.status === 401) { location.href = BASE + "/login"; return; }
+      if (e && e.status === 401) { toLogin(); return; }
       reportError("load_failed", e);
       throw e;
     });

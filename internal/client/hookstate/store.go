@@ -26,12 +26,13 @@ import (
 )
 
 const (
-	rulesDir       = "project-rules"
-	vcsDir         = "project-vcs"
-	scopeDir       = "session-scope"
-	changedFile    = "changed"
-	failureFile    = "refresh-failure"
-	noSession      = "_nosession"
+	rulesDir    = "project-rules"
+	vcsDir      = "project-vcs"
+	scopeDir    = "session-scope"
+	changedFile = "changed"
+	failureFile = "refresh-failure"
+	// NoSession は session_id が取れない環境（Codex 等）の器の名前。
+	NoSession      = "_nosession"
 	staleScopeAge  = 7 * 24 * time.Hour // 鮮度ガードの器と同じ日数
 	recentFailure  = 60 * time.Second
 	maxScopeKeyLen = 128
@@ -110,20 +111,21 @@ func scopeFile(e env.Env, sid string) string {
 	if root == "" {
 		return ""
 	}
-	return filepath.Join(root, scopeKey(sid)+".json")
+	return filepath.Join(root, ScopeKey(sid)+".json")
 }
 
 var scopeUnsafe = regexp.MustCompile(`[^A-Za-z0-9_.-]`)
 
-// scopeKey は session_id をファイル名にする（鮮度ガードの器と同じ規則。パスとして安全な文字だけにする）。
-func scopeKey(sid string) string {
+// ScopeKey は session_id をファイル名・ディレクトリ名にする（パスとして安全な文字だけにする）。
+// 鮮度ガード（internal/client/hook/core）の器の名前も同じ規則で作る。
+func ScopeKey(sid string) string {
 	rs := []rune(scopeUnsafe.ReplaceAllString(sid, "_"))
 	if len(rs) > maxScopeKeyLen {
 		rs = rs[:maxScopeKeyLen]
 	}
 	key := strings.Trim(string(rs), ".")
 	if key == "" {
-		return noSession
+		return NoSession
 	}
 	return key
 }

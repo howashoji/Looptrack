@@ -110,8 +110,7 @@ func (c *Ctx) uploadAttachment(cl *api.Client, issueID string, f attachFile) (*j
 	res, err := cl.Do(api.Request{Method: http.MethodPost, Path: path, RawBody: f.Data,
 		Headers: map[string]string{"Content-Type": f.MediaType, "X-Looptrack-Filename": url.PathEscape(f.Name)}})
 	if err != nil {
-		var ae *api.Error
-		if errors.As(err, &ae) && ae.Status == http.StatusNotFound && ae.Code == "unknown_api" {
+		if api.IsUnknownAPI(err) {
 			return nil, "", i18n.Errorf("cli.err.attach_unsupported")
 		}
 		return nil, "", err

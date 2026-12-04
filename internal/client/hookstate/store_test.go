@@ -367,8 +367,8 @@ func TestScopeKey(t *testing.T) {
 		"abc-123_X.y": "abc-123_X.y", "a/b:c": "a_b_c", "": "_nosession", "...": "_nosession", ".x.": "x",
 		"日本": "__", long: strings.Repeat("a", 128),
 	} {
-		if got := scopeKey(in); got != want {
-			t.Errorf("scopeKey(%q) = %q, want %q", in, got, want)
+		if got := ScopeKey(in); got != want {
+			t.Errorf("ScopeKey(%q) = %q, want %q", in, got, want)
 		}
 	}
 }

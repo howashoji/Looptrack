@@ -14,7 +14,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
 	"net/http"
 	"net/url"
 	"os"
@@ -134,19 +133,8 @@ var (
 // vcsDo は PR・CI・マージの事実の API を呼び、応答の本文を v に読む。経路を持たない古いサーバ（404 unknown_api）は
 // 「このサーバは PR・CI・マージの事実に対応していない」にする。
 func vcsDo(cl *api.Client, req api.Request, v any) (*api.Response, error) {
-	req.Raw = true
-	res, err := cl.Do(req)
-	if err != nil {
-		var ae *api.Error
-		if errors.As(err, &ae) && ae.Status == http.StatusNotFound && ae.Code == "unknown_api" {
-			return nil, i18n.Errorf("cli.err.vcs.unsupported")
-		}
-		return nil, err
-	}
-	if err := json.Unmarshal(res.Raw, v); err != nil {
-		return nil, i18n.Errorf("cli.err.vcs.bad_response", "reason", err)
-	}
-	return res, nil
+	return doRaw(cl, req, v, i18n.Errorf("cli.err.vcs.unsupported"),
+		func(err error) error { return i18n.Errorf("cli.err.vcs.bad_response", "reason", err) })
 }
 
 // vcsRemote は remote の URL から読んだホストと owner/name。

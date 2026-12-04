@@ -986,10 +986,6 @@ func setupStepsOf(lang i18n.Lang, agent, slug, base, dist string, st installStat
 	return append(steps[:at], append([]setupStepJSON{*ls}, steps[at:]...)...)
 }
 
-func (s *Server) composeSetup(ctx context.Context, lang i18n.Lang, base string, p *principal, pr store.Project, client clientJSON, agentArg string) (setupJSON, error) {
-	return s.composeSetupFor(ctx, lang, base, p, pr, client, setupIn{Agent: agentArg}, "")
-}
-
 // composeSetupFor は setup ツールの本体。in.OS で取得コマンドの形を選ぶ。ua は MCP の要求の User-Agent（OS の推測）。
 func (s *Server) composeSetupFor(ctx context.Context, lang i18n.Lang, base string, p *principal, pr store.Project, client clientJSON, in setupIn, ua string) (setupJSON, error) {
 	agentArg := in.Agent

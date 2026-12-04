@@ -5,6 +5,8 @@
 .appbar{
   --ab-bg:#ffffff; --ab-bg-2:#f4f5f7; --ab-line:#e3e3e6; --ab-fg:#1b1c1e; --ab-fg-2:#5c5f66; --ab-fg-3:#8b8f97;
   --ab-accent:#4a5bd8; --ab-danger:#d7263d;
+  /* 機能ごとの色（タブの印と下線・行き先へのリンク・起票のボタン）。値はここだけに置き、appbar_contrast_test.mjs が明暗とも 4.5:1 を確かめる */
+  --ab-c-board:#3b5bdb; --ab-c-dashboard:#0b7a75; --ab-c-decisions:#a85500; --ab-c-create:#24733a; --ab-c-create-fg:#ffffff;
   --ab-shadow:0 1px 2px rgba(16,18,24,.06), 0 12px 32px rgba(16,18,24,.12);
   background:var(--ab-bg); color:var(--ab-fg); border-bottom:1px solid var(--ab-line);
   padding:0 18px;
@@ -15,6 +17,7 @@
   .appbar{
     --ab-bg:#17191d; --ab-bg-2:#22252b; --ab-line:#2a2e35; --ab-fg:#e8eaed; --ab-fg-2:#a3a8b2; --ab-fg-3:#767c88;
     --ab-accent:#8b9aff; --ab-danger:#ff6b7d;
+    --ab-c-board:#91a7ff; --ab-c-dashboard:#4fd1c5; --ab-c-decisions:#ffb347; --ab-c-create:#51cf66; --ab-c-create-fg:#0f1f13;
     --ab-shadow:0 1px 2px rgba(0,0,0,.4), 0 12px 32px rgba(0,0,0,.45);
   }
 }
@@ -84,7 +87,18 @@ button.appbar-action{background:transparent; font:inherit; font-size:13px; line-
 }
 .appbar .ptab:hover{color:var(--ab-fg); background:var(--ab-bg-2)}
 .appbar .ptab:focus-visible{outline:2px solid var(--ab-accent); outline-offset:-2px}
-.appbar .ptab[aria-current="page"]{color:var(--ab-fg); font-weight:700; border-bottom-color:var(--ab-accent)}
+/* 機能の色の丸い印を付ける。選ばれたタブは機能の色の下線と薄い背景・太字で示す（色だけに頼らない） */
+.appbar .ptab::before{content:""; flex:none; width:8px; height:8px; border-radius:50%; background:var(--tab-c, var(--ab-accent))}
+.appbar .ptab[data-tab="board"]{--tab-c:var(--ab-c-board)}
+.appbar .ptab[data-tab="dashboard"]{--tab-c:var(--ab-c-dashboard)}
+.appbar .ptab[data-tab="decisions"]{--tab-c:var(--ab-c-decisions)}
+.appbar .ptab[aria-current="page"]{
+  color:var(--ab-fg); font-weight:700; border-bottom-color:var(--tab-c, var(--ab-accent));
+  background:color-mix(in srgb, var(--tab-c, var(--ab-accent)) 12%, var(--ab-bg));
+}
+/* 起票は緑の塗りつぶし */
+.appbar .appbar-action#newIssue{background:var(--ab-c-create); border-color:var(--ab-c-create); color:var(--ab-c-create-fg); font-weight:600}
+.appbar .appbar-action#newIssue:hover{background:var(--ab-c-create); filter:brightness(1.08); color:var(--ab-c-create-fg)}
 .ptab-badge{
   min-width:20px; padding:0 6px; border-radius:999px; background:var(--ab-danger); color:var(--ab-bg);
   font-size:12px; font-weight:700; line-height:20px; text-align:center;

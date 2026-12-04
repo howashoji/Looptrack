@@ -369,24 +369,24 @@ func writeHeld(lang i18n.Lang, b *strings.Builder, containers, outsideTypes []st
 // writeOtherSessions は、同じ利用者の別のセッションが着手中のものを注記する（summary・list と同じ文面）。
 // 担当者欄では見分けられないので、next の出力でも名前を出して横取りを防ぐ。
 func writeOtherSessions(lang i18n.Lang, b *strings.Builder, ids []string) {
-	if len(ids) == 0 {
-		return
+	if len(ids) > 0 {
+		writeNoteLine(b, i18n.T(lang, "server.api.issue.other_session_note", "ids", strings.Join(ids, "・")))
 	}
-	if s := b.String(); s != "" && !strings.HasSuffix(s, "\n") {
-		b.WriteString("\n")
-	}
-	b.WriteString(i18n.T(lang, "server.api.issue.other_session_note", "ids", strings.Join(ids, "・")) + "\n")
 }
 
 // writeCrossPath は、別の経路（CLI / MCP）で着手されたものを注記する（着手中としては返している）。
 func writeCrossPath(lang i18n.Lang, b *strings.Builder, ids []string) {
-	if len(ids) == 0 {
-		return
+	if len(ids) > 0 {
+		writeNoteLine(b, i18n.T(lang, "server.api.issue.cross_path_note", "ids", strings.Join(ids, "・")))
 	}
+}
+
+// writeNoteLine は注記を 1 行足す（前の行が改行で終わっていなければ改行を挟む）。
+func writeNoteLine(b *strings.Builder, line string) {
 	if s := b.String(); s != "" && !strings.HasSuffix(s, "\n") {
 		b.WriteString("\n")
 	}
-	b.WriteString(i18n.T(lang, "server.api.issue.cross_path_note", "ids", strings.Join(ids, "・")) + "\n")
+	b.WriteString(line + "\n")
 }
 
 func writeSkipped(lang i18n.Lang, b *strings.Builder, skipped []service.NextSkip) {

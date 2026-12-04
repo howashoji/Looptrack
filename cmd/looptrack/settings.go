@@ -107,94 +107,104 @@ func settingsCmd(args []string) int {
 	return 0
 }
 
-// messageRetentionCmd は連絡の保持日数を表示し、値があれば変える（DESIGN.md §9-9）。
-func messageRetentionCmd(args []string) int {
-	lang := cmdLang()
-	ctx := context.Background()
-	db, err := openDB()
-	if err != nil {
-		return fail(err)
-	}
-	defer db.Close()
-	if len(args) == 0 {
-		days, err := store.ReadMessageRetentionDays(ctx, db)
-		if err != nil {
-			return fail(err)
-		}
-		fmt.Println(i18n.T(lang, "cmd.settings.message_retention.current", "days", days))
-		return 0
-	}
-	msg, err := setMessageRetention(ctx, db, lang, args[0])
-	if err != nil {
-		return fail(err)
-	}
-	fmt.Println(msg)
-	return 0
+// retentionSetting は保持日数の設定 1 つ分の違い（読む・変える関数、記録に残す語、表示する文）。
+// 表示する文の ID は i18n の検査のため、呼ぶ側がリテラルで書いた関数値で渡す。
+type retentionSetting struct {
+	note      string // setting_changes の注記の先頭（実行したコマンド）
+	read      func(ctx context.Context, db *sql.DB) (int64, error)
+	set       func(ctx context.Context, db *sql.DB, days int64, ch store.SettingChange) (old string, changed bool, err error)
+	current   func(lang i18n.Lang, days int64) string
+	changed   func(lang i18n.Lang, days int64) string
+	unchanged func(lang i18n.Lang, days int64) string
 }
+
+var messageRetention = retentionSetting{
+	note: "looptrack settings message-retention",
+	read: func(ctx context.Context, db *sql.DB) (int64, error) { return store.ReadMessageRetentionDays(ctx, db) },
+	set:  store.SetMessageRetentionDays,
+	current: func(lang i18n.Lang, days int64) string {
+		return i18n.T(lang, "cmd.settings.message_retention.current", "days", days)
+	},
+	changed: func(lang i18n.Lang, days int64) string {
+		return i18n.T(lang, "cmd.settings.message_retention.changed", "days", days)
+	},
+	unchanged: func(lang i18n.Lang, days int64) string {
+		return i18n.T(lang, "cmd.settings.message_retention.unchanged", "days", days)
+	},
+}
+
+var memoryRetention = retentionSetting{
+	note: "looptrack settings memory-retention",
+	read: func(ctx context.Context, db *sql.DB) (int64, error) { return store.ReadMemoryRetentionDays(ctx, db) },
+	set:  store.SetMemoryRetentionDays,
+	current: func(lang i18n.Lang, days int64) string {
+		return i18n.T(lang, "cmd.settings.memory_retention.current", "days", days)
+	},
+	changed: func(lang i18n.Lang, days int64) string {
+		return i18n.T(lang, "cmd.settings.memory_retention.changed", "days", days)
+	},
+	unchanged: func(lang i18n.Lang, days int64) string {
+		return i18n.T(lang, "cmd.settings.memory_retention.unchanged", "days", days)
+	},
+}
+
+// messageRetentionCmd は連絡の保持日数を表示し、値があれば変える（DESIGN.md §9-9）。
+func messageRetentionCmd(args []string) int { return retentionCmd(messageRetention, args) }
+
+// memoryRetentionCmd は記憶の版の保持日数を表示し、値があれば変える（DESIGN.md §9-9）。
+func memoryRetentionCmd(args []string) int { return retentionCmd(memoryRetention, args) }
 
 // setMessageRetention は連絡の保持日数を変え、表示する文を返す。
 func setMessageRetention(ctx context.Context, db *sql.DB, lang i18n.Lang, value string) (string, error) {
-	days, err := strconv.ParseInt(value, 10, 64)
-	if err != nil || days < 0 || days > store.MaxRetentionDays {
-		return "", i18n.Errorf("cmd.err.message_retention_value", "value", value, "max", store.MaxRetentionDays)
-	}
-	note := "looptrack settings message-retention"
-	if who := os.Getenv("SUDO_USER"); who != "" {
-		note += "（" + who + "）"
-	}
-	_, changed, err := store.SetMessageRetentionDays(ctx, db, days, store.SettingChange{Via: "command", Note: note})
-	if err != nil {
-		return "", err
-	}
-	if changed {
-		return i18n.T(lang, "cmd.settings.message_retention.changed", "days", days), nil
-	}
-	return i18n.T(lang, "cmd.settings.message_retention.unchanged", "days", days), nil
-}
-
-// memoryRetentionCmd は記憶の版の保持日数を表示し、値があれば変える（DESIGN.md §9-9）。
-func memoryRetentionCmd(args []string) int {
-	lang := cmdLang()
-	ctx := context.Background()
-	db, err := openDB()
-	if err != nil {
-		return fail(err)
-	}
-	defer db.Close()
-	if len(args) == 0 {
-		days, err := store.ReadMemoryRetentionDays(ctx, db)
-		if err != nil {
-			return fail(err)
-		}
-		fmt.Println(i18n.T(lang, "cmd.settings.memory_retention.current", "days", days))
-		return 0
-	}
-	msg, err := setMemoryRetention(ctx, db, lang, args[0])
-	if err != nil {
-		return fail(err)
-	}
-	fmt.Println(msg)
-	return 0
+	return setRetention(ctx, db, lang, messageRetention, value)
 }
 
 // setMemoryRetention は記憶の版の保持日数を変え、表示する文を返す。
 func setMemoryRetention(ctx context.Context, db *sql.DB, lang i18n.Lang, value string) (string, error) {
+	return setRetention(ctx, db, lang, memoryRetention, value)
+}
+
+func retentionCmd(rs retentionSetting, args []string) int {
+	lang := cmdLang()
+	ctx := context.Background()
+	db, err := openDB()
+	if err != nil {
+		return fail(err)
+	}
+	defer db.Close()
+	if len(args) == 0 {
+		days, err := rs.read(ctx, db)
+		if err != nil {
+			return fail(err)
+		}
+		fmt.Println(rs.current(lang, days))
+		return 0
+	}
+	msg, err := setRetention(ctx, db, lang, rs, args[0])
+	if err != nil {
+		return fail(err)
+	}
+	fmt.Println(msg)
+	return 0
+}
+
+func setRetention(ctx context.Context, db *sql.DB, lang i18n.Lang, rs retentionSetting, value string) (string, error) {
 	days, err := strconv.ParseInt(value, 10, 64)
 	if err != nil || days < 0 || days > store.MaxRetentionDays {
 		return "", i18n.Errorf("cmd.err.message_retention_value", "value", value, "max", store.MaxRetentionDays)
 	}
-	note := "looptrack settings memory-retention"
+	note := rs.note
 	if who := os.Getenv("SUDO_USER"); who != "" {
 		note += "（" + who + "）"
 	}
-	_, changed, err := store.SetMemoryRetentionDays(ctx, db, days, store.SettingChange{Via: "command", Note: note})
+	_, changed, err := rs.set(ctx, db, days, store.SettingChange{Via: "command", Note: note})
 	if err != nil {
 		return "", err
 	}
 	if changed {
-		return i18n.T(lang, "cmd.settings.memory_retention.changed", "days", days), nil
+		return rs.changed(lang, days), nil
 	}
-	return i18n.T(lang, "cmd.settings.memory_retention.unchanged", "days", days), nil
+	return rs.unchanged(lang, days), nil
 }
 
 // setTwoFactor は管理コマンドから二段階認証の設定を変える（再認証は求めない: サーバ上の操作者は DB の資格情報を持つ）。

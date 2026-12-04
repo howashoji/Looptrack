@@ -9,7 +9,6 @@ import (
 	"net/http"
 	"net/netip"
 	"net/url"
-	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -760,12 +759,12 @@ func (s *Server) addMCPTools(srv *mcp.Server, lang i18n.Lang) {
 			if statusFeedApplies(res) { // 作業開始と作業区切り。結果が AI に届く前提で位置を進める。前提は推定で、実機の確認は hook の実装のとき（timeline_read_api.go）
 				if f := s.timelineStartFeed(ctx, c.actor, pr.Slug); f != nil {
 					data["timeline"] = timelineFeedJSON(f)
-					text = withTimelineText(text, s.timelineMCPFeed(ctx, c.lang, c.actor, f))
+					text = appendParagraph(text, s.timelineMCPFeed(ctx, c.lang, c.actor, f))
 				}
 			}
 			// 判断の依頼の未届の回答と期限切れ（hook の無い AI に届ける。添えたものは届いた記録に残る）
 			if dt, dd := s.mcpDecisionDelivery(ctx, c.lang, c.actor, pr.Slug); dt != "" {
-				text = withDecisionText(text, dt)
+				text = appendParagraph(text, dt)
 				data["decisions"] = dd
 			}
 			notice := s.usageNotice(ctx, c.lang, c.actor, pr, res.Issue, res.Issue.Closed() && res.From != res.Issue.Item.Status)
@@ -865,10 +864,8 @@ func (s *Server) addMCPTools(srv *mcp.Server, lang i18n.Lang) {
 			if err != nil {
 				return nil, nil, s.toolError(c.lang, "project_summary", err)
 			}
-			limit := in.Limit
-			if limit <= 0 {
-				limit = 10
-			}
+			// limit は省略すると 0 になるので、0 以下は指定が無いものとして扱う
+			limit := service.SummaryLimit(in.Limit, in.Limit > 0)
 			ready := set.Ready()
 			byStatus := func(st string) []issueJSON {
 				return itemsJSON(pr, rows, set.List(domain.Filter{Status: st}, "priority", false))
@@ -1030,11 +1027,11 @@ func (s *Server) addMCPTools(srv *mcp.Server, lang i18n.Lang) {
 			if v.Issue != nil { // 作業開始。結果が AI に届く前提で位置を進める。前提は推定で、実機の確認は hook の実装のとき（timeline_read_api.go）
 				if f := s.timelineStartFeed(ctx, c.actor, pr.Slug); f != nil {
 					v.Timeline = timelineFeedJSON(f)
-					v.Text = withTimelineText(v.Text, s.timelineMCPFeed(ctx, c.lang, c.actor, f))
+					v.Text = appendParagraph(v.Text, s.timelineMCPFeed(ctx, c.lang, c.actor, f))
 				}
 			}
 			if dt, dd := s.mcpDecisionDelivery(ctx, c.lang, c.actor, pr.Slug); dt != "" { // 判断の依頼の未届の回答と期限切れ
-				v.Text = withDecisionText(v.Text, dt)
+				v.Text = appendParagraph(v.Text, dt)
 				v.Decisions = dd
 			}
 			if res.Action == "started" {
@@ -1049,33 +1046,15 @@ func (s *Server) addMCPTools(srv *mcp.Server, lang i18n.Lang) {
 			if err != nil {
 				return nil, nil, err
 			}
-			if len(in.IDs) == 0 || len(in.IDs) > 200 {
+			if len(in.IDs) == 0 || len(in.IDs) > service.MaxActivityIDs {
 				return nil, nil, errors.New(i18n.T(c.lang, "server.mcp.err.ids_required"))
 			}
-			projects, _, err := store.AccessibleProjects(ctx, s.db, c.p.User)
+			acts, err := s.svc.IssueActivity(ctx, c.p.User, in.IDs, time.Unix(0, int64(in.Since*1e9)))
 			if err != nil {
 				return nil, nil, s.toolError(c.lang, "issue_activity", err)
 			}
-			slugs := map[int64]string{}
-			for _, pr := range projects {
-				slugs[pr.ID] = pr.Slug
-			}
-			acts, err := store.IssueActivity(ctx, s.db, in.IDs, time.Unix(0, int64(in.Since*1e9)).UTC())
-			if err != nil {
-				return nil, nil, s.toolError(c.lang, "issue_activity", err)
-			}
-			out := []activityJSON{}
+			out := toActivityJSON(acts)
 			var b strings.Builder
-			for _, a := range acts {
-				slug, ok := slugs[a.ProjectID]
-				if !ok {
-					continue
-				}
-				out = append(out, activityJSON{ID: a.DisplayID, Project: slug, Title: a.Title, Status: a.Status,
-					Closed: domain.Issue{Status: a.Status}.IsClosed(), LastAt: a.LastAt.UTC().Format(time.RFC3339Nano),
-					LastEpoch: float64(a.LastAt.UnixNano()) / 1e9, LastKind: a.LastKind, LastVia: a.LastVia, EventsSince: a.Since})
-			}
-			sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
 			for _, a := range out {
 				b.WriteString(i18n.TN(c.lang, "server.mcp.activity.row", int(a.EventsSince), "id", a.ID, "at", a.LastAt, "kind", a.LastKind,
 					"via", a.LastVia, "count", a.EventsSince) + "\n")

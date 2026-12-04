@@ -87,20 +87,55 @@ func SetTwoFactorPolicy(ctx context.Context, db *sql.DB, value string, ch Settin
 	if !ValidTwoFactor(value) {
 		return TwoFactorResult{}, i18n.Errorf("store.err.two_factor.invalid", "required", TwoFactorRequired, "optional", TwoFactorOptional, "value", strconv.Quote(value))
 	}
+	var res TwoFactorResult
+	_, changed, err := inSettingTx(ctx, db, func(tx Queryer) (string, bool, error) {
+		var err error
+		res, err = SetTwoFactorPolicyTx(ctx, tx, value, ch)
+		return res.Old, res.Changed, err
+	})
+	res.Changed = changed
+	return res, err
+}
+
+// inSettingTx はトランザクションを開いて fn を実行し、変更があったときだけコミットする。
+// 設定を変える Set… が共有する骨組みで、fn は変更前の値と変更の有無を返す。
+// 変更が無い・失敗したときはコミットせず、コミットに失敗したときは changed を false にして返す。
+func inSettingTx(ctx context.Context, db *sql.DB, fn func(tx Queryer) (old string, changed bool, err error)) (old string, changed bool, err error) {
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
-		return TwoFactorResult{}, err
+		return "", false, err
 	}
 	defer tx.Rollback() //nolint:errcheck
-	res, err := SetTwoFactorPolicyTx(ctx, tx, value, ch)
-	if err != nil || !res.Changed {
-		return res, err
+	old, changed, err = fn(tx)
+	if err != nil || !changed {
+		return old, false, err
 	}
 	if err := tx.Commit(); err != nil {
-		res.Changed = false
-		return res, err
+		return old, false, err
 	}
-	return res, nil
+	return old, true, nil
+}
+
+// readRetentionDays は保持日数の設定 name を読む。行が無い・整数として読めない・範囲外の値は def にする。
+func readRetentionDays(ctx context.Context, q execQuerier, name string, def int64) (int64, error) {
+	raw, ok, err := GetSetting(ctx, q, name)
+	if err != nil || !ok {
+		return def, err
+	}
+	if n, err := strconv.ParseInt(raw, 10, 64); err == nil && validRetentionDays(n) {
+		return n, nil
+	}
+	return def, nil
+}
+
+// setRetentionDays は保持日数の設定 name を変え、変更を setting_changes に記録する（同じ値なら何もしない）。
+func setRetentionDays(ctx context.Context, db *sql.DB, name string, days int64, ch SettingChange) (old string, changed bool, err error) {
+	if !validRetentionDays(days) {
+		return "", false, i18n.Errorf("store.err.retention_days", "value", days, "max", MaxRetentionDays)
+	}
+	return inSettingTx(ctx, db, func(tx Queryer) (string, bool, error) {
+		return setSettingValueTx(ctx, tx, name, strconv.FormatInt(days, 10), ch)
+	})
 }
 
 // SetTwoFactorPolicyTx は SetTwoFactorPolicy を呼び出し元のトランザクションの中で行う（コミットは呼び出し元。

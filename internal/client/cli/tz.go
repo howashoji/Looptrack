@@ -9,12 +9,13 @@ import (
 
 	"github.com/howashoji/looptrack/internal/client/env"
 	"github.com/howashoji/looptrack/internal/client/jsonorder"
+	"github.com/howashoji/looptrack/internal/domain"
 	"github.com/howashoji/looptrack/internal/i18n"
 )
 
 // defaultServerTZ は、サーバが応答に timezone を載せる前に時刻を描いていた時間帯。
 // この名前のときは、以前と同じ「日本時間」の呼び名を出す（文面を変えない）。
-const defaultServerTZ = "Asia/Tokyo"
+const defaultServerTZ = domain.DefaultTimezone
 
 // defaultTZ は、応答に timezone が無いとき（timezone を載せる前の古いサーバ・応答を持たない手元のファイル）に
 // 時刻を描く時間帯。**端末のローカル時間帯には倒さない**: 倒すと、サーバを更新していない利用者の表示が黙って変わる

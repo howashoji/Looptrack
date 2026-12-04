@@ -25,7 +25,6 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"regexp"
 	"sort"
 	"strconv"
 	"time"
@@ -33,6 +32,7 @@ import (
 	"github.com/howashoji/looptrack/internal/client/cli"
 	"github.com/howashoji/looptrack/internal/client/env"
 	"github.com/howashoji/looptrack/internal/client/usagesnap"
+	"github.com/howashoji/looptrack/internal/domain"
 	"github.com/howashoji/looptrack/internal/hookio"
 	"github.com/howashoji/looptrack/internal/i18n"
 )
@@ -59,12 +59,9 @@ type transcriptJob struct {
 	CWD            string `json:"cwd,omitempty"`
 }
 
-// safeSessionRe はファイル名に使うセッション ID の形（状態のファイル・退避・印の名前になるので、区切りを含むものは使わない）。
-var safeSessionRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$`)
-
 // validTranscriptJob は仕事の agent とセッション ID が、ファイル名に使ってよい形か（agent は Claude Code と Codex だけ）。
 func validTranscriptJob(j transcriptJob) bool {
-	return (j.Agent == usagesnap.ClientClaudeCode || j.Agent == usagesnap.ClientCodex) && safeSessionRe.MatchString(j.SessionID)
+	return (j.Agent == usagesnap.ClientClaudeCode || j.Agent == usagesnap.ClientCodex) && domain.ValidTranscriptVendorID(j.SessionID)
 }
 
 // transcriptVars は鍵と置き場を決める環境（LOOPTRACK_PROJECT が無く .claude/issues から決めたときも、同じプロジェクトの鍵になるよう足す）。
@@ -169,7 +166,7 @@ func Transcript(ctx context.Context, c *Call, ev hookio.Event) (hookio.Result, e
 	if sid == "" {
 		sid = rawString(ev.Raw, "session_id", "sessionId")
 	}
-	if agent == "" || !safeSessionRe.MatchString(sid) {
+	if agent == "" || !domain.ValidTranscriptVendorID(sid) {
 		return hookio.Result{}, nil
 	}
 	if c.transcriptThrottled(sid, trigger) {

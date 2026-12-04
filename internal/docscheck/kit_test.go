@@ -218,8 +218,8 @@ func TestKitPairMismatchDetectsBrokenHeading(t *testing.T) {
 	}
 }
 
-// kitSectionHeading・kitSectionMarker・kitSectionAny は、internal/client/kitinit/loopkit.go の
-// injectHeading・injectSections 内のマーカー正規表現・injectAny と同じ定義（節を見出し＋直後のマーカーで
+// kitSectionHeading・kitSectionMarker・kitSectionAny は、internal/client/hook/loop/rules.go の
+// rulesHeading・injectMarker・injectAny（loop.InjectedSections が使う）と同じ定義（節を見出し＋直後のマーカーで
 // 切り出す規則そのもの）。違うのは、特定のモード・AI に絞らずすべてを拾う点だけ（ここでは節の本文の「量」を
 // 比べたいだけで、`looptrack issue init` が実際にどの節をどの AI に配るかは関係ない）。
 var (
@@ -241,7 +241,7 @@ type injectedSection struct {
 }
 
 // kitInjectSections は本文から、見出しの直後（空行は飛ばす）に <!-- looptrack:inject … --> がある節を、
-// internal/client/kitinit/loopkit.go の injectSections と同じ抽出規則（見出しの検出・フェンスの内外判定・
+// internal/client/hook/loop/rules.go の InjectedSections と同じ抽出規則（見出しの検出・フェンスの内外判定・
 // 入れ子の見出しで節を閉じる・印と "---" の行は本文から除く・前後の空行を削る）で切り出し、出現順に返す。
 //
 // 本文の行数そのものは比べない。日本語は文を折り返さず、英語は同じ内容でも折り返しの位置で行数が増減するため、

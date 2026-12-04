@@ -16,6 +16,7 @@ import (
 	"strings"
 
 	"github.com/howashoji/looptrack/internal/client/agentdirs"
+	"github.com/howashoji/looptrack/internal/domain"
 )
 
 // TranscriptKind は運ぶファイルの種類（サーバの file_key の形と対応する）。
@@ -82,7 +83,6 @@ var ErrTranscriptNotFound = errors.New("transcript not found")
 
 // 識別子として許す形。glob の文字（* ? [）と区切りを通さないための関門でもある。
 var (
-	safeIDRe   = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$`)
 	keyCompRe  = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._@=+-]*$`)
 	rolloutRe  = regexp.MustCompile(`^rollout-[A-Za-z0-9._-]+\.jsonl$`)
 	yearDirRe  = regexp.MustCompile(`^[0-9]{4}$`)
@@ -127,7 +127,7 @@ func ValidFileKey(agent, key string) bool {
 // FindTranscriptMain は会話記録の本体を探す公開の入口。Claude はセッション ID、Codex はスレッド ID か作業ディレクトリ（直近）で引く。
 // セッション ID が glob の文字や区切りを含むときは探さない。見つからなければ ""。
 func FindTranscriptMain(agent, sessionID, cwd string, o Options) string {
-	if sessionID != "" && !safeIDRe.MatchString(sessionID) {
+	if sessionID != "" && !domain.ValidTranscriptVendorID(sessionID) {
 		return ""
 	}
 	switch agent {
@@ -199,7 +199,7 @@ func ListTranscriptFiles(agent, mainPath, sessionID string, o Options) (*Transcr
 func listClaude(mainPath string) (*TranscriptFiles, error) {
 	base := baseName(mainPath)
 	sid := strings.TrimSuffix(base, ".jsonl")
-	if sid == base || !safeIDRe.MatchString(sid) {
+	if sid == base || !domain.ValidTranscriptVendorID(sid) {
 		return nil, fmt.Errorf("not a Claude Code transcript name: %q", base)
 	}
 	st, err := os.Lstat(mainPath)
@@ -448,7 +448,7 @@ func (w *codexWalk) resolveBase(s string) []string {
 	days := joinPath(w.root, "*", "*", "*")
 	switch {
 	case strings.HasPrefix(name, "rollout-") && (strings.HasSuffix(name, codexRolloutExt) || strings.HasSuffix(name, codexCompressedExt)):
-		if !safeIDRe.MatchString(name) {
+		if !domain.ValidTranscriptVendorID(name) {
 			return nil
 		}
 		return globPaths(joinPath(days, name))

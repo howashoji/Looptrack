@@ -198,19 +198,9 @@ func ReadAttachLimits(ctx context.Context, q execQuerier) (AttachLimits, error) 
 // SetAttachLimit は添付の上限を変え、変更を setting_changes に記録する（同じ値なら何もしない。SetTwoFactorPolicy と同じ形）。
 // ch の OldValue / NewValue / Name は無視する（ここで決める）。old は変更前の値（空は未設定）。
 func SetAttachLimit(ctx context.Context, db *sql.DB, name string, value int64, ch SettingChange) (old string, changed bool, err error) {
-	tx, err := db.BeginTx(ctx, nil)
-	if err != nil {
-		return "", false, err
-	}
-	defer tx.Rollback() //nolint:errcheck
-	old, changed, err = SetAttachLimitTx(ctx, tx, name, value, ch)
-	if err != nil || !changed {
-		return old, false, err
-	}
-	if err := tx.Commit(); err != nil {
-		return old, false, err
-	}
-	return old, true, nil
+	return inSettingTx(ctx, db, func(tx Queryer) (string, bool, error) {
+		return SetAttachLimitTx(ctx, tx, name, value, ch)
+	})
 }
 
 // SetAttachLimitTx は SetAttachLimit を呼び出し元のトランザクションの中で行う（コミットは呼び出し元）。

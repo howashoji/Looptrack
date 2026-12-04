@@ -169,7 +169,7 @@ func canWriteMemory(scope, role string) bool {
 	if scope == store.MemoryScopePersonal {
 		return role != ""
 	}
-	return role == "editor" || role == "admin"
+	return CanWrite(role)
 }
 
 // MemorySummaryOf は本文の要約（先頭の空でない 1 行。前後の空白を除く）を返す。
@@ -260,25 +260,35 @@ func (s *Service) ProjectMemoryAccess(ctx context.Context, a Actor, slug string)
 	return u.Login, err == nil && canWriteMemory(store.MemoryScopeProject, role)
 }
 
-// GetMemory は記憶 1 件と版の履歴を返す。消した印のものは無いものと同じ 404（今の版を CurrentSeq に載せる。作り直すときの If-Match）。
-func (s *Service) GetMemory(ctx context.Context, a Actor, key MemoryKey) (*MemoryDetail, error) {
+// liveMemory は鍵を確かめ、利用者が読めるプロジェクトの記憶の行を引く。行が無い・版が 0 なら 404 にする
+// （消した印のものは返す。扱いは呼ぶ側が決める）。
+func (s *Service) liveMemory(ctx context.Context, a Actor, key MemoryKey) (MemoryKey, store.Project, store.Memory, error) {
 	k, err := cleanMemoryKey(key)
 	if err != nil {
-		return nil, err
+		return k, store.Project{}, store.Memory{}, err
 	}
 	u, p, _, err := s.memoryAccess(ctx, a, k.Project)
 	if err != nil {
-		return nil, err
+		return k, p, store.Memory{}, err
 	}
 	m, err := store.MemoryByKey(ctx, s.DB, p.ID, k.Scope, memoryOwner(k.Scope, u), k.Kind, k.Name, false)
 	if errors.Is(err, store.ErrNotFound) {
-		return nil, errMemoryNotFound(k)
+		return k, p, m, errMemoryNotFound(k)
 	}
 	if err != nil {
-		return nil, err
+		return k, p, m, err
 	}
 	if m.Version == 0 {
-		return nil, errMemoryNotFound(k)
+		return k, p, m, errMemoryNotFound(k)
+	}
+	return k, p, m, nil
+}
+
+// GetMemory は記憶 1 件と版の履歴を返す。消した印のものは無いものと同じ 404（今の版を CurrentSeq に載せる。作り直すときの If-Match）。
+func (s *Service) GetMemory(ctx context.Context, a Actor, key MemoryKey) (*MemoryDetail, error) {
+	k, p, m, err := s.liveMemory(ctx, a, key)
+	if err != nil {
+		return nil, err
 	}
 	if m.Deleted {
 		e := errm(NotFound, "not_found", i18n.M("service.err.memory.deleted", "kind", k.Kind, "name", k.Name, "version", m.Version))
@@ -294,23 +304,9 @@ func (s *Service) GetMemory(ctx context.Context, a Actor, key MemoryKey) (*Memor
 
 // GetMemoryVersion は記憶の 1 つの版（本文つき）を返す。消した印のものの版も読める（戻すため）。本体を消した版は 404 memory_version_purged。
 func (s *Service) GetMemoryVersion(ctx context.Context, a Actor, key MemoryKey, version int64) (*store.MemoryVersion, error) {
-	k, err := cleanMemoryKey(key)
+	k, _, m, err := s.liveMemory(ctx, a, key)
 	if err != nil {
 		return nil, err
-	}
-	u, p, _, err := s.memoryAccess(ctx, a, k.Project)
-	if err != nil {
-		return nil, err
-	}
-	m, err := store.MemoryByKey(ctx, s.DB, p.ID, k.Scope, memoryOwner(k.Scope, u), k.Kind, k.Name, false)
-	if errors.Is(err, store.ErrNotFound) {
-		return nil, errMemoryNotFound(k)
-	}
-	if err != nil {
-		return nil, err
-	}
-	if m.Version == 0 {
-		return nil, errMemoryNotFound(k)
 	}
 	v, err := store.MemoryVersionContent(ctx, s.DB, m.ID, version)
 	if errors.Is(err, store.ErrNotFound) {

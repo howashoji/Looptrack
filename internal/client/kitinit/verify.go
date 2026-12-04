@@ -298,8 +298,8 @@ func (in *installer) verifyRules(ctx context.Context, agent string, r *verifyRep
 			if err != nil {
 				continue
 			}
-			for _, s := range injectSections(string(b), "session", agent) {
-				headings = append(headings, s.heading)
+			for _, s := range loop.InjectedSections(string(b), "session", agent) {
+				headings = append(headings, s.Heading)
 			}
 			break
 		}

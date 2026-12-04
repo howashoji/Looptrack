@@ -354,8 +354,6 @@ var timelineBeforeHead func(projectID int64)
 
 // コミットの出来事の上限。
 const (
-	// MaxTimelineCommits は 1 回に受け取るコミットの数。超えた分は件数だけを 1 行で載せる
-	MaxTimelineCommits = 20
 	// maxTimelineCommitSubject は件名（1 行目）の上限（文字数）
 	maxTimelineCommitSubject = 200
 	// maxTimelineCommitOmitted は件数だけを載せる分の上限（名乗った値なので丸める）
@@ -423,9 +421,9 @@ func (s *Service) RecordTimelineCommits(ctx context.Context, a Actor, in Timelin
 	}
 	commits := in.Commits
 	omitted := min(in.Omitted, maxTimelineCommitOmitted)
-	if len(commits) > MaxTimelineCommits {
-		omitted = min(omitted+len(commits)-MaxTimelineCommits, maxTimelineCommitOmitted)
-		commits = commits[:MaxTimelineCommits]
+	if len(commits) > domain.MaxTimelineCommits {
+		omitted = min(omitted+len(commits)-domain.MaxTimelineCommits, maxTimelineCommitOmitted)
+		commits = commits[:domain.MaxTimelineCommits]
 	}
 	if len(commits) == 0 && omitted == 0 {
 		return nil, errm(Invalid, "invalid_argument", i18n.M("service.err.timeline.commit_empty"))

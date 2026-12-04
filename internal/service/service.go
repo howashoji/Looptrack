@@ -83,11 +83,7 @@ func rulesOf(p store.Project) (*domain.Rules, error) {
 
 func (e *Error) Error() string { return e.Message }
 
-func errorf(kind Kind, code, format string, args ...any) *Error {
-	return &Error{Kind: kind, Code: code, Message: fmt.Sprintf(format, args...)}
-}
-
-// errm は文面を ID で持つエラーを作る（errorf の 2 言語版）。
+// errm は文面を ID で持つエラーを作る。
 //
 // 文面は呼ぶ側が i18n.M("id", kv...) で作って渡す。ID をこの関数の引数で受け取ると、訳の
 // 抜けを見つける検査（i18n の lint_test）が ID を追えなくなるため（caveat-i18n.md の 1）。
@@ -200,7 +196,7 @@ func New(db *sql.DB, now func() time.Time) *Service {
 	if now == nil {
 		now = time.Now
 	}
-	loc, err := time.LoadLocation("Asia/Tokyo")
+	loc, err := time.LoadLocation(domain.DefaultTimezone)
 	if err != nil {
 		loc = time.FixedZone("JST", 9*60*60)
 	}

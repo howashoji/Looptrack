@@ -362,7 +362,7 @@ looptrack project list
 
 Here is the project picker once a few issues have been filed.
 
-![The project picker. The demo card shows how many issues are open, in progress, ready and bugs](../images/en/hub.png)
+![The project picker. The demo card carries badges counting reviews waiting and unanswered feedback, shows how many issues are open, in progress, ready and bugs, and links to its Dashboard](../images/en/hub.png)
 
 ## 5. Users and permissions (team server)
 

@@ -15,6 +15,7 @@ import (
 	"github.com/go-sql-driver/mysql"
 
 	"github.com/howashoji/looptrack/internal/auth"
+	"github.com/howashoji/looptrack/internal/domain"
 	"github.com/howashoji/looptrack/internal/i18n"
 	"github.com/howashoji/looptrack/internal/store"
 )
@@ -28,9 +29,6 @@ const (
 
 // ErrInputEnded は対話の入力が途中で終わった（Ctrl-D・パイプの終わり）ことを表す。
 var ErrInputEnded = i18n.Errorf("setupwiz.err.input_ended")
-
-// loginRe は Web の管理画面と同じログイン名の規則（internal/server/account.go の loginNameRe）。
-var loginRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`)
 
 var basePathRe = regexp.MustCompile(`^(/[A-Za-z0-9._~-]+)+$`)
 
@@ -502,7 +500,7 @@ func checkDSN(s string) (string, error) {
 
 func checkLogin(s string) (string, error) {
 	s = strings.TrimSpace(s)
-	if !loginRe.MatchString(s) {
+	if !domain.ValidLogin(s) {
 		return "", i18n.Errorf("setupwiz.err.login", "value", s)
 	}
 	return s, nil

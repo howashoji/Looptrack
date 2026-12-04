@@ -181,15 +181,6 @@ func (c *Call) arg(name string) (string, bool) {
 	return "", false
 }
 
-func (c *Call) flag(name string) bool {
-	for _, a := range c.Args {
-		if a == name {
-			return true
-		}
-	}
-	return false
-}
-
 // Main は `looptrack hook <名前> [--agent …] [--event …] [--no-block] [hook ごとの引数…]` の本体。戻り値は終了コード（常に 0 か
 // hookio.Render の終了コード）。知らない名前・読めない引数・本体のエラー・panic・時間切れは何も出さずに 0（fail-open）。
 // env が nil なら実際の環境を使う。

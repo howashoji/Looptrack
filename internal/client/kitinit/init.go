@@ -1089,14 +1089,6 @@ func sortedKeys(m map[string]string) []string {
 	return out
 }
 
-func sortedObj(m map[string]string) *jsonorder.Object {
-	o := jsonorder.NewObject()
-	for _, k := range sortedKeys(m) {
-		o.Set(k, m[k])
-	}
-	return o
-}
-
 // walkOrder はディレクトリごとにファイルを名前順に出してから、下のディレクトリを名前順にたどる並び。
 // 以前の CLI（1.0.0 より前）と同じ並びにする（.looptrack-kit.json の files のキーの順）。
 func walkOrder(names []string) []string {

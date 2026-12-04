@@ -399,19 +399,9 @@ func ReadTranscriptLimits(ctx context.Context, q execQuerier) (TranscriptLimits,
 // SetTranscriptLimit は会話記録の上限・保持期間を変え、変更を setting_changes に記録する（同じ値なら何もしない。SetAttachLimit と同じ形）。
 // ch の OldValue / NewValue / Name は無視する（ここで決める）。old は変更前の値（空は未設定）。
 func SetTranscriptLimit(ctx context.Context, db *sql.DB, name string, value int64, ch SettingChange) (old string, changed bool, err error) {
-	tx, err := db.BeginTx(ctx, nil)
-	if err != nil {
-		return "", false, err
-	}
-	defer tx.Rollback() //nolint:errcheck
-	old, changed, err = SetTranscriptLimitTx(ctx, tx, name, value, ch)
-	if err != nil || !changed {
-		return old, false, err
-	}
-	if err := tx.Commit(); err != nil {
-		return old, false, err
-	}
-	return old, true, nil
+	return inSettingTx(ctx, db, func(tx Queryer) (string, bool, error) {
+		return SetTranscriptLimitTx(ctx, tx, name, value, ch)
+	})
 }
 
 // SetTranscriptLimitTx は SetTranscriptLimit を呼び出し元のトランザクションの中で行う（コミットは呼び出し元）。
