@@ -3,12 +3,14 @@ package main
 import (
 	"bytes"
 	"context"
+	"crypto/tls"
 	"database/sql"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/go-sql-driver/mysql"
 	"github.com/howashoji/looptrack/internal/dbgrants"
 	"github.com/howashoji/looptrack/internal/i18n"
 	"github.com/howashoji/looptrack/internal/store"
@@ -185,5 +187,61 @@ func TestGrantsApplyVerifiesWithCheck(t *testing.T) {
 	errb.Reset()
 	if code := runGrants(ctx, []string{"apply", "--admin-user", root.User, "--admin-password-file", pw, "--yes"}, env, &out, &errb, noAsk); code != 0 {
 		t.Fatalf("対照: %d %q %q", code, out.String(), errb.String())
+	}
+}
+
+// TestGrantsAdminConfigTLS は管理用の接続設定の TLS を確かめる。
+// アプリ用の DSN に TLS の指定が無ければ preferred になり、指定があればそのまま残る（対照）。
+// アプリ用の設定そのものが変わらないことも確かめる。
+func TestGrantsAdminConfigTLS(t *testing.T) {
+	cases := []struct {
+		name, dsn, want string
+	}{
+		{"指定なし", "im_app:pw@tcp(db:3306)/im", "preferred"},
+		{"true", "im_app:pw@tcp(db:3306)/im?tls=true", "true"},
+		{"skip-verify", "im_app:pw@tcp(db:3306)/im?tls=skip-verify", "skip-verify"},
+		{"false", "im_app:pw@tcp(db:3306)/im?tls=false", "false"},
+		{"preferred", "im_app:pw@tcp(db:3306)/im?tls=preferred", "preferred"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			cfg, err := store.NormalizeDSN(c.dsn)
+			if err != nil {
+				t.Fatal(err)
+			}
+			before := cfg.TLSConfig
+			acfg := grantsAdminConfig(cfg, "root", "rootpw")
+			if acfg.TLSConfig != c.want {
+				t.Errorf("TLSConfig = %q, want %q", acfg.TLSConfig, c.want)
+			}
+			if acfg.User != "root" || acfg.Passwd != "rootpw" || acfg.DBName != "" {
+				t.Errorf("管理用の利用者・DB = %q %q %q", acfg.User, acfg.Passwd, acfg.DBName)
+			}
+			if cfg.TLSConfig != before || cfg.User != "im_app" || cfg.DBName != "im" {
+				t.Errorf("アプリ用の設定が変わった: tls=%q user=%q db=%q", cfg.TLSConfig, cfg.User, cfg.DBName)
+			}
+			// 組んだ DSN を読み直しても同じ値になる（接続に使うのは FormatDSN の文字列）
+			back, err := mysql.ParseDSN(acfg.FormatDSN())
+			if err != nil {
+				t.Fatal(err)
+			}
+			if back.TLSConfig != c.want {
+				t.Errorf("読み直した TLSConfig = %q, want %q", back.TLSConfig, c.want)
+			}
+		})
+	}
+
+	// 名前付きの TLS の設定もそのまま残す（対照）
+	const name = "looptrack-test-admin"
+	if err := mysql.RegisterTLSConfig(name, &tls.Config{ServerName: "db"}); err != nil {
+		t.Fatal(err)
+	}
+	defer mysql.DeregisterTLSConfig(name)
+	cfg, err := store.NormalizeDSN("im_app:pw@tcp(db:3306)/im?tls=" + name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := grantsAdminConfig(cfg, "root", "x").TLSConfig; got != name {
+		t.Errorf("名前付き: TLSConfig = %q, want %q", got, name)
 	}
 }

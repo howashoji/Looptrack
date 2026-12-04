@@ -355,6 +355,10 @@ p=$(head -n 1 /root/mysql-root.pw); d=$(sed -n "s/^LOOPTRACK_DSN=//p" /etc/loopt
 LOOPTRACK_SETUP_MIGRATE_DSN="root:$p@${d##*@}" LOOPTRACK_INSTALL_DB_ADMIN_USER=root LOOPTRACK_INSTALL_DB_ADMIN_PASSWORD_FILE=/root/mysql-root.pw sh -s -- --upgrade'
 ```
 
+管理用の利用者（root など）に TLS を必須にしている MySQL では、`LOOPTRACK_SETUP_MIGRATE_DSN` に `tls=preferred`（証明書を確かめるなら `tls=true`）を付けます。
+`LOOPTRACK_DSN` に `?` の引数があれば、上の例の `${d##*@}` の後ろに `&tls=preferred` を足します。
+`looptrack grants apply` の管理用の接続は、`LOOPTRACK_DSN` に TLS の指定が無ければ自分で `preferred` を使います。サーバが TLS を持てば使い、持たなければ平文で続けます。
+
 `sh -x` は使いません（組んだ値が画面に出ます）。この確認を持たない版の install.sh（1.0.0-rc.4 まで）は、端末の回では確かめずに止めてから `migrate` を流すので、
 渡し忘れると止めた後に失敗します（前の実行ファイルは `looptrack.prev` に残ります）。
 
