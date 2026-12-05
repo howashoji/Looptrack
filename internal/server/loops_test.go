@@ -551,7 +551,7 @@ func TestSessionKindNotes(t *testing.T) {
 	// ③ 種類が違う（MCP の接続 ID で着手 → CLI のセッション ID で見る）
 	l2 := newLoopsEnv(t)
 	b := l2.create("MCP の接続が着手", map[string]any{"priority": "P0"})
-	m := l2.e.mcpAs(l2.ed.token, map[string]string{"X-Looptrack-Project": l2.pr.Slug})
+	m := l2.e.mcpAsLegacy(l2.ed.token, map[string]string{"X-Looptrack-Project": l2.pr.Slug})
 	m.call("set_status", map[string]any{"id": b, "status": "In Progress"}, false)
 	l2.ed.header["X-Looptrack-Session"] = "s-A"
 	var cross nextResp

@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"sort"
 	"strings"
@@ -103,15 +104,90 @@ func (s *Service) DecisionInbox(ctx context.Context, a Actor, slug string) (*Dec
 
 // sortDecisionInbox は止めているイシューの数の多い順、同じ数なら依頼の古い順（待っている時間の長い順）、同じ時刻なら id の順に並べる。
 func sortDecisionInbox(items []DecisionInboxItem) {
+	sort.SliceStable(items, func(i, j int) bool { return decisionInboxLess(items[i], items[j]) })
+}
+
+// decisionInboxLess は受信箱の並びの比較。プロジェクトごとの受信箱と全プロジェクトの受信箱が同じ規則で並ぶよう 1 か所に置く。
+func decisionInboxLess(a, b DecisionInboxItem) bool {
+	if a.Blocking != b.Blocking {
+		return a.Blocking > b.Blocking
+	}
+	if !a.Request.CreatedAt.Equal(b.Request.CreatedAt) {
+		return a.Request.CreatedAt.Before(b.Request.CreatedAt)
+	}
+	return a.Request.ID < b.Request.ID
+}
+
+// CrossDecisionInboxItem は全プロジェクトの受信箱の依頼 1 件。どのプロジェクトの依頼かを添える。
+type CrossDecisionInboxItem struct {
+	DecisionInboxItem
+	Project store.Project
+}
+
+// CrossDecisionInbox は全プロジェクトの受信箱の中身。Mine と Others の分け方はプロジェクトごとの受信箱と同じ。
+type CrossDecisionInbox struct {
+	// Kind は絞り込んだ種類（domain.DecisionKinds のどれか。絞り込まないときは空）
+	Kind   string
+	Mine   []CrossDecisionInboxItem
+	Others []CrossDecisionInboxItem
+	// Truncated は未回答の依頼が maxDecisionInbox を超え、読み切れなかったプロジェクト
+	Truncated []store.Project
+}
+
+// DecisionKindFilter は絞り込みの種類の値を読む。知らない値と空は絞り込まない（空を返す）。
+func DecisionKindFilter(v string) string {
+	v = strings.ToLower(strings.TrimSpace(v))
+	if slices.Contains(domain.DecisionKinds, v) {
+		return v
+	}
+	return ""
+}
+
+// CrossDecisionInbox は渡されたプロジェクトの受信箱をまとめて返す。どのプロジェクトを並べるか（利用者が参加しているもの）は
+// 呼び出し側が決める。各プロジェクトの中身は DecisionInbox をそのまま使い、どの依頼を誰の表に出すかの規則を写さない。
+// kind（DecisionKindFilter で読んだ値）が空でなければその種類の依頼だけを残す。並びは DecisionInbox と同じ規則で、
+// プロジェクトをまたいで並べ直す。閲覧できなくなったプロジェクト（アーカイブ・参加の取り消しの直後）は飛ばす。
+func (s *Service) CrossDecisionInbox(ctx context.Context, a Actor, projects []store.Project, kind string) (*CrossDecisionInbox, error) {
+	kind = DecisionKindFilter(kind)
+	out := &CrossDecisionInbox{Kind: kind, Mine: []CrossDecisionInboxItem{}, Others: []CrossDecisionInboxItem{}}
+	keep := func(p store.Project, items []DecisionInboxItem, dst *[]CrossDecisionInboxItem) {
+		for _, it := range items {
+			if kind == "" || it.Request.Kind == kind {
+				*dst = append(*dst, CrossDecisionInboxItem{DecisionInboxItem: it, Project: p})
+			}
+		}
+	}
+	for _, p := range projects {
+		box, err := s.DecisionInbox(ctx, a, p.Slug)
+		if err != nil {
+			var se *Error
+			if errors.As(err, &se) && (se.Kind == NotFound || se.Kind == Forbidden) {
+				continue
+			}
+			return nil, err
+		}
+		if box.Truncated {
+			out.Truncated = append(out.Truncated, box.Project)
+		}
+		keep(box.Project, box.Mine, &out.Mine)
+		keep(box.Project, box.Others, &out.Others)
+	}
+	sortCrossDecisionInbox(out.Mine)
+	sortCrossDecisionInbox(out.Others)
+	return out, nil
+}
+
+// sortCrossDecisionInbox は DecisionInbox と同じ規則で並べ、同じ順位ならプロジェクトの slug の順にする。
+func sortCrossDecisionInbox(items []CrossDecisionInboxItem) {
 	sort.SliceStable(items, func(i, j int) bool {
 		a, b := items[i], items[j]
-		if a.Blocking != b.Blocking {
-			return a.Blocking > b.Blocking
+		if decisionInboxLess(a.DecisionInboxItem, b.DecisionInboxItem) {
+			return true
 		}
-		if !a.Request.CreatedAt.Equal(b.Request.CreatedAt) {
-			return a.Request.CreatedAt.Before(b.Request.CreatedAt)
+		if decisionInboxLess(b.DecisionInboxItem, a.DecisionInboxItem) {
+			return false
 		}
-		return a.Request.ID < b.Request.ID
+		return a.Project.Slug < b.Project.Slug
 	})
 }
 

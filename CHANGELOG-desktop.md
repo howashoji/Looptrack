@@ -23,6 +23,46 @@ Nothing yet.
 
 まだありません。
 
+## [2.0.0-rc.6] - 2026-12-06
+
+Sixth release candidate for 2.0.0, relative to `v2.0.0-rc.5`. It is published
+as a pre-release, so `v1.9.1` stays the Latest release on GitHub Releases.
+
+### Added
+
+- The project list page (the hub) now shows a summary across every project you belong to, above the cards, in four sections: your turn, work in progress, open bugs and recent activity. Your turn counts decisions waiting, reviews waiting and unanswered feedback per project, the same way as the cards. Work in progress lists the issues In Progress and the sessions that are working or waiting for a reply. Work in progress and open bugs list up to 8 rows and show the rest as a count, and recent activity shows the latest 8. The summary is read again every 20 seconds, and a project that cannot be read is named while the rest is still shown. The same data is available from `GET /api/v1/overview`. The project cards behave the same way: a project that cannot be read is left out and named, and the rest of the cards are still shown (until now the whole list failed).
+
+- A decision inbox for all projects at `/decisions` gathers the decision requests of every project you belong to. As in a project's inbox, requests for you come with an answer form and requests for others are folded. `?kind=` narrows the list to approvals or decisions, and after you answer you come back to `/decisions`. The Your turn section of the hub links to it.
+
+### Changed
+
+- Dependencies are updated: github.com/go-sql-driver/mysql v1.11.0,
+  github.com/modelcontextprotocol/go-sdk v1.9.0, modernc.org/sqlite v1.64.0,
+  golang.org/x/crypto v0.59.0, golang.org/x/sys v0.50.0, golang.org/x/term
+  v0.48.0, golang.org/x/text v0.44.0 and gopdf v0.38.7.
+
+### Fixed
+
+- The project list page no longer starts a new refresh every 4 seconds while the previous one is still loading. It now schedules the next refresh only after the previous one has finished, as the board already does, so requests no longer pile up on a slow server or connection.
+
+---
+
+2.0.0 の 6 つ目のリリース候補で `v2.0.0-rc.5` からの差分です。プレリリースとして公開するので、GitHub Releases の Latest は `v1.9.1` のままです。
+
+### 追加
+
+- プロジェクトの一覧の画面（ハブ）のカードの上に、参加しているプロジェクト全体の要約を 4 つの区画で出します。あなたの番・進行中の作業・未解決の bug・最近の動きです。あなたの番はプロジェクトごとの判断待ち・レビュー待ち・未応答のフィードバックの件数で、カードと同じ数え方です。進行中の作業には In Progress のイシューと、作業中か返答待ちのセッションが並びます。進行中の作業と未解決の bug は 8 行までで残りは件数だけを出し、最近の動きは新しい 8 件を出します。要約は 20 秒ごとに読み直し、読めなかったプロジェクトは名前を挙げて残りを出します。同じ中身は `GET /api/v1/overview` で取れます。プロジェクトのカードも同じ扱いにしました。読めなかったプロジェクトはカードから外して名前を挙げ、残りのカードを出します（これまでは一覧全体が出ませんでした）。
+
+- 参加しているすべてのプロジェクトの判断の依頼を 1 か所に集めた受信箱 `/decisions` を足しました。プロジェクトの受信箱と同じく自分宛てには回答のフォームが付き、ほかの人宛ては畳んで並びます。`?kind=` で承認か判断に絞れます。答えた後は `/decisions` に戻ります。ハブの「あなたの番」の区画から開けます。
+
+### 変更
+
+- 依存を上げました。github.com/go-sql-driver/mysql v1.11.0・github.com/modelcontextprotocol/go-sdk v1.9.0・modernc.org/sqlite v1.64.0・golang.org/x/crypto v0.59.0・golang.org/x/sys v0.50.0・golang.org/x/term v0.48.0・golang.org/x/text v0.44.0・gopdf v0.38.7 です。
+
+### 修正
+
+- プロジェクトの一覧の画面は、前の取得が終わる前でも 4 秒ごとに次の取得を始めていました。いまはボードと同じく前の取得が終わってから次を予約するので、サーバや回線が遅くても要求が重なりません。
+
 ## [2.0.0-rc.5] - 2026-12-05
 
 Fifth release candidate for 2.0.0, relative to `v2.0.0-rc.4`. It is published
@@ -2143,7 +2183,8 @@ without the CLI.
 - **デスクトップ版のガイド: 「CLI なしで利用を始める」。** 初回の設定のフォームに何を入れるか。それと、トレイの接続の設定からチャットだけで AI エージェントをつなぐ方法。
 - 新しいガイド「更新」。デスクトップ版を更新するとき、何が自動で何が手作業かを説明します。
 
-[Unreleased]: https://github.com/howashoji/looptrack/compare/v2.0.0-rc.5...HEAD
+[Unreleased]: https://github.com/howashoji/looptrack/compare/v2.0.0-rc.6...HEAD
+[2.0.0-rc.6]: https://github.com/howashoji/looptrack/compare/v2.0.0-rc.5...v2.0.0-rc.6
 [2.0.0-rc.5]: https://github.com/howashoji/looptrack/compare/v2.0.0-rc.4...v2.0.0-rc.5
 [2.0.0-rc.4]: https://github.com/howashoji/looptrack/compare/v2.0.0-rc.3...v2.0.0-rc.4
 [2.0.0-rc.3]: https://github.com/howashoji/looptrack/compare/v2.0.0-rc.2...v2.0.0-rc.3

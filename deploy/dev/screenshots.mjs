@@ -48,6 +48,10 @@ const D = ja ? {
   test: { title: 'ログインの E2E テストを書く', body: '画面からログインとログアウトを通すテストを書く。' },
   bug: { title: '一覧の日付が 1 日ずれて表示される', body: '夜に作ったイシューの日付が、一覧では前の日になる。', fb: 'フィードバック: テスター A（10/1・一覧の画面で）夜に作った項目の日付が前の日になっている' },
   backlog: { title: 'パスワードを再設定できるようにする', body: '登録したメールアドレスに再設定のリンクを送る。' },
+  decision: {
+    question: 'ログインに何回失敗したらアカウントを一時的に止めますか', options: ['5 回で止める', '10 回で止める'],
+    rationale: '5 回なら総当たりを早く止められる。10 回なら打ち間違いで止まりにくい。',
+  },
   output: 'verify-output-DEMO-0001.txt',
 } : {
   readme: {
@@ -69,6 +73,10 @@ const D = ja ? {
   test: { title: 'Write an E2E test for signing in', body: 'Write a test that signs in and out through the screen.' },
   bug: { title: 'Dates in the list are off by one day', body: 'An issue created in the evening shows the previous day in the list.', fb: 'Feedback: tester A (Oct 1, list screen) items created in the evening show the previous day' },
   backlog: { title: 'Let users reset their password', body: 'Send a reset link to the registered email address.' },
+  decision: {
+    question: 'After how many failed sign-ins should the account be paused?', options: ['Pause after 5', 'Pause after 10'],
+    rationale: '5 stops a brute-force attempt sooner. 10 pauses fewer people who mistype.',
+  },
   output: 'verify-output-DEMO-0001.txt',
 };
 
@@ -164,12 +172,6 @@ const imgID = await attach(screen, 'login-screen.png', 'image/png', png);
 await comment(screen, D.screen.note, [imgID]);
 await status(screen, 'In Review', D.screen.review);
 
-// 4. プロジェクトの選択
-await p.setViewportSize({ width: 1280, height: 440 });
-await p.goto(B + '/');
-await p.waitForTimeout(300);
-await shot('hub');
-
 // 5. ボード（状態の列が 6 つとも収まる幅）
 await p.setViewportSize({ width: 1760, height: 480 });
 await p.goto(`${B}/p/demo/`);
@@ -203,6 +205,23 @@ await p.setViewportSize({ width: 1280, height: 800 });
 await p.goto(`${B}/p/demo/dashboard`);
 await p.waitForTimeout(900);
 await shot('dashboard', { fullPage: true });
+
+// 10. 判断の依頼と全プロジェクトの受信箱（ほかの画像に写らないよう、ほかを撮り終えた後に出す）
+const d = D.decision;
+await api('POST', '/projects/demo/decisions', { issue: apiTask, kind: 'decision', question: d.question, options: d.options,
+  recommended: 1, rationale: d.rationale, on_timeout: 'wait' });
+await p.setViewportSize({ width: 1280, height: 600 });
+await p.goto(B + '/decisions');
+await p.waitForSelector('[data-answer-form]');
+await shot('decisions', { fullPage: true });
+
+// 11. プロジェクトの選択（ハブ。カードの上に全プロジェクトの要約の 4 区画が出る）
+await p.setViewportSize({ width: 1280, height: 600 });
+await p.goto(B + '/');
+await p.waitForSelector('[data-ov=yours] [data-yours]');
+await p.waitForSelector('#grid [data-project]');
+await p.waitForTimeout(300);
+await shot('hub', { fullPage: true });
 
 await browser.close();
 console.log(`${LANG}: ${shots.length} 枚\n` + shots.join('\n'));

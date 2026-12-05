@@ -32,12 +32,12 @@ Contents:
   fyne.io/systray v1.12.2
   github.com/atotto/clipboard v0.1.4
   github.com/dustin/go-humanize v1.1.0
-  github.com/go-sql-driver/mysql v1.10.1
+  github.com/go-sql-driver/mysql v1.11.0
   github.com/godbus/dbus/v5 v5.2.4
   github.com/google/jsonschema-go v0.4.3
   github.com/google/uuid v1.6.0
   github.com/mattn/go-isatty v0.0.24
-  github.com/modelcontextprotocol/go-sdk v1.8.0
+  github.com/modelcontextprotocol/go-sdk v1.9.0
   github.com/ncruces/go-strftime v1.1.0
   github.com/phpdave11/gofpdi v1.0.14-0.20211212211723-1f10f9844311
   github.com/pkg/errors v0.8.1
@@ -46,25 +46,25 @@ Contents:
   github.com/richardlehane/msoleps v1.0.6
   github.com/segmentio/asm v1.1.3
   github.com/segmentio/encoding v0.5.4
-  github.com/signintech/gopdf v0.38.4
+  github.com/signintech/gopdf v0.38.7
   github.com/skip2/go-qrcode v0.0.0-20200617195104-da1b6568686e
   github.com/tiendc/go-deepcopy v1.7.2
   github.com/xuri/efp v0.0.3-0.20260924042702-217b81952dec
   github.com/xuri/excelize/v2 v2.11.1
   github.com/xuri/nfp v0.0.2-0.20250530014748-2ddeb826f9a9
   github.com/yosida95/uritemplate/v3 v3.0.2
-  golang.org/x/crypto v0.58.0
+  golang.org/x/crypto v0.59.0
   golang.org/x/net v0.62.0
   golang.org/x/oauth2 v0.35.0
-  golang.org/x/sync v0.24.0
-  golang.org/x/sys v0.49.0
-  golang.org/x/term v0.47.0
-  golang.org/x/text v0.43.0
+  golang.org/x/sync v0.25.0
+  golang.org/x/sys v0.50.0
+  golang.org/x/term v0.48.0
+  golang.org/x/text v0.44.0
   golang.org/x/time v0.15.0
-  modernc.org/libc v1.79.0
+  modernc.org/libc v1.80.1
   modernc.org/mathutil v1.7.1
   modernc.org/memory v1.12.1
-  modernc.org/sqlite v1.61.1
+  modernc.org/sqlite v1.64.0
 
 ================================================================================
 BIZ UDGothic (font embedded for PDF reports) - SIL Open Font License 1.1
@@ -1479,9 +1479,9 @@ SOFTWARE.
 <http://www.opensource.org/licenses/mit-license.php>
 
 ================================================================================
-github.com/go-sql-driver/mysql v1.10.1
+github.com/go-sql-driver/mysql v1.11.0
 Source: https://github.com/go-sql-driver/mysql
-Source (this version): https://proxy.golang.org/github.com/go-sql-driver/mysql/@v/v1.10.1.zip
+Source (this version): https://proxy.golang.org/github.com/go-sql-driver/mysql/@v/v1.11.0.zip
 This module is licensed under MPL-2.0; its source is available at the URLs above.
 このモジュールは MPL-2.0 です。上の URL からソースを取得できます。
 (LICENSE)
@@ -1976,9 +1976,9 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ================================================================================
-github.com/modelcontextprotocol/go-sdk v1.8.0
+github.com/modelcontextprotocol/go-sdk v1.9.0
 Source: https://github.com/modelcontextprotocol/go-sdk
-Source (this version): https://proxy.golang.org/github.com/modelcontextprotocol/go-sdk/@v/v1.8.0.zip
+Source (this version): https://proxy.golang.org/github.com/modelcontextprotocol/go-sdk/@v/v1.9.0.zip
 (LICENSE)
 --------------------------------------------------------------------------------
 
@@ -2801,9 +2801,9 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ================================================================================
-github.com/signintech/gopdf v0.38.4
+github.com/signintech/gopdf v0.38.7
 Source: https://github.com/signintech/gopdf
-Source (this version): https://proxy.golang.org/github.com/signintech/gopdf/@v/v0.38.4.zip
+Source (this version): https://proxy.golang.org/github.com/signintech/gopdf/@v/v0.38.7.zip
 (LICENSE)
 --------------------------------------------------------------------------------
 
@@ -3029,9 +3029,9 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ================================================================================
-golang.org/x/crypto v0.58.0
+golang.org/x/crypto v0.59.0
 Source: https://golang.org/x/crypto
-Source (this version): https://proxy.golang.org/golang.org/x/crypto/@v/v0.58.0.zip
+Source (this version): https://proxy.golang.org/golang.org/x/crypto/@v/v0.59.0.zip
 (LICENSE)
 --------------------------------------------------------------------------------
 
@@ -3134,9 +3134,9 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ================================================================================
-golang.org/x/sync v0.24.0
+golang.org/x/sync v0.25.0
 Source: https://golang.org/x/sync
-Source (this version): https://proxy.golang.org/golang.org/x/sync/@v/v0.24.0.zip
+Source (this version): https://proxy.golang.org/golang.org/x/sync/@v/v0.25.0.zip
 (LICENSE)
 --------------------------------------------------------------------------------
 
@@ -3169,9 +3169,9 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ================================================================================
-golang.org/x/sys v0.49.0
+golang.org/x/sys v0.50.0
 Source: https://golang.org/x/sys
-Source (this version): https://proxy.golang.org/golang.org/x/sys/@v/v0.49.0.zip
+Source (this version): https://proxy.golang.org/golang.org/x/sys/@v/v0.50.0.zip
 (LICENSE)
 --------------------------------------------------------------------------------
 
@@ -3204,9 +3204,9 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ================================================================================
-golang.org/x/term v0.47.0
+golang.org/x/term v0.48.0
 Source: https://golang.org/x/term
-Source (this version): https://proxy.golang.org/golang.org/x/term/@v/v0.47.0.zip
+Source (this version): https://proxy.golang.org/golang.org/x/term/@v/v0.48.0.zip
 (LICENSE)
 --------------------------------------------------------------------------------
 
@@ -3239,9 +3239,9 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ================================================================================
-golang.org/x/text v0.43.0
+golang.org/x/text v0.44.0
 Source: https://golang.org/x/text
-Source (this version): https://proxy.golang.org/golang.org/x/text/@v/v0.43.0.zip
+Source (this version): https://proxy.golang.org/golang.org/x/text/@v/v0.44.0.zip
 (LICENSE)
 --------------------------------------------------------------------------------
 
@@ -3309,9 +3309,9 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ================================================================================
-modernc.org/libc v1.79.0
+modernc.org/libc v1.80.1
 Source: https://modernc.org/libc
-Source (this version): https://proxy.golang.org/modernc.org/libc/@v/v1.79.0.zip
+Source (this version): https://proxy.golang.org/modernc.org/libc/@v/v1.80.1.zip
 (LICENSE)
 --------------------------------------------------------------------------------
 
@@ -3344,9 +3344,9 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ================================================================================
-modernc.org/libc v1.79.0
+modernc.org/libc v1.80.1
 Source: https://modernc.org/libc
-Source (this version): https://proxy.golang.org/modernc.org/libc/@v/v1.79.0.zip
+Source (this version): https://proxy.golang.org/modernc.org/libc/@v/v1.80.1.zip
 (LICENSE-3RD-PARTY.md)
 --------------------------------------------------------------------------------
 
@@ -3803,9 +3803,9 @@ ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ================================================================================
-modernc.org/sqlite v1.61.1
+modernc.org/sqlite v1.64.0
 Source: https://modernc.org/sqlite
-Source (this version): https://proxy.golang.org/modernc.org/sqlite/@v/v1.61.1.zip
+Source (this version): https://proxy.golang.org/modernc.org/sqlite/@v/v1.64.0.zip
 (LICENSE)
 --------------------------------------------------------------------------------
 
@@ -3837,9 +3837,9 @@ OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ================================================================================
-modernc.org/sqlite v1.61.1
+modernc.org/sqlite v1.64.0
 Source: https://modernc.org/sqlite
-Source (this version): https://proxy.golang.org/modernc.org/sqlite/@v/v1.61.1.zip
+Source (this version): https://proxy.golang.org/modernc.org/sqlite/@v/v1.64.0.zip
 (LICENSE-3RD-PARTY.md)
 --------------------------------------------------------------------------------
 
@@ -3888,7 +3888,7 @@ and license texts it points at are the ones you have to carry with you.
 | [Go](https://github.com/golang/go) | -- | BSD-3-Clause | modernc.org/libc | [N1](#N1) |
 | [go-netdb](https://github.com/dominikh/go-netdb) | -- | MIT | modernc.org/libc | [N1](#N1) |
 | [golang.org/x/sys](https://pkg.go.dev/golang.org/x/sys) | v0.49.0 | BSD-3-Clause | github.com/google/pprof, github.com/mattn/go-isatty, modernc.org/libc, modernc.org/memory, `go.mod` | [L3](#L3) |
-| [modernc.org/libc](https://pkg.go.dev/modernc.org/libc) | v1.79.0 | BSD-3-Clause | `go.mod` | [L4](#L4) |
+| [modernc.org/libc](https://pkg.go.dev/modernc.org/libc) | v1.80.1 | BSD-3-Clause | `go.mod` | [L4](#L4) |
 | [modernc.org/mathutil](https://pkg.go.dev/modernc.org/mathutil) | v1.7.1 | BSD-3-Clause | modernc.org/fileutil, modernc.org/libc, modernc.org/memory, `go.mod` | [L4](#L4) |
 | [modernc.org/memory](https://pkg.go.dev/modernc.org/memory) | v1.12.1 | BSD-3-Clause, attribution reference | modernc.org/libc, `go.mod` | [L4](#L4), [L2](#L2), [L5](#L5), [L6](#L6) |
 | [musl libc](https://musl.libc.org/) | -- | MIT | modernc.org/libc | [N1](#N1) |
@@ -3933,8 +3933,8 @@ this one.
 | [golang.org/x/mod](https://pkg.go.dev/golang.org/x/mod) | v0.42.0 | BSD-3-Clause | modernc.org/libc | [L3](#L3) |
 | [golang.org/x/sync](https://pkg.go.dev/golang.org/x/sync) | v0.24.0 | BSD-3-Clause | modernc.org/libc | [L3](#L3) |
 | [golang.org/x/tools](https://pkg.go.dev/golang.org/x/tools) | v0.52.0 | BSD-3-Clause | modernc.org/libc | [L3](#L3) |
-| [modernc.org/cc/v4](https://pkg.go.dev/modernc.org/cc/v4) | v4.30.3 | BSD-3-Clause | modernc.org/libc | [L4](#L4) |
-| [modernc.org/ccgo/v4](https://pkg.go.dev/modernc.org/ccgo/v4) | v4.37.0 | BSD-3-Clause | modernc.org/libc | [L4](#L4) |
+| [modernc.org/cc/v4](https://pkg.go.dev/modernc.org/cc/v4) | v4.30.6-0.20261101114202-1b9d1a076f6b | BSD-3-Clause | modernc.org/libc | [L4](#L4) |
+| [modernc.org/ccgo/v4](https://pkg.go.dev/modernc.org/ccgo/v4) | v4.38.1 | BSD-3-Clause | modernc.org/libc | [L4](#L4) |
 | [modernc.org/gc/v2](https://pkg.go.dev/modernc.org/gc/v2) | v2.6.5 | BSD-3-Clause | modernc.org/libc | [L16](#L16) |
 | [modernc.org/gc/v3](https://pkg.go.dev/modernc.org/gc/v3) | v3.2.0 | BSD-3-Clause | modernc.org/libc | [L16](#L16) |
 | [modernc.org/goabi0](https://pkg.go.dev/modernc.org/goabi0) | v0.2.0 | BSD-3-Clause | modernc.org/libc | [L17](#L17) |
@@ -5459,9 +5459,9 @@ WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ---
 
 ================================================================================
-modernc.org/sqlite v1.61.1
+modernc.org/sqlite v1.64.0
 Source: https://modernc.org/sqlite
-Source (this version): https://proxy.golang.org/modernc.org/sqlite/@v/v1.61.1.zip
+Source (this version): https://proxy.golang.org/modernc.org/sqlite/@v/v1.64.0.zip
 (LICENSE-SQLITE)
 --------------------------------------------------------------------------------
 
@@ -5492,9 +5492,9 @@ public domain dedications on file. So the SQLite code base is clean and is
 uncontaminated with licensed code from other projects.
 
 ================================================================================
-modernc.org/sqlite v1.61.1
+modernc.org/sqlite v1.64.0
 Source: https://modernc.org/sqlite
-Source (this version): https://proxy.golang.org/modernc.org/sqlite/@v/v1.61.1.zip
+Source (this version): https://proxy.golang.org/modernc.org/sqlite/@v/v1.64.0.zip
 (LICENSE-SQLITE_VEC)
 --------------------------------------------------------------------------------
 

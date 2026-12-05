@@ -70,3 +70,33 @@ code{background:var(--panel-2); border:1px solid var(--line-2); border-radius:4p
 .cneed-decisions{color:var(--bug); border-color:var(--bug)}
 .cneed-in_review{color:var(--warn); border-color:var(--warn)}
 .cneed-feedback{color:var(--accent); border-color:var(--accent)}
+/* カードの上の横断の要約（4 区画）。部品と色はカードと同じ変数を使う（render.js の hubOverview） */
+.overview{margin:0 0 18px}
+.overview:empty{display:none}
+.ovgrid{display:grid; grid-template-columns:repeat(auto-fill,minmax(320px,1fr)); gap:14px}
+.ovbox{background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:14px 17px 12px; box-shadow:var(--shadow); min-width:0}
+.ovbox h2{margin:0 0 8px; font-size:14px; font-weight:700; display:flex; align-items:baseline; gap:8px}
+.ovbox h3{margin:12px 0 6px; padding-top:9px; border-top:1px solid var(--line-2); font-size:12.5px; font-weight:700; color:var(--fg-2)}
+.ovn{margin-left:auto; font-size:11.5px; font-weight:600; color:var(--fg-3)}
+.ovbox[data-ov="yours"] .ovn{color:var(--warn)}
+.ovlist{list-style:none; margin:0; padding:0}
+.ovlist li{display:flex; flex-wrap:wrap; align-items:baseline; gap:4px 8px; padding:5px 0; border-top:1px solid var(--line-2); font-size:12.5px}
+.ovlist li:first-child{border-top:0}
+.ovid{font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:11.5px; font-weight:600; text-decoration:none; white-space:nowrap}
+.ovid:hover, .ovproj:hover, .ovinbox a:hover, .ovstate:hover{text-decoration:underline}
+.ovtitle{flex:1 1 140px; min-width:0; overflow-wrap:anywhere}
+.ovmeta{display:flex; gap:8px; margin-left:auto; font-size:11px; color:var(--fg-3); white-space:nowrap}
+.ovproj{color:var(--fg-2); text-decoration:none; font-weight:600}
+.ovprio{color:var(--fg-2); font-weight:600}
+.ovbox[data-ov="yours"] .ovlist li{justify-content:space-between}
+.ovbox[data-ov="yours"] .cneeds{display:flex; flex-wrap:wrap; gap:6px}
+.ovbox .cneed{text-decoration:none}
+.ovstate{white-space:nowrap; font-weight:600; text-decoration:none}
+.ovstate-waiting{color:var(--warn)}
+.ovstate-working{color:var(--ok)}
+.ovnone{margin:4px 0; color:var(--fg-3); font-size:12.5px}
+.ovmore{margin:4px 0 0; color:var(--fg-3); font-size:11.5px}
+.ovinbox{margin:10px 0 0; padding-top:9px; border-top:1px solid var(--line-2); font-size:12.5px}
+.ovinbox a{font-weight:600; text-decoration:none}
+.ovfailed{margin:0 0 10px; padding:8px 12px; border:1px solid var(--warn); border-radius:8px; color:var(--warn); font-size:12.5px; background:var(--panel)}
+.grid .ovfailed{grid-column:1 / -1; margin-bottom:0}

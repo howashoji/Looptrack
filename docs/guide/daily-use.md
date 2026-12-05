@@ -69,6 +69,18 @@ The board in the browser puts issues in a column per status. The In Review colum
 
 Three tabs sit at the top of the project pages: Board, Dashboard and Decision inbox. The tab for the page you are on is underlined.
 Each card in the project list also has a Dashboard link.
+On the project list page (the hub), a summary across every project you belong to sits above the cards, in four sections. Projects you have not joined are left out, for administrators too.
+
+- Your turn: the counts of decisions waiting, reviews waiting and unanswered feedback, one row per project. They are counted the same way as on the cards and take you to the same places. The link at the bottom of the section opens the inbox for all projects ([Answering in the inbox](#answering-in-the-inbox))
+- Work in progress: the issues In Progress, and the sessions that are working or waiting for a reply. The state of a session waiting for a reply links to that project's inbox, and a working one links to the presence page
+- Open bugs: the bugs that are not closed
+- Recent activity: the 8 most recently updated issues, closed ones included
+
+Work in progress and open bugs list up to 8 issues, highest priority first, and show the rest only as a count (and N more).
+The summary is read again every 20 seconds. When a project could not be read, its name appears above the sections and the rest is shown.
+
+![The project list page. Above the demo card sit the Your turn, Work in progress, Open bugs and Recent activity sections](images/en/hub.png)
+
 A project with at least one decision waiting, review waiting or unanswered feedback gets a colored frame and a count for each kind on its card, and moves to the top of the list. Each count takes you to the inbox, the board or the outside reactions section of the dashboard. Decisions waiting is counted the same way as the dashboard tile.
 The Dashboard opens the state of the loops on one page. It lists the issues in progress and ready to start, the In Review issues with how long each has waited, unanswered feedback, and the sessions with their state (working, waiting for a reply or stopped). An issue that has waited more than 48 hours gets a mark, by the same rule as `summary`. The last section shows three baseline figures for the last four completed weeks. The page only reads the records, so nothing can be changed from it.
 The At a glance section at the top shows number tiles and a breakdown of the open issues. The five tiles count decisions waiting, reviews waiting, in progress, ready to start and open bugs, and each one takes you to the inbox, the board or the matching section.
@@ -409,6 +421,16 @@ On the presence page and in the sessions section of the dashboard, the state of 
 - The answer adds a `Decision:` (`判断:`) comment to the blocking issue, written in your language.
 
 The Your turn section shows the top five of your table, and the rest as a count with a link to the inbox.
+
+The requests of every project you belong to are gathered in the inbox for all projects, at `/decisions`. The Your turn section of the hub links to it.
+
+- The two tables and the order are the same as in a project's inbox. Requests for others to answer are folded; open them to read.
+- Each request carries the name of its project, which links to that project's inbox.
+- The Kind links narrow the list to approvals or to decisions.
+- When you answer here, you come back to this page, with the kind you chose still applied.
+
+![The inbox for all projects. Below the kind filter, one request for you to answer, with its project name and the answer form](images/en/decisions.png)
+
 Answers come only from the prompt hook and the web screen. The CLI and MCP have no operation to answer.
 The hook sends with the same token as the agent, so an agent that called the server's API directly could still make an answer. What this stops is an agent answering its own request by slip. The design is in [DESIGN.md](../server/DESIGN.md) §9-12.
 In a project with the rule turned off, the inbox still opens with a line saying so, and the remaining requests can be answered.

@@ -577,3 +577,77 @@ export function hubCard(p, base, t) {
     + '<span class="go">' + esc(tx(t, "go")) + "</span></span></div>"
     + "</div>";
 }
+
+/* ---------------- ハブの横断の要約 ---------------- */
+// hubOverview はハブのカードの上に置く 4 区画（あなたの番・進行中の作業・未解決の bug・最近の動き）。
+// d は GET /api/v1/overview の応答、t は loadTexts の形の文面。数え方と並びはサーバが決め、ここでは描くだけにする。
+// 値は必ず esc / attr を通して埋める。
+function ovIssueHref(base, slug, id) {
+  return base + "/p/" + encodeURIComponent(slug) + "/#" + encodeURIComponent(id);
+}
+function ovMore(t, n) {
+  return n > 0 ? '<p class="ovmore">' + esc(countText(t, "ov_more", n, { count: hubNum(n) })) + "</p>" : "";
+}
+function ovProject(base, slug, name) {
+  return '<a class="ovproj" href="' + attr(base + "/p/" + encodeURIComponent(slug) + "/") + '">' + esc(name) + "</a>";
+}
+function ovIssues(list, base, t, none, key) {
+  if (!list || !list.length) return '<p class="ovnone">' + esc(tx(t, none)) + "</p>";
+  return '<ul class="ovlist">' + list.map(it =>
+    '<li data-' + key + '="' + attr(it.id) + '" data-slug="' + attr(it.slug) + '">'
+    + '<a class="ovid" href="' + attr(ovIssueHref(base, it.slug, it.id)) + '">' + esc(it.id) + "</a>"
+    + '<span class="ovtitle">' + esc(it.title) + "</span>"
+    + '<span class="ovmeta">' + ovProject(base, it.slug, it.name)
+    + (it.priority ? '<span class="ovprio">' + esc(it.priority) + "</span>" : "")
+    + (key === "recent" ? '<span class="ovstatus">' + esc(it.status) + "</span>" : "")
+    + '<span class="ovtime">' + esc(it.updated) + "</span></span></li>").join("") + "</ul>";
+}
+function ovHead(t, key, count) {
+  return "<h2>" + esc(tx(t, key)) + (count === undefined ? "" : ' <span class="ovn">' + esc(countText(t, "ov_count", count, { count: hubNum(count) })) + "</span>") + "</h2>";
+}
+// hubFailed は読み取れなかったプロジェクトの知らせ（カードの上と要約の上で同じ見た目・同じ文面）。無ければ空。
+export function hubFailed(list, t) {
+  const failed = (list || []).map(p => p.name || p.slug).filter(Boolean);
+  return failed.length ? '<p class="ovfailed" data-failed="' + failed.length + '">' + esc(tx(t, "ov_failed", { names: failed.join(", ") })) + "</p>" : "";
+}
+export function hubOverview(d, base, t) {
+  const y = d.yours || {}, pg = d.in_progress || {}, bugs = d.bugs || {}, recent = d.recent || {};
+  const rows = y.rows || [];
+  const yours = '<section class="ovbox" data-ov="yours">'
+    + "<h2>" + esc(tx(t, "ov_yours_h")) + ' <span class="ovn">' + esc(countText(t, "ov_yours_total", y.total || 0, { count: hubNum(y.total) })) + "</span></h2>"
+    + (rows.length
+      ? '<ul class="ovlist">' + rows.map(r => {
+        const needs = hubNeeds({ slug: r.slug, attention: r }, base);
+        return '<li data-yours="' + attr(r.slug) + '">' + ovProject(base, r.slug, r.name)
+          + '<span class="cneeds">' + needs.map(x =>
+            '<a class="cneed cneed-' + attr(x.key) + '" href="' + attr(x.href) + '" data-need="' + attr(x.key) + '" data-n="' + x.n + '">'
+            + esc(countText(t, "need_" + x.key, x.n, { count: hubNum(x.n) })) + "</a>").join("") + "</span></li>";
+      }).join("") + "</ul>"
+      : '<p class="ovnone">' + esc(tx(t, "ov_yours_none")) + "</p>")
+    + ovMore(t, y.more || 0)
+    + '<p class="ovinbox"><a href="' + attr(base + "/decisions") + '" data-link="decisions">' + esc(tx(t, "ov_inbox")) + "</a></p>"
+    + "</section>";
+  const sessions = pg.sessions || [];
+  const progress = '<section class="ovbox" data-ov="progress">' + ovHead(t, "ov_progress_h", pg.count || 0)
+    + ovIssues(pg.issues, base, t, "ov_progress_none", "progress") + ovMore(t, pg.more || 0)
+    + "<h3>" + esc(tx(t, "ov_sessions_h")) + "</h3>"
+    + (sessions.length
+      ? '<ul class="ovlist">' + sessions.map(s => {
+        const root = base + "/p/" + encodeURIComponent(s.slug) + "/";
+        const href = s.state === "waiting" ? root + "decisions" : root + "presence";
+        return '<li data-session="' + attr(s.slug) + '" data-state="' + attr(s.state) + '">'
+          + '<a class="ovstate ovstate-' + attr(s.state) + '" href="' + attr(href) + '">' + esc(s.state_text) + "</a>"
+          + '<span class="ovtitle">' + esc(s.user) + (s.machine ? " / " + esc(s.machine) : "") + (s.branch ? " / " + esc(s.branch) : "")
+          + ((s.issues || []).length ? " / " + esc(s.issues.join(", ")) : "") + "</span>"
+          + '<span class="ovmeta">' + ovProject(base, s.slug, s.name) + (s.seen ? '<span class="ovtime">' + esc(s.seen) + "</span>" : "") + "</span></li>";
+      }).join("") + "</ul>"
+      : '<p class="ovnone">' + esc(tx(t, "ov_sessions_none")) + "</p>")
+    + ovMore(t, pg.sessions_more || 0)
+    + "</section>";
+  const bugBox = '<section class="ovbox" data-ov="bugs">' + ovHead(t, "ov_bugs_h", bugs.count || 0)
+    + ovIssues(bugs.issues, base, t, "ov_bugs_none", "bug") + ovMore(t, bugs.more || 0) + "</section>";
+  const recentBox = '<section class="ovbox" data-ov="recent">' + ovHead(t, "ov_recent_h")
+    + ovIssues(recent.issues, base, t, "ov_recent_none", "recent") + "</section>";
+  return hubFailed(d.failed, t)
+    + '<div class="ovgrid">' + yours + progress + bugBox + recentBox + "</div>";
+}
