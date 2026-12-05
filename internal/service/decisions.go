@@ -122,6 +122,17 @@ type Decision struct {
 	State   string
 	// Receipts は届いた記録（1 件を読む GetDecision・ReadDecision だけが埋める。一覧と届けでは nil）
 	Receipts []store.DecisionRequestReceipt
+	// PromptAnswerable は、依頼を出したセッションがプロンプト（質問のツールと hook）の答えを記録できるか
+	// （AskDecision だけが埋める。ほかの読み出しでは偽）。偽なら依頼の応答の案内は Web の受信箱にする。
+	PromptAnswerable bool
+}
+
+// DecisionPromptAnswerable は、a が出した依頼にプロンプトで答えて記録できるか。経路 prompt の答えは依頼者のセッションと
+// 同じセッション ID のときだけ記録する（AnswerDecision）。hook が送るのは会話のセッション ID なので、依頼者のセッションが
+// 器の ID（SessionKindHost）だと一致しない。器の ID を答えの側でも受けると、同じ窓の別の会話の答えまで記録できてしまうので
+// 通す側は広げず、案内を Web の受信箱に替える。
+func DecisionPromptAnswerable(a Actor) bool {
+	return a.SessionKind != SessionKindHost
 }
 
 // DecisionPending は依頼を出したセッションへの届け。Answers は回答、Expired は答えが無いまま期限を過ぎたもの。
@@ -289,6 +300,7 @@ func (s *Service) AskDecision(ctx context.Context, a Actor, in DecisionAskInput)
 	// 知らせは記録の後で送る。送り先が無い・遅い・落ちていても依頼は記録済みで、ここでは待たない（notify_webhook.go）
 	s.notifyDecision(ctx, answerer, r, p.Slug, in.LinkBase)
 	d := s.decisionOf(r)
+	d.PromptAnswerable = DecisionPromptAnswerable(a)
 	return &d, nil
 }
 

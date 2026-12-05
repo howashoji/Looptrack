@@ -182,8 +182,8 @@ func (s *Server) apiPostUsage(w http.ResponseWriter, r *http.Request) {
 			s.internalError(w, r, err)
 			return
 		}
-		var status string
-		if err := s.db.QueryRowContext(r.Context(), "SELECT status FROM issues WHERE id = ?", row.ID).Scan(&status); err != nil {
+		status, err := store.IssueStatus(r.Context(), s.db, row.ID)
+		if err != nil {
 			s.internalError(w, r, err)
 			return
 		}

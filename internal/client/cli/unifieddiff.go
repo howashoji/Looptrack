@@ -9,28 +9,27 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+	"unicode/utf8"
 )
 
-// splitLinesKeep は行で区切る（区切りを残す。\r\n・\r・\n・\v・\f・\x1c-\x1e・\x85・ ・ ）。
+// splitLinesKeep は行で区切る（区切りを残す。\r\n・\r・\n・\v・\f・\x1c-\x1e・U+0085・U+2028・U+2029）。
+// 不正な UTF-8 のバイトは 1 バイトずつ進め、区切りには数えない（U+0085 は C2 85 のときだけ区切り）。
 func splitLinesKeep(s string) []string {
 	var out []string
 	start := 0
-	rs := []rune(s)
-	// バイト位置で切るため、rune ごとの位置を追う
-	pos := 0
-	for i := 0; i < len(rs); i++ {
-		r := rs[i]
-		size := len(string(r))
+	for pos := 0; pos < len(s); {
+		r, size := utf8.DecodeRuneInString(s[pos:])
 		end := pos + size
 		isBreak := false
-		switch r {
-		case '\n', '\v', '\f', 0x1c, 0x1d, 0x1e, 0x85, 0x2028, 0x2029:
-			isBreak = true
-		case '\r':
-			isBreak = true
-			if i+1 < len(rs) && rs[i+1] == '\n' {
-				i++
-				end++
+		if r != utf8.RuneError || size > 1 {
+			switch r {
+			case '\n', '\v', '\f', 0x1c, 0x1d, 0x1e, 0x85, 0x2028, 0x2029:
+				isBreak = true
+			case '\r':
+				isBreak = true
+				if end < len(s) && s[end] == '\n' {
+					end++
+				}
 			}
 		}
 		pos = end

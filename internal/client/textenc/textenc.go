@@ -6,6 +6,7 @@
 package textenc
 
 import (
+	"strings"
 	"unicode/utf16"
 	"unicode/utf8"
 )
@@ -44,4 +45,62 @@ func fromUTF16(b []byte, bigEndian bool) []byte {
 		out = utf8.AppendRune(out, utf8.RuneError)
 	}
 	return out
+}
+
+// DecodeReplace は bytes.decode("utf-8", errors="replace") と同じ置き換えをする。
+// 不正な並びは「正しい並びの最長の先頭部分」ごとに 1 つの U+FFFD にする（Go の strings.ToValidUTF8 は連続した不正を 1 つにまとめ、
+// utf8.DecodeRune は 1 バイトずつ置き換えるので、どちらとも違う）。
+func DecodeReplace(b []byte) string {
+	if utf8.Valid(b) {
+		return string(b)
+	}
+	var sb strings.Builder
+	sb.Grow(len(b) + 16)
+	for len(b) > 0 {
+		r, n := utf8.DecodeRune(b)
+		if r != utf8.RuneError || n > 1 {
+			sb.Write(b[:n])
+			b = b[n:]
+			continue
+		}
+		sb.WriteRune(utf8.RuneError)
+		b = b[maximalSubpart(b):]
+	}
+	return sb.String()
+}
+
+// maximalSubpart は b の先頭の不正な並びの長さ（1 以上。Unicode の「maximal subpart」）。
+func maximalSubpart(b []byte) int {
+	c := b[0]
+	var need int
+	lo, hi := byte(0x80), byte(0xBF) // 2 バイト目の範囲
+	switch {
+	case c >= 0xC2 && c <= 0xDF:
+		need = 1
+	case c == 0xE0:
+		need, lo = 2, 0xA0
+	case c == 0xED:
+		need, hi = 2, 0x9F
+	case c >= 0xE1 && c <= 0xEF:
+		need = 2
+	case c == 0xF0:
+		need, lo = 3, 0x90
+	case c == 0xF4:
+		need, hi = 3, 0x8F
+	case c >= 0xF1 && c <= 0xF3:
+		need = 3
+	default:
+		return 1
+	}
+	n := 1
+	for k := 0; k < need && n < len(b); k++ {
+		if k > 0 {
+			lo, hi = 0x80, 0xBF
+		}
+		if b[n] < lo || b[n] > hi {
+			break
+		}
+		n++
+	}
+	return n
 }

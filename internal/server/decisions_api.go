@@ -194,7 +194,7 @@ func (s *Server) apiAskDecision(w http.ResponseWriter, r *http.Request) {
 		in.LinkBase = s.notifyLinkBase()
 		var d *service.Decision
 		if d, err = s.svc.AskDecision(r.Context(), actor(r), in); err == nil {
-			writeJSON(w, http.StatusCreated, map[string]any{"decision": toDecisionJSON(*d), "prompt_howto": decisionPromptHowto(reqLang(r), d.Request.ID, d.Request.Question)})
+			writeJSON(w, http.StatusCreated, map[string]any{"decision": toDecisionJSON(*d), "prompt_howto": decisionPromptHowto(reqLang(r), *d)})
 			return
 		}
 	}
@@ -308,9 +308,13 @@ func (s *Server) apiPromptAnswerDecision(w http.ResponseWriter, r *http.Request)
 }
 
 // decisionPromptHowto は依頼を出した AI への案内。質問のツールの問いを決まった書き出し（印・コロン・依頼の問いの 1 行目）で始め、
-// 承認する中身を問いに含めて尋ねる手順（文面は lang）。
-func decisionPromptHowto(lang i18n.Lang, id int64, question string) string {
-	return i18n.T(lang, "server.decision.prompt_howto", "head", domain.DecisionPromptHead(lang, id, question))
+// 承認する中身を問いに含めて尋ねる手順（文面は lang）。プロンプトの答えを記録できない依頼（service.DecisionPromptAnswerable）には、
+// 記録できない理由と Web の受信箱から答えてもらう案内を返す。
+func decisionPromptHowto(lang i18n.Lang, d service.Decision) string {
+	if !d.PromptAnswerable {
+		return i18n.T(lang, "server.decision.prompt_howto_inbox", "id", d.Request.ID)
+	}
+	return i18n.T(lang, "server.decision.prompt_howto", "head", domain.DecisionPromptHead(lang, d.Request.ID, d.Request.Question))
 }
 
 // decisionWrite は 1 件への書き込み（取り下げ・回答）の共通部分。本文は任意。
@@ -479,7 +483,7 @@ func (s *Server) addDecisionMCPTools(srv *mcp.Server, lang i18n.Lang, ro *mcp.To
 				return nil, nil, s.toolError(c.lang, "decision_ask", err)
 			}
 			return result(i18n.T(c.lang, "server.mcp.decision.asked", "id", d.Request.ID)+"\n"+decisionBlock(c.lang, *d, s.svc.Loc)+
-				"\n\n"+decisionPromptHowto(c.lang, d.Request.ID, d.Request.Question),
+				"\n\n"+decisionPromptHowto(c.lang, *d),
 				map[string]any{"decision": toDecisionJSON(*d)}), nil, nil
 		})
 

@@ -21,11 +21,12 @@ import (
 	"github.com/howashoji/looptrack/internal/client/dashstdin"
 	"github.com/howashoji/looptrack/internal/client/env"
 	"github.com/howashoji/looptrack/internal/client/jsonorder"
+	"github.com/howashoji/looptrack/internal/domain"
 	"github.com/howashoji/looptrack/internal/i18n"
 )
 
-// memoryKinds は記憶の種類（サーバの service.MemoryKinds と同じ値）。
-var memoryKinds = []string{"handoff", "decision", "caveat"}
+// memoryKinds は記憶の種類（サーバと同じ domain.MemoryKinds）。
+var memoryKinds = domain.MemoryKinds
 
 // MemoryCommand は `looptrack memory` の引数の木。
 func MemoryCommand(lang i18n.Lang) *Command {

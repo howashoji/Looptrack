@@ -27,7 +27,6 @@ import (
 	"github.com/howashoji/looptrack/internal/domain"
 	"github.com/howashoji/looptrack/internal/hookio"
 	"github.com/howashoji/looptrack/internal/i18n"
-	"github.com/howashoji/looptrack/internal/service"
 )
 
 // backendServer は置き場の名前。
@@ -203,7 +202,7 @@ func checkServerHandoff(ctx context.Context, ev hookio.Event, e *Env, r, state s
 		switch {
 		case len(own) == 0 && mine(v), slices.Contains(own, v.SessionID):
 			return true, "", spoolNotice, false
-		case len(own) > 0 && !service.ComparableSessions(own[0], v.SessionID) && mine(v):
+		case len(own) > 0 && !domain.ComparableSessions(own[0], v.SessionID) && mine(v):
 			unknown = true
 		}
 	}

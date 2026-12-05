@@ -420,6 +420,8 @@ The answer goes to the session that asked, by two paths.
 - With the loop kit, the hooks at session start and on each prompt add the answers and the overdue requests after messages and the timeline. A turn takes up to 20 of each; the rest come on the next turn.
 - The responses of the MCP tools `next` and `set_status` carry them as well, so an agent without hooks gets them too. When the session that asked reads a request with `decision_status`, that is recorded as delivery too.
 
+An older desktop app window that passes only the window ID (`CLAUDE_CODE_HOST_SESSION_ID`) to the CLI is the exception. A request made with `looptrack decision ask` there is tied to the window ID, while the hooks and MCP read with the conversation's session ID, so the answer does not reach the agent even when you answer in the inbox. The response to the request says so; check the answer with `looptrack decision show <ID>`. Such windows have only been seen in versions before 2026-09-28.
+
 The MCP tool `project_summary` only reads, so it is not a path. It shows one line with the number of undelivered answers and overdue requests, nothing of their contents, and records no delivery.
 
 The server records delivery before it hands an answer over, so the same session gets each answer only once. Even if a hook and an MCP tool read it at almost the same moment, only one of them receives it.
