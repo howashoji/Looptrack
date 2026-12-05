@@ -511,7 +511,7 @@ export function issueDecisions(list, issueID, base, slug, t) {
 }
 
 /* ---------------- ハブのカード ---------------- */
-const HUB_STATUS_COLOR = {
+export const STATUS_COLOR = {
   "Backlog": "#8b8f97", "Todo": "#5c9bd6", "In Progress": "#e0a52b",
   "In Review": "#a26cd6", "Done": "#1f9254", "Canceled": "#8b8f97"
 };
@@ -551,7 +551,7 @@ export function hubCard(p, base, t) {
   const bar = HUB_ORDER.map(s => {
     const n = (c.by_status || {})[s] || 0;
     if (!n) return "";
-    return '<i data-w="' + (n * 100 / total) + '" data-color="' + attr(HUB_STATUS_COLOR[s] || "#8b8f97")
+    return '<i data-w="' + (n * 100 / total) + '" data-color="' + attr(STATUS_COLOR[s] || "#8b8f97")
       + '" title="' + attr(s + ": " + n) + '"></i>';
   }).join("");
   const root = base + "/p/" + encodeURIComponent(p.slug) + "/";

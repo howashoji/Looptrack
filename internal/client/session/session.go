@@ -38,10 +38,13 @@ type Mark struct {
 	Kind    string // X-Looptrack-Session-Kind（今は host だけ。空＝会話のセッション ID で、トークン情報を引ける）
 }
 
+// aiSessionVars は AI のセッション ID を持つ環境変数（優先する順）。Detect と AIKind が同じ一覧を読む。
+var aiSessionVars = []string{"CLAUDE_CODE_SESSION_ID", "CLAUDE_SESSION_ID", "CLAUDE_CODE_HOST_SESSION_ID", "CODEX_THREAD_ID", "CODEX_SESSION_ID"}
+
 // Detect は環境変数から印を決める。
 func Detect(e env.Env) Mark {
 	explicit := e.Value(env.SessionID) // LOOPTRACK_SESSION_ID
-	aiSession, aiName := first(e, "CLAUDE_CODE_SESSION_ID", "CLAUDE_SESSION_ID", "CLAUDE_CODE_HOST_SESSION_ID", "CODEX_THREAD_ID", "CODEX_SESSION_ID")
+	aiSession, aiName := first(e, aiSessionVars...)
 	session := explicit
 	if session == "" {
 		session = aiSession
@@ -119,7 +122,7 @@ func (m Mark) Headers() map[string]string {
 // 読む環境変数は Detect と同じで、推測（状態ファイル・作業ディレクトリ）では決めない。
 // 明示の LOOPTRACK_SESSION_ID は AI の種類を言わないので見ない。
 func AIKind(e env.Env) string {
-	if _, name := first(e, "CLAUDE_CODE_SESSION_ID", "CLAUDE_SESSION_ID", "CLAUDE_CODE_HOST_SESSION_ID", "CODEX_THREAD_ID", "CODEX_SESSION_ID"); name != "" {
+	if _, name := first(e, aiSessionVars...); name != "" {
 		if strings.HasPrefix(name, "CODEX_") {
 			return "codex"
 		}

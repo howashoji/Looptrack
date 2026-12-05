@@ -17,6 +17,7 @@ import (
 
 	"github.com/howashoji/looptrack/internal/auth"
 	"github.com/howashoji/looptrack/internal/client/selfupdate"
+	"github.com/howashoji/looptrack/internal/domain"
 	"github.com/howashoji/looptrack/internal/i18n"
 	"github.com/howashoji/looptrack/internal/localserve"
 	"github.com/howashoji/looptrack/internal/relver"
@@ -52,7 +53,7 @@ import (
 //	                    画面に初回設定を出す
 
 // defaultBasePath は URL の接頭辞の既定（LOOPTRACK_BASE_PATH で変える）。
-const defaultBasePath = "/looptrack"
+const defaultBasePath = domain.DefaultBasePath
 
 func serve() int {
 	logger := slog.New(slog.NewJSONHandler(os.Stdout, nil))

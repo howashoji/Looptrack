@@ -20,14 +20,14 @@ import (
 	"github.com/howashoji/looptrack/internal/client/env"
 	"github.com/howashoji/looptrack/internal/client/hookstate"
 	"github.com/howashoji/looptrack/internal/client/jsonorder"
+	"github.com/howashoji/looptrack/internal/domain"
 	"github.com/howashoji/looptrack/internal/i18n"
-	"github.com/howashoji/looptrack/internal/setupwiz"
 )
 
 // DefaultURL は案内に出すサーバの URL（init で --url も LOOPTRACK_API_URL も無いときの既定・login の案内）。
 // 公開版の既定は手元のローカルモードのアドレス（looptrack setup のローカル利用の既定のポートと接頭辞）。
 // 運用中のサーバは設定（LOOPTRACK_API_URL・--url）で指す。
-var DefaultURL = fmt.Sprintf("http://127.0.0.1:%d%s", setupwiz.DefaultPort, setupwiz.DefaultBasePath)
+var DefaultURL = fmt.Sprintf("http://127.0.0.1:%d%s", domain.DefaultPort, domain.DefaultBasePath)
 
 // IO は標準入出力。
 type IO struct {

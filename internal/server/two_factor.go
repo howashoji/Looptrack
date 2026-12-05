@@ -267,12 +267,12 @@ func (s *Server) accountTOTPSubmit(w http.ResponseWriter, r *http.Request, p *pr
 		return
 	}
 	ip := s.clientIP(r)
-	byLogin, byIP, err := store.RecentFailures(ctx, s.db, p.User.Login, ip, s.cfg.Now().Add(-lockWindow))
+	locked, err := s.lockedOut(ctx, p.User.Login, ip)
 	if err != nil {
 		s.internalError(w, r, err)
 		return
 	}
-	if byLogin >= lockPerLogin || byIP >= lockPerIP {
+	if locked {
 		s.renderAccountTOTP(w, r, p, http.StatusTooManyRequests, msgLocked(reqLang(r)))
 		return
 	}

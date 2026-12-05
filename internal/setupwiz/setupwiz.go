@@ -25,6 +25,7 @@ import (
 	"time"
 
 	looptrack "github.com/howashoji/looptrack"
+	"github.com/howashoji/looptrack/internal/domain"
 	"github.com/howashoji/looptrack/internal/i18n"
 	"github.com/howashoji/looptrack/internal/privfile"
 )
@@ -52,8 +53,8 @@ const (
 	ServiceSystemd = "systemd" // systemd のサービス（compose.yaml を書かない・127.0.0.1 で待ち受け・SQLite はホストのパス）
 	ServiceNone    = "none"    // 起動の方法は案内しない（ファイルは systemd と同じ）
 
-	DefaultPort     = 8090
-	DefaultBasePath = "/looptrack"
+	DefaultPort     = domain.DefaultPort
+	DefaultBasePath = domain.DefaultBasePath
 	// DefaultAdminLogin は管理者のログイン名の既定値。
 	DefaultAdminLogin = "admin"
 	// sqliteContainerPath はチームのサーバで SQLite を使うときのコンテナ内のファイル（compose で ./data を /data に置く）。

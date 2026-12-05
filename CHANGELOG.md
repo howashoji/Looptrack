@@ -23,6 +23,40 @@ Nothing yet.
 
 まだありません。
 
+## [2.0.0-rc.5] - 2026-12-05
+
+Fifth release candidate for 2.0.0, relative to `v2.0.0-rc.4`. It is published
+as a pre-release, so `v1.9.1` stays the Latest release on GitHub Releases and keeps the `latest`
+tag on GHCR. There is no new migration.
+
+### Changed
+
+- Reorganized how the source code is split into packages and files. The client side (the hooks, the CLI and `looptrack issue init`) no longer pulls in the server's internals, and the account lockout check is shared by every sign-in and password entry point. Behavior does not change.
+
+### Fixed
+
+- A decision request made with `decision ask` from a desktop app window that passes only `CLAUDE_CODE_HOST_SESSION_ID` used to tell the AI to ask with AskUserQuestion. The answer was then always refused, because the hook sends the conversation's session ID and that never matches the window ID. The response now says that a prompt answer cannot be recorded for such a request and points to the web inbox instead. The CLI output, the REST `prompt_howto` and the MCP `decision_ask` result give the same guidance.
+
+- For the same requests, the guidance now also says that an answer given in the web inbox does not reach the AI on the next turn, and asks it to check the answer with `looptrack decision show <ID>`. The answer is delivered to the session that made the request, while the hooks and MCP read with the conversation's session ID. Windows that pass only the window ID have only been seen in versions before 2026-09-28, so the delivery is not rewired. The user guide and `docs/server/DESIGN.md` say the same.
+
+- Showing a diff no longer crashes with `slice bounds out of range` when the text contains bytes that are not valid UTF-8, such as a lone 0x85. This hit the diff from `looptrack issue init` and the diff that `looptrack issue push` prints when it runs into a conflict. The lines are now split without changing any byte.
+
+---
+
+2.0.0 の 5 つ目のリリース候補で `v2.0.0-rc.4` からの差分です。プレリリースとして公開するので、GitHub Releases の Latest は `v1.9.1` のままです。新しいマイグレーションはありません。
+
+### 変更
+
+- ソースコードのパッケージとファイルの分け方を整理しました。hook・CLI・`looptrack issue init` のクライアント側はサーバの内部を取り込まなくなり、アカウントの締め出しの判定はサインインとパスワードの入口のすべてで同じ処理を使います。振る舞いは変わりません。
+
+### 修正
+
+- `CLAUDE_CODE_HOST_SESSION_ID` だけが渡るデスクトップ版の窓で `decision ask` を出すと、AskUserQuestion で尋ねる案内が出ていました。hook が送るのは会話のセッション ID で窓の ID とは一致しないので、その答えはいつも拒まれていました。いまはプロンプトの答えを記録できないことを伝え、Web の受信箱から答えてもらう案内を出します。CLI の出力と REST の `prompt_howto` と MCP の `decision_ask` の結果は同じ案内になります。
+
+- 同じ依頼の案内に、Web の受信箱で答えても回答は次のターンの AI に届かないことを足しました。答えは `looptrack decision show <ID>` で確かめるよう伝えます。届け先は依頼を出したセッションで、hook と MCP は会話のセッション ID で引くからです。窓の ID だけが渡る窓は 2026-09-28 より前の版でしか観測されていないので、届けの仕組みは変えていません。利用者ガイドと `docs/server/DESIGN.md` にも同じことを書きました。
+
+- 正しい UTF-8 でないバイト（たとえば単独の 0x85）を含む本文の差分を出すときに `slice bounds out of range` で落ちていた問題を直しました。落ちていたのは `looptrack issue init` の差分と `looptrack issue push` が衝突したときに出す差分です。バイトは 1 つも変えずに行へ分けます。
+
 ## [2.0.0-rc.4] - 2026-12-05
 
 Fourth release candidate for 2.0.0, relative to `v2.0.0-rc.3`. It is published
@@ -2782,7 +2816,8 @@ over MCP. MCP behind nginx no longer stalls.
 - **プロンプトを 1 つ貼るだけでリモートのサーバにつなげます。** 「AI ごとの手引き」のガイドに、Claude Code・Codex・GitHub Copilot（VS Code）・Copilot CLI 向けの貼るだけのプロンプトが加わりました。用意するもの・まだ手を動かす必要がある所・うまくいかないときに確かめることも書いています。手を動かす所は auto モードでも Claude Code で要るインストールのコマンド・認可の後の Copilot CLI の 2 回目の再起動・再起動の前の Codex でのトークンの確認です。プロンプトは `setup` のツールに `project` を渡します。Codex は 1 つの MCP の設定をプロジェクトの間で共有するためです。トークンはエージェントに決して渡しません（サインインには `looptrack issue login --browser` を使う）。
 - 新しいガイド「更新」。更新するとき何が自動で何が手作業かは、CLI（`self-update` と、更新された配布スクリプトについてのお知らせ）・サーバ（`install.sh --upgrade`、または `looptrack setup` だけで用意したサーバ）・利用者に配る looptrack のそれぞれについて説明します。
 
-[Unreleased]: https://github.com/howashoji/looptrack/compare/v2.0.0-rc.4...HEAD
+[Unreleased]: https://github.com/howashoji/looptrack/compare/v2.0.0-rc.5...HEAD
+[2.0.0-rc.5]: https://github.com/howashoji/looptrack/compare/v2.0.0-rc.4...v2.0.0-rc.5
 [2.0.0-rc.4]: https://github.com/howashoji/looptrack/compare/v2.0.0-rc.3...v2.0.0-rc.4
 [2.0.0-rc.3]: https://github.com/howashoji/looptrack/compare/v2.0.0-rc.2...v2.0.0-rc.3
 [2.0.0-rc.2]: https://github.com/howashoji/looptrack/compare/v2.0.0-rc.1...v2.0.0-rc.2

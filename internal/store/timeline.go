@@ -335,12 +335,7 @@ func InsertTimelinePostReceipts(ctx context.Context, q execQuerier, rs []Timelin
 
 // TimelinePostIssueStatus はイシューの今の状態を返す（解除の条件に添えるときに、既にクローズしていないかを確かめる）。
 func TimelinePostIssueStatus(ctx context.Context, q execQuerier, issueID int64) (string, error) {
-	var st string
-	err := q.QueryRowContext(ctx, "SELECT status FROM issues WHERE id = ?", issueID).Scan(&st)
-	if errors.Is(err, sql.ErrNoRows) {
-		return "", ErrNotFound
-	}
-	return st, err
+	return IssueStatus(ctx, q, issueID)
 }
 
 // TimelinePostReceiptsOf は書き込みの受け取りと了解の行を、利用者・セッション・番号の順に返す（到達の状況）。

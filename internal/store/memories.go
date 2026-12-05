@@ -5,6 +5,8 @@ import (
 	"database/sql"
 	"errors"
 	"time"
+
+	"github.com/howashoji/looptrack/internal/domain"
 )
 
 // プロジェクト記憶（memories・memory_versions。マイグレーション 0011。docs/server/DESIGN.md §9-9）。
@@ -17,9 +19,9 @@ const (
 	MemoryScopeProject  = "project"
 	MemoryScopePersonal = "personal"
 
-	MemoryKindHandoff  = "handoff"
-	MemoryKindDecision = "decision"
-	MemoryKindCaveat   = "caveat"
+	MemoryKindHandoff  = domain.MemoryKindHandoff
+	MemoryKindDecision = domain.MemoryKindDecision
+	MemoryKindCaveat   = domain.MemoryKindCaveat
 
 	MemoryOpCreate  = "create"
 	MemoryOpAppend  = "append"

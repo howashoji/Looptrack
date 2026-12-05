@@ -20,8 +20,8 @@ import (
 	"github.com/howashoji/looptrack/internal/i18n"
 )
 
-// memoryDefaultHandoff は引き継ぎの既定の名前（サーバの service.DefaultHandoffName と同じ値）。
-const memoryDefaultHandoff = "main"
+// memoryDefaultHandoff は引き継ぎの既定の名前（サーバと同じ domain.DefaultHandoffName）。
+const memoryDefaultHandoff = domain.DefaultHandoffName
 
 func itoa64(n int64) string { return strconv.FormatInt(n, 10) }
 

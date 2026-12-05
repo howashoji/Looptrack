@@ -41,10 +41,10 @@ const MaxMemoryAppendBytes = MaxDigestBytes
 const maxMemorySummary = 200
 
 // DefaultHandoffName は handoff の名前を省いたときの名前。
-const DefaultHandoffName = "main"
+const DefaultHandoffName = domain.DefaultHandoffName
 
 // MemoryKinds は記憶の種類。
-var MemoryKinds = []string{store.MemoryKindHandoff, store.MemoryKindDecision, store.MemoryKindCaveat}
+var MemoryKinds = domain.MemoryKinds
 
 // MemoryScopes は記憶の範囲。
 var MemoryScopes = []string{store.MemoryScopeProject, store.MemoryScopePersonal}

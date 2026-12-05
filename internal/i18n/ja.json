@@ -3962,6 +3962,7 @@
   "server.mcp.tool.decision_withdraw": "自分が出した判断の依頼を取り下げます。回答か取り下げの済んだ依頼は取り下げられません。",
   "server.mcp.decision.asked": "判断の依頼を出しました: #{id}",
   "server.decision.prompt_howto": "次に利用者へプロンプトで尋ねます。Claude Code では質問のツール AskUserQuestion を使い、問いの文を「{head}」で始めてください。印とコロンと依頼の問いの 1 行目で始まる問いだけを回答として記録します。承認してほしい設計の要約か文書のパスは、その後ろに書きます。選択肢の label は依頼の選択肢と同じ文字列にし、複数選択にはしません。違う文字列の答えと複数選択の答えは記録されません。利用者が答えると hook が回答を記録し、次のターンに届きます。質問のツールか hook が無いときは、利用者に Web の受信箱から答えてもらいます。",
+  "server.decision.prompt_howto_inbox": "この依頼にはプロンプトで答えても記録できません。依頼を出したセッションの ID がデスクトップ版の窓の ID で、質問のツールの答えを送る hook の会話のセッション ID と一致しないからです。質問のツール AskUserQuestion では尋ねず、利用者に Web の受信箱から答えてもらってください。受信箱で答えても、この依頼の答えは次のターンには届きません。届け先は依頼を出したセッションで、hook が引く会話のセッション ID とは一致しないからです。答えは looptrack decision show {id} で確かめてください。",
   "server.mcp.decision.withdrawn": "判断の依頼を取り下げました: #{id}",
   "server.mcp.decision.none": "{project} に判断の依頼はありません",
   "server.mcp.tool.issue_stages": "イシューの工程の段階（段ごとに通ったか・いまの段・到達した段・根拠の表と行の ID）。読み取りだけで、段を通ったことにする手段はありません。looptrack issue stages と同じ内容",

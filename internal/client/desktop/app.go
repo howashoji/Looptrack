@@ -35,6 +35,7 @@ import (
 
 	"github.com/howashoji/looptrack/internal/client/browser"
 	"github.com/howashoji/looptrack/internal/client/env"
+	"github.com/howashoji/looptrack/internal/domain"
 	"github.com/howashoji/looptrack/internal/i18n"
 	"github.com/howashoji/looptrack/internal/localserve"
 	"github.com/howashoji/looptrack/internal/privfile"
@@ -52,7 +53,7 @@ var BundleID = "net.howashoji.looptrack"
 const DefaultPort = 18090
 
 // BasePath は URL の接頭辞（looptrack serve と同じ）。
-const BasePath = "/looptrack"
+const BasePath = domain.DefaultBasePath
 
 // UI はトレイ / メニューバー。Run は a.Done() が閉じたら（Quit）戻る（macOS はメインスレッドで呼ぶ）。
 type UI interface {

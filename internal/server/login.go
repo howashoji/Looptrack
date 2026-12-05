@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"crypto/subtle"
 	"net/http"
 	"strings"
@@ -39,6 +40,16 @@ func (s *Server) renderLogin(w http.ResponseWriter, r *http.Request, status int,
 	s.render(w, r, status, "login.html", map[string]any{"CSRF": token, "Next": next, "Login": login, "Error": msg})
 }
 
+// lockedOut は、直近の lockWindow のあいだの失敗がログイン名か IP の上限に達しているかを返す。
+// 締め出したときの応答（状態コード・画面・セッションの扱い）は入口ごとに違うので、呼ぶ側が決める。
+func (s *Server) lockedOut(ctx context.Context, login, ip string) (bool, error) {
+	byLogin, byIP, err := store.RecentFailures(ctx, s.db, login, ip, s.cfg.Now().Add(-lockWindow))
+	if err != nil {
+		return false, err
+	}
+	return byLogin >= lockPerLogin || byIP >= lockPerIP, nil
+}
+
 func (s *Server) loginSubmit(w http.ResponseWriter, r *http.Request) {
 	if s.cfg.LocalMode {
 		http.Redirect(w, r, s.cfg.BasePath+"/", http.StatusSeeOther)
@@ -54,12 +65,12 @@ func (s *Server) loginSubmit(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ip := s.clientIP(r)
-	byLogin, byIP, err := store.RecentFailures(ctx, s.db, login, ip, s.cfg.Now().Add(-lockWindow))
+	locked, err := s.lockedOut(ctx, login, ip)
 	if err != nil {
 		s.internalError(w, r, err)
 		return
 	}
-	if byLogin >= lockPerLogin || byIP >= lockPerIP {
+	if locked {
 		s.renderLogin(w, r, http.StatusTooManyRequests, next, login, msgLocked(reqLang(r)))
 		return
 	}
@@ -167,12 +178,12 @@ func (s *Server) totpSubmit(w http.ResponseWriter, r *http.Request, p *principal
 		http.Redirect(w, r, s.cfg.BasePath+"/login/totp/setup", http.StatusSeeOther)
 		return
 	}
-	byLogin, byIP, err := store.RecentFailures(ctx, s.db, p.User.Login, ip, s.cfg.Now().Add(-lockWindow))
+	locked, err := s.lockedOut(ctx, p.User.Login, ip)
 	if err != nil {
 		s.internalError(w, r, err)
 		return
 	}
-	if byLogin >= lockPerLogin || byIP >= lockPerIP {
+	if locked {
 		_ = store.DeleteSession(ctx, s.db, p.Session.IDHash)
 		s.clearSessionCookie(w)
 		fail(http.StatusTooManyRequests, msgLocked(reqLang(r)))
@@ -233,12 +244,12 @@ func (s *Server) totpSetupSubmit(w http.ResponseWriter, r *http.Request, p *prin
 		return
 	}
 	ip := s.clientIP(r)
-	byLogin, byIP, err := store.RecentFailures(ctx, s.db, p.User.Login, ip, s.cfg.Now().Add(-lockWindow))
+	locked, err := s.lockedOut(ctx, p.User.Login, ip)
 	if err != nil {
 		s.internalError(w, r, err)
 		return
 	}
-	if byLogin >= lockPerLogin || byIP >= lockPerIP {
+	if locked {
 		_ = store.DeleteSession(ctx, s.db, p.Session.IDHash)
 		s.clearSessionCookie(w)
 		s.renderLogin(w, r, http.StatusTooManyRequests, next, p.User.Login, msgLocked(reqLang(r)))

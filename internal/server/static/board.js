@@ -4,7 +4,7 @@
 // 値は必ず esc / attr を通して埋める（現行ビューアにあった属性値の引用符・javascript: リンクの穴を塞いだ）。
 import { esc, attr, paint, makeRenderer, assigneeLabel, matchAssignee, assignForm, feedbackTag, matchFeedback,
   newIssueForm, statusForm, commentForm, formRequest, apiErrorMessage, loadTexts, fill,
-  attachmentList, pendingList, pastedName, sendComment, localizeCommentHeading, loadData, issueDecisions } from "./render.js";
+  attachmentList, pendingList, STATUS_COLOR, pastedName, sendComment, localizeCommentHeading, loadData, issueDecisions } from "./render.js";
 import { makePoller, fetchBoard, fetchBody, fetchSearch, makeBodyCache } from "./board_data.js";
 import { TYPES, PRIORITIES, browserStorage, loadPrefs, savePrefs, applyPrefs, dropStale } from "./board_prefs.js";
 
@@ -20,12 +20,8 @@ const priBadge = p => '<span class="pri ' + attr(p) + '">' + esc(p) + "</span>";
 // 回答待ちの判断の依頼（サーバが <script type="application/json" id="decisions"> で返す。画面を開いた時点の値）
 const DECISIONS = loadData("decisions", []);
 
-const STATUS_COLOR = {
-  "Backlog": "#8b8f97", "Todo": "#5c9bd6", "In Progress": "#e0a52b",
-  "In Review": "#a26cd6", "Done": "#1f9254", "Canceled": "#8b8f97"
-};
 const TYPE_LABEL = {};
-for (const k of ["requirement", "design", "task", "bug", "test", "epic"]) TYPE_LABEL[k] = TEXT["type_" + k] || k;
+for (const k of TYPES) TYPE_LABEL[k] = TEXT["type_" + k] || k;
 // 並び順のキーと規則は CLI の --sort と揃える（日時は新しい順が既定、同順位は ID 昇順）。
 // キーは変えずに、見出しだけを文面から取る（文面が無い環境でもキーがそのまま出る）。
 const SORTS = {};

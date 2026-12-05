@@ -2711,6 +2711,9 @@ Codex のシェルから打った CLI は `CODEX_THREAD_ID` を `X-Looptrack-Ses
 これを載せないと並行するセッションをまったく見分けられなくなります。つまり載せる利点が実際にあります。
 **判断の基準は同じ**で、トークン情報を付けられない ID を付与の対象にしません。違うのは「その ID を載せる利点があるか」だけです。
 
+判断の依頼でも器の ID は会話の ID と一致しません。器の ID の依頼にはプロンプトで答えても記録できず、受信箱で答えても回答は hook に届きません。
+届けは依頼者のセッションで照合し、hook は会話のセッション ID で引くからです。器の ID だけが渡る窓は 2026-09-28 より前の版でしか観測されていないので、届けるための結び直しは作りません（§9-12「プロンプトでの回答（経路 prompt）」）。
+
 テストは次のとおりです。
 
 - `internal/server/hostsession_test.go`: 環境変数 4 通り × 送るヘッダ・付与の対象・会話記録の表を、送る側 `session.Detect` と受け取る側 `actor` / `service.UsageTarget` と
@@ -4796,6 +4799,13 @@ REST・MCP・CLI・Web のハンドラはここの関数を呼ぶだけです。
 依頼を出した AI はまず質問のツールで利用者に尋ねます。Claude Code では `AskUserQuestion` を使います。
 手順の文面は i18n のキー `server.decision.prompt_howto` です。依頼を出したときの応答に付きます（REST の `prompt_howto`・MCP の `decision_ask` の結果・CLI の `decision ask` の出力）。
 kit の skill `issue` と rules の `output-discipline.md` にも同じ手順を書きます。
+依頼者のセッションが器の ID（`X-Looptrack-Session-Kind: host`。§9-5「器のセッション ID」）のときは、この手順の代わりに `server.decision.prompt_howto_inbox` を返します。
+hook が送るのは会話のセッション ID なので、器の ID の依頼にはプロンプトの答えを記録できません。案内はその理由と Web の受信箱から答えてもらう経路を伝えます。
+判定は `service.DecisionPromptAnswerable` の 1 か所です。答えの側で器の ID を受けると同じ窓の別の会話の答えまで記録できてしまうので、通す側は広げません。
+器の ID の依頼は受信箱で答えても hook に届きません。届け（`service.DeliverDecisions`）は依頼者のセッション（`requester_session`）で照合し、hook は会話のセッション ID で引くからです。
+MCP の `next`・`set_status` の添え書きも会話のセッション ID で引くので届きません。案内は「次のターンには届かない」と伝え、答えは `looptrack decision show <ID>` で確かめてもらいます。
+届けるように結び直す案（PostToolUse の hook が依頼の ID と会話の ID を結ぶ）は採りませんでした。器の ID だけが渡る窓は 2026-09-28 より前の版でしか観測されておらず、いまの版では `CLAUDE_CODE_SESSION_ID` も渡るからです。
+通しのテストは `internal/server/decision_hostdelivery_test.go` の `TestDecisionInboxAnswerDeliveryHostSession` です。
 
 - 問いの文は依頼の印 `判断 #<ID>`（英語は `Decision #<ID>`）とコロン（全角も可）と依頼の問いの 1 行目で始めます。書き出しは `domain.DecisionPromptHead` が作り、案内の文面にそのまま入ります。hook が印から ID を読むのは `domain.DecisionPromptMarkID` の 1 か所で、日英のどちらの語でも当たります。違う ID の印が 2 つある問いは読みません。
 - 回答として扱うのは、問いの文がこの形のときだけです（`domain.DecisionPromptQuestionOK`）。印を含むだけの問い（「判断 #12 を取り下げますか」）の答えは、選択肢と同じ文字列でも記録しません。判定はサーバが行い、hook は問いの文を材料として送るだけです。

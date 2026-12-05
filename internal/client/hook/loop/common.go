@@ -10,10 +10,10 @@ import (
 	"strconv"
 	"strings"
 	"syscall"
-	"unicode"
 	"unicode/utf8"
 
 	"github.com/howashoji/looptrack/internal/client/detach"
+	"github.com/howashoji/looptrack/internal/client/hook/hookcmd"
 	"github.com/howashoji/looptrack/internal/hookio"
 )
 
@@ -341,9 +341,7 @@ func trimSpaceRight(s string) string { return strings.TrimRightFunc(s, isSpaceRu
 
 func trimSpaceLeft(s string) string { return strings.TrimLeftFunc(s, isSpaceRune) }
 
-func isSpaceRune(r rune) bool {
-	return unicode.IsSpace(r) || (r >= 0x1c && r <= 0x1f)
-}
+func isSpaceRune(r rune) bool { return hookcmd.IsSpace(r) }
 
 // globMD は dir の *.md（名前順・「.」で始まるものとディレクトリを除く）。
 func globMD(dir string) []string {
