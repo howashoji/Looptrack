@@ -31,6 +31,7 @@
 <article class="decision" data-decision="{{$d.Request.ID}}" data-state="{{$d.State}}" data-blocking="{{$d.Blocking}}">
   <h3>{{$d.KindText}} #{{$d.Request.ID}}: {{$d.Request.Question}}</h3>
   <dl class="decision-meta">
+    {{if $d.Cross}}<dt>{{T $lang "server.web.cross_decisions.th_project"}}</dt><dd data-project="{{.Slug}}"><a href="{{base}}/p/{{.Slug}}/decisions">{{$d.ProjectName}}</a></dd>{{end}}
     <dt>{{T $lang "server.web.decisions.th_issue"}}</dt><dd><a href="{{base}}/p/{{.Slug}}/#{{$d.Request.IssueDisplay}}">{{$d.Request.IssueDisplay}}</a></dd>
     <dt>{{T $lang "server.web.decisions.th_blocking"}}</dt><dd>{{TN $lang "server.web.decisions.blocking" $d.Blocking "count" $d.Blocking}}</dd>
     <dt>{{T $lang "server.web.decisions.th_waiting"}}</dt><dd>{{T $lang "server.web.decisions.waiting" "elapsed" $d.WaitingText "at" $d.Created}}</dd>
@@ -44,6 +45,7 @@
   {{if $d.Form}}
   <form method="post" action="{{base}}/p/{{.Slug}}/decisions/{{$d.Request.ID}}/answer" data-answer-form>
     <input type="hidden" name="csrf" value="{{.CSRF}}">
+    {{if $d.Cross}}<input type="hidden" name="return" value="cross">{{with $d.Kind}}<input type="hidden" name="kind" value="{{.}}">{{end}}{{end}}
     <fieldset>
       <legend>{{T $lang "server.web.decisions.choose"}}</legend>
       {{range $d.Options}}

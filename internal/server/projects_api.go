@@ -95,11 +95,15 @@ func (s *Server) apiProjects(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out := make([]projectSummaryJSON, 0, len(projects))
+	// 1 つのプロジェクトの読み取りに失敗しても一覧は返す。そのカードだけを欠けさせて failed に挙げ、
+	// ログに残す（横断の要約 overview_api.go と同じ扱い）
+	failed := []overviewProjectRefJSON{}
 	for _, pr := range projects {
 		set, _, err := s.svc.ProjectIssues(r.Context(), pr)
 		if err != nil {
-			s.internalError(w, r, err)
-			return
+			s.cfg.Logger.Warn("projects issues", "project", pr.Slug, "err", err)
+			failed = append(failed, overviewProjectRefJSON{pr.Slug, pr.Name})
+			continue
 		}
 		role, member := roles[pr.ID], true
 		if role == "" { // ?all=1 で参加していないプロジェクト
@@ -108,15 +112,12 @@ func (s *Server) apiProjects(w http.ResponseWriter, r *http.Request) {
 		sum := summaryOf(pr, role)
 		sum.Member = &member
 		sum.Counts = counts(set)
-		// 対応の要るものが読めないときは attention を付けない（一覧そのものは返す。ハブは目立たせないだけ）
-		if att, err := s.svc.ProjectAttention(r.Context(), pr, set); err != nil {
-			s.cfg.Logger.Warn("projects attention", "project", pr.Slug, "err", err)
-		} else {
-			sum.Attention = &attentionJSON{Decisions: att.Decisions, InReview: att.InReview, Feedback: att.Feedback}
-		}
+		// 対応の要るものが読めないときは attention を付けない（一覧そのものは返す。ハブは目立たせないだけ）。
+		// 横断の要約（overview_api.go）のあなたの番も同じ projectAttention で数える
+		sum.Attention = s.projectAttention(r.Context(), pr, set)
 		out = append(out, sum)
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"projects": out, "generated": s.stamp()})
+	writeJSON(w, http.StatusOK, map[string]any{"projects": out, "failed": failed, "generated": s.stamp()})
 }
 
 // allParam は ?all= を読む（無ければ false）。

@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
@@ -452,7 +453,7 @@ func TestMCPSessionFromConnection(t *testing.T) {
 	ed.json(201, "POST", "/projects/req/issues", map[string]any{"title": "まだ空いている", "priority": "P1"}, nil)
 
 	// 接続 1（X-Looptrack-Session は送らない）が next で REQ-0001 を着手する
-	m1 := e.mcpAs(ed.token, map[string]string{"X-Looptrack-Project": "req"})
+	m1 := e.mcpAsLegacy(ed.token, map[string]string{"X-Looptrack-Project": "req"})
 	if text, _ := m1.call("next", map[string]any{}, false); !strings.Contains(text, "REQ-0001") {
 		t.Fatalf("接続 1 の next: %s", text)
 	}
@@ -470,7 +471,7 @@ WHERE i.display_id = 'REQ-0001' AND e.kind = 'status' ORDER BY e.id DESC LIMIT 1
 	}
 
 	// 接続 2（同じ利用者・同じトークン）は REQ-0001 を resumed にせず、空いている REQ-0002 を始める
-	m2 := e.mcpAs(ed.token, map[string]string{"X-Looptrack-Project": "req"})
+	m2 := e.mcpAsLegacy(ed.token, map[string]string{"X-Looptrack-Project": "req"})
 	text, data := m2.call("next", map[string]any{}, false)
 	if data["action"] != "started" || !strings.Contains(text, "REQ-0002") {
 		t.Errorf("接続 2 の next: %s %v", text, data)
@@ -552,18 +553,27 @@ func TestMCPNoProxyBuffering(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer cs.Close()
-	rec.mu.Lock()
-	defer rec.mu.Unlock()
-	sse := 0
-	for _, h := range rec.seen {
-		if !strings.HasPrefix(h.Get("Content-Type"), "text/event-stream") {
-			continue
+	// go-sdk v1.9.0 から、購読は Connect の後に別の goroutine で開く。SSE の応答が届くまで 5 秒を上限に待つ
+	var sse int
+	for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(20 * time.Millisecond) {
+		rec.mu.Lock()
+		sse = 0
+		for _, h := range rec.seen {
+			if !strings.HasPrefix(h.Get("Content-Type"), "text/event-stream") {
+				continue
+			}
+			sse++
+			if got := h.Get("X-Accel-Buffering"); got != "no" {
+				t.Errorf("購読（SSE）: X-Accel-Buffering=%q, want no", got)
+			}
 		}
-		sse++
-		if got := h.Get("X-Accel-Buffering"); got != "no" {
-			t.Errorf("購読（SSE）: X-Accel-Buffering=%q, want no", got)
+		rec.mu.Unlock()
+		if sse > 0 || time.Now().After(deadline) {
+			break
 		}
 	}
+	rec.mu.Lock()
+	defer rec.mu.Unlock()
 	if sse == 0 {
 		t.Fatalf("購読の SSE の応答が無い（前提が崩れている。クライアントが購読を開いていない）: %d 件の応答", len(rec.seen))
 	}

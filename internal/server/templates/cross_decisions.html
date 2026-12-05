@@ -1,0 +1,27 @@
+{{define "cross_decisions.html"}}{{template "head" (headData .Lang (T .Lang "server.web.cross_decisions.title"))}}
+{{template "appbar_start" .}}
+    <span class="appbar-sep" aria-hidden="true">/</span>
+    <span class="appbar-title">{{T .Lang "server.web.cross_decisions.title"}}</span>
+{{template "appbar_end" .}}
+<main class="wide">
+  <h1>{{T .Lang "server.web.cross_decisions.h1"}}</h1>
+  <p class="muted">{{T .Lang "server.web.cross_decisions.intro"}}</p>
+  {{if .Error}}<p class="error" role="alert" data-error-code="{{.ErrorCode}}">{{.Error}}</p>{{end}}
+  {{if .Truncated}}<p class="notice" role="status" data-decisions-truncated>{{T .Lang "server.web.cross_decisions.truncated" "projects" .Truncated}}</p>{{end}}
+  {{if eq .Projects 0}}<p class="notice" role="status" data-no-projects>{{T .Lang "server.web.cross_decisions.no_projects"}}</p>{{end}}
+  <nav aria-label="{{T .Lang "server.web.cross_decisions.kind_label"}}" data-decision-kinds>
+    <p>{{T .Lang "server.web.cross_decisions.kind_label"}}:{{range .Kinds}} {{if .Current}}<strong><a href="{{.Href}}" data-kind="{{.Value}}" aria-current="page">{{.Text}}</a></strong>{{else}}<a href="{{.Href}}" data-kind="{{.Value}}">{{.Text}}</a>{{end}}{{end}}</p>
+  </nav>
+  <section class="panel" data-decisions="mine">
+    <h2>{{T .Lang "server.web.decisions.mine"}}</h2>
+    {{with .Mine}}{{range .}}{{template "decision_item" .}}{{end}}
+    {{else}}<p class="muted">{{T .Lang "server.web.decisions.mine_none"}}</p>{{end}}
+  </section>
+  <details class="panel" data-decisions="others">
+    <summary><h2>{{T .Lang "server.web.decisions.others"}} <span class="muted">{{len .Others}}</span></h2></summary>
+    <p class="muted">{{T .Lang "server.web.decisions.others_intro"}}</p>
+    {{with .Others}}{{range .}}{{template "decision_item" .}}{{end}}
+    {{else}}<p class="muted">{{T .Lang "server.web.decisions.others_none"}}</p>{{end}}
+  </details>
+</main>
+{{template "foot"}}{{end}}

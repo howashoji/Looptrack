@@ -17,6 +17,7 @@
     <p id="sub">{{T .Lang "server.web.hub.loading"}}</p>
     {{if eq .User.Role "admin"}}<p>{{T .Lang "server.web.hub.admin_note_1"}}<a href="{{base}}/admin/projects">{{T .Lang "server.web.common.admin_projects"}}</a>{{T .Lang "server.web.hub.admin_note_2"}}<a href="{{base}}/admin/projects#new">{{T .Lang "server.web.project.new_h2"}}</a>{{T .Lang "server.web.hub.admin_note_3"}}</p>{{end}}
   </div>
+  <section class="overview" id="overview" aria-label="{{T .Lang "server.web.hub.ov_label"}}"></section>
   <div class="grid" id="grid"></div>
 </main>
 <footer>
@@ -45,7 +46,25 @@
   "empty_admin_3": "{{T .Lang "server.web.hub.empty_admin_3"}}",
   "admin_projects": "{{T .Lang "server.web.common.admin_projects"}}",
   "new_project": "{{T .Lang "server.web.project.new_h2"}}",
-  "empty": "{{T .Lang "server.web.hub.empty"}}"
+  "empty": "{{T .Lang "server.web.hub.empty"}}",
+  "ov_yours_h": "{{T .Lang "server.web.hub.ov_yours_h"}}",
+  "ov_yours_total": "{{T .Lang "server.web.hub.ov_yours_total"}}",
+  "ov_yours_total_one": "{{T .Lang "server.web.hub.ov_yours_total_one"}}",
+  "ov_yours_none": "{{T .Lang "server.web.hub.ov_yours_none"}}",
+  "ov_inbox": "{{T .Lang "server.web.hub.ov_inbox"}}",
+  "ov_progress_h": "{{T .Lang "server.web.hub.ov_progress_h"}}",
+  "ov_progress_none": "{{T .Lang "server.web.hub.ov_progress_none"}}",
+  "ov_sessions_h": "{{T .Lang "server.web.hub.ov_sessions_h"}}",
+  "ov_sessions_none": "{{T .Lang "server.web.hub.ov_sessions_none"}}",
+  "ov_bugs_h": "{{T .Lang "server.web.hub.ov_bugs_h"}}",
+  "ov_bugs_none": "{{T .Lang "server.web.hub.ov_bugs_none"}}",
+  "ov_recent_h": "{{T .Lang "server.web.hub.ov_recent_h"}}",
+  "ov_recent_none": "{{T .Lang "server.web.hub.ov_recent_none"}}",
+  "ov_count": "{{T .Lang "server.web.hub.ov_count"}}",
+  "ov_count_one": "{{T .Lang "server.web.hub.ov_count_one"}}",
+  "ov_more": "{{T .Lang "server.web.hub.ov_more"}}",
+  "ov_more_one": "{{T .Lang "server.web.hub.ov_more_one"}}",
+  "ov_failed": "{{T .Lang "server.web.hub.ov_failed"}}"
 }</script>
 <script type="module" src="{{base}}/static/hub.js"></script>
 </body>

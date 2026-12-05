@@ -28,27 +28,46 @@ import (
 
 // MCP の接続設定だけで導入が完了するための setup ツール・導入済み通知・prompts。
 
+// mcpLegacyProtocol は接続 ID（Mcp-Session-Id）の往復を前提にするテストが使う旧プロトコルの版。
+// 仕様（2025-11-25 の session-management）ではクライアントが ID を受け取るのは initialize の応答だけで、
+// 新しいプロトコル（server/discover）のクライアントは発行した ID を送り返さない（go-sdk も v1.9.0 からそうなった）。
+const mcpLegacyProtocol = "2025-06-18"
+
+// mcpAsLegacy は mcpAs と同じ利用者として、接続 ID を送り返す旧プロトコルで接続する。
+func (e *env) mcpAsLegacy(token string, header map[string]string) *mcpClient {
+	e.t.Helper()
+	return e.mcpAsClient(token, header, "test", "1", mcpLegacyProtocol)
+}
+
 // mcpAsClient は clientInfo とプロトコルの版を指定して接続する（protocol が空なら SDK の既定＝新しいプロトコル）。
 // mcpAsClient も mcpAs と同じく日本語の AI として接続する（Accept-Language: ja。header で上書きできる）。
 func (e *env) mcpAsClient(token string, header map[string]string, name, version, protocol string) *mcpClient {
+	e.t.Helper()
+	m, _ := e.mcpAsClientRec(token, header, name, version, protocol)
+	return m
+}
+
+// mcpAsClientRec は mcpAsClient と同じ接続を張り、応答の見出しを記録する headerRecorder も返す。
+func (e *env) mcpAsClientRec(token string, header map[string]string, name, version, protocol string) (*mcpClient, *headerRecorder) {
 	e.t.Helper()
 	h := map[string]string{"Authorization": "Bearer " + token, "Accept-Language": "ja"}
 	for k, v := range header {
 		h[k] = v
 	}
+	rec := &headerRecorder{next: headerTransport{h}}
 	client := mcp.NewClient(&mcp.Implementation{Name: name, Version: version}, nil)
 	var opts *mcp.ClientSessionOptions
 	if protocol != "" {
 		opts = &mcp.ClientSessionOptions{ProtocolVersion: protocol}
 	}
 	cs, err := client.Connect(context.Background(), &mcp.StreamableClientTransport{
-		Endpoint: e.srv.URL + "/im/mcp", HTTPClient: &http.Client{Transport: headerTransport{h}}, MaxRetries: -1, DisableStandaloneSSE: true,
+		Endpoint: e.srv.URL + "/im/mcp", HTTPClient: &http.Client{Transport: rec}, MaxRetries: -1, DisableStandaloneSSE: true,
 	}, opts)
 	if err != nil {
 		e.t.Fatal(err)
 	}
 	e.t.Cleanup(func() { cs.Close() })
-	return &mcpClient{t: e.t, cs: cs}
+	return &mcpClient{t: e.t, cs: cs}, rec
 }
 
 func TestAgentOf(t *testing.T) {
@@ -124,6 +143,8 @@ func TestMCPClientInfo(t *testing.T) {
 // 旧プロトコル（initialize）と既定のプロトコル（SEP-2575 の server/discover）の**両方**で働くことを確かめる。
 // 実在するクライアントに両方あるので、どちらか一方だけを見張る形にしない
 // （2026-09-21: server/discover を見ていなかったため、既定のプロトコルでは記録も Mcp-Session-Id も作られなかった）。
+// 発行した ID を送り返すかはクライアントが決める。仕様では ID を受け取るのは initialize の応答だけなので、
+// 既定のプロトコルのクライアント（go-sdk v1.9.0 以降も）は送り返さない。そのときは接続 ID をセッション ID に使わない。
 func TestMCPConnectionBothProtocols(t *testing.T) {
 	e, _, ed := newAPIEnv(t)
 	hdr := map[string]string{"X-Looptrack-Project": "req"}
@@ -132,11 +153,12 @@ func TestMCPConnectionBothProtocols(t *testing.T) {
 		client   string
 		protocol string // 空なら SDK の既定（新しいプロトコル）
 		wantVer  string // mcp_connections.protocol_version
+		echoes   bool   // クライアントが発行した ID を送り返すか（仕様では initialize の応答の ID だけを受け取る）
 	}{
-		{"旧プロトコル（initialize）", "claude-code", "2025-06-18", "2025-06-18"},
-		{"既定のプロトコル（server/discover）", "codex-mcp-client", "", "2026-07-28"},
+		{"旧プロトコル（initialize）", "claude-code", mcpLegacyProtocol, mcpLegacyProtocol, true},
+		{"既定のプロトコル（server/discover）", "codex-mcp-client", "", "2026-07-28", false},
 	} {
-		m := e.mcpAsClient(ed.token, hdr, c.client, "1.0.0", c.protocol)
+		m, rec := e.mcpAsClientRec(ed.token, hdr, c.client, "1.0.0", c.protocol)
 		_, data := m.call("create_issue", map[string]any{"title": c.what}, false)
 		id, _ := data["id"].(string)
 		if id == "" {
@@ -151,14 +173,29 @@ func TestMCPConnectionBothProtocols(t *testing.T) {
 		if gotVer != c.wantVer {
 			t.Errorf("%s: protocol_version=%q（%q のはず）", c.what, gotVer, c.wantVer)
 		}
-		// ② 発行した Mcp-Session-Id がクライアントから戻り、③ セッション ID として記録される
+		// ② 接続の始まりの応答に、記録した接続 ID が Mcp-Session-Id で付く（どちらのプロトコルでも発行する）
+		rec.mu.Lock()
+		issued := false
+		for _, h := range rec.seen {
+			if h.Get(mcpSessionHeader) == connID {
+				issued = true
+			}
+		}
+		rec.mu.Unlock()
+		if !issued {
+			t.Errorf("%s: 応答の Mcp-Session-Id に接続 ID %q が付いていない", c.what, connID)
+		}
+		// ③ 送り返すクライアントでは接続 ID がセッション ID として記録され、送り返さないクライアントでは使われない
 		var sid string
 		if err := e.db.QueryRow(`SELECT COALESCE(e.session_id, '') FROM issue_events e JOIN issues i ON i.id = e.issue_id
 WHERE i.display_id = ? AND e.kind = 'create'`, id).Scan(&sid); err != nil {
 			t.Fatalf("%s: 起票のイベントが無い: %v", c.what, err)
 		}
-		if sid != service.MCPSessionPrefix+connID {
-			t.Errorf("%s: session_id=%q（%q のはず。Mcp-Session-Id が発行・往復していない）", c.what, sid, service.MCPSessionPrefix+connID)
+		if c.echoes && sid != service.MCPSessionPrefix+connID {
+			t.Errorf("%s: session_id=%q（%q のはず。Mcp-Session-Id が往復していない）", c.what, sid, service.MCPSessionPrefix+connID)
+		}
+		if !c.echoes && strings.HasPrefix(sid, service.MCPSessionPrefix) {
+			t.Errorf("%s: session_id=%q（送り返さないクライアントなのに接続 ID が使われた。前提が崩れています: クライアントが ID を送り返している）", c.what, sid)
 		}
 	}
 }

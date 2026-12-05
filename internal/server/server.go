@@ -280,6 +280,7 @@ func (s *Server) routes() {
 	api := http.NewServeMux()
 	api.HandleFunc("GET "+b+"/api/v1/me", s.apiMe)
 	api.HandleFunc("GET "+b+"/api/v1/projects", s.apiProjects)
+	api.HandleFunc("GET "+b+"/api/v1/overview", s.apiOverview) // 参加しているプロジェクトを横断した要約（overview_api.go）
 	api.HandleFunc("GET "+b+"/api/v1/projects/{slug}", s.apiProject)
 	api.HandleFunc("GET "+b+"/api/v1/projects/{slug}/issues", s.apiListIssues)
 	api.HandleFunc("POST "+b+"/api/v1/projects/{slug}/issues", s.apiCreateIssue)
@@ -437,6 +438,7 @@ func (s *Server) routes() {
 
 	s.mux.HandleFunc("GET "+b+firstRunPath+"/done", s.web(s.firstRunDone)) // 初回設定の最後の画面（ローカルモードだけ）
 	s.mux.HandleFunc("GET "+b+"/{$}", s.web(s.hub))
+	s.mux.HandleFunc("GET "+b+"/decisions", s.web(s.crossDecisionsPage)) // 全プロジェクトの判断の依頼の受信箱（decisions_web.go）
 	s.mux.HandleFunc("GET "+b+"/p/{slug}/{$}", s.web(s.board))
 	s.mux.HandleFunc("GET "+b+"/p/{slug}", s.web(s.board))
 	s.mux.HandleFunc("GET "+b+"/p/{slug}/report-requests", s.web(s.reportRequestsPage)) // レポート作成の依頼
