@@ -23,6 +23,21 @@ Nothing yet.
 
 まだありません。
 
+## [2.0.0] - 2026-12-06
+
+2.0.0 is a stable release. Nothing changed after `v2.0.0-rc.9`. If you
+upgrade from `v1.9.1`, read the sections of the release candidates below,
+from 2.0.0-rc.1 to 2.0.0-rc.9, and start with "Moving from 1.x to 2.0" in the
+desktop update guide. The app runs migrations 0021, 0022, 0023, 0025 and 0026
+on the first start of the new version. Unlike the release candidates,
+2.0.0 becomes the Latest release on GitHub Releases. A project that is
+already set up gets the hooks of 2.0.0 when `looptrack issue init` is run
+again with this version.
+
+---
+
+2.0.0 は正式版です。`v2.0.0-rc.9` の後に変えたものはありません。`v1.9.1` から上げるときは下の 2.0.0-rc.1〜2.0.0-rc.9 の節を読んでください。最初に読むのはデスクトップ版の更新ガイドの「1.x から 2.0 への更新」です。アプリは新しい版の初回の起動でマイグレーション 0021・0022・0023・0025・0026 を流します。候補版と違って 2.0.0 は GitHub Releases の Latest になります。この版で `looptrack issue init` を流し直すと、導入済みのプロジェクトにも 2.0.0 の hook が配線されます。
+
 ## [2.0.0-rc.9] - 2026-12-06
 
 Ninth release candidate for 2.0.0, relative to `v2.0.0-rc.8`. It is published
@@ -32,7 +47,7 @@ A project that is already set up gets this change by replacing the `looptrack` b
 ### Changed
 
 - In Claude Code, the hook `session-start-rules` no longer injects the sections of rules that Claude Code already reads in full at startup. Claude Code loads the markdown under `<root>/.claude/rules/` when a session starts, and the loop kit places its rules in `.claude/rules/looptrack-loop/`. The hook added the same sections a second time, about 39,000 bytes per session start. A Claude Code session now gets 0 bytes from this hook there. The hook still injects for Codex and Copilot, for rules embedded in the binary when a project has none, for a `LOOPTRACK_LOOP_RULES_DIR` outside `.claude/rules/`, for a rules file with `paths:` in its frontmatter, and for wiring without `--agent`. The short points for every turn (`user-prompt-rules`) still go in for every agent. The self-check of `looptrack issue init` no longer expects the injection for Claude Code.
-  A project that is already set up gets this by replacing the `looptrack` binary. There is no need to run `looptrack issue init` again. Running it again only updates the notes at the top of the placed rules.
+  A project that is already set up gets this by replacing the `looptrack` binary. There is no need to run `looptrack issue init` again. Running it again only updates one note line in each of three placed rules.
 
 ---
 
@@ -41,7 +56,7 @@ A project that is already set up gets this change by replacing the `looptrack` b
 ### 変更
 
 - Claude Code では、hook `session-start-rules` が Claude Code の読む rules の節を注入しなくなりました。Claude Code はセッションの開始時に `<ルート>/.claude/rules/` の下の Markdown を全文読み込みます。loop の kit も rules を `.claude/rules/looptrack-loop/` に置きます。そのため hook は同じ節をもう一度入れていて、その量はセッションの開始ごとに約 39,000 バイトでした。この置き場では Claude Code にこの hook から入る文は 0 バイトです。Codex と Copilot にはこれまでどおり注入します。導入先に rules が無く実行ファイルに埋め込んだ rules を使うときは Claude Code にも注入します。`LOOPTRACK_LOOP_RULES_DIR` が `.claude/rules/` の外を指すときと `--agent` の無い配線も同じです。frontmatter に `paths:` のある rules の節も入れます。毎ターンの短い要点（`user-prompt-rules`）はどの AI にも入れます。`looptrack issue init` の自己診断も Claude Code では注入を求めません。
-  導入済みのプロジェクトは `looptrack` を置き換えれば効きます。`looptrack issue init` を流し直す必要はありません。流し直すと置いた rules の冒頭の注記だけが新しくなります。
+  導入済みのプロジェクトは `looptrack` を置き換えれば効きます。`looptrack issue init` を流し直す必要はありません。流し直すと、置いた rules のうち 3 本で注記の行が 1 行ずつ新しくなります。
 
 ## [2.0.0-rc.8] - 2026-12-06
 
@@ -2241,7 +2256,8 @@ without the CLI.
 - **デスクトップ版のガイド: 「CLI なしで利用を始める」。** 初回の設定のフォームに何を入れるか。それと、トレイの接続の設定からチャットだけで AI エージェントをつなぐ方法。
 - 新しいガイド「更新」。デスクトップ版を更新するとき、何が自動で何が手作業かを説明します。
 
-[Unreleased]: https://github.com/howashoji/looptrack/compare/v2.0.0-rc.9...HEAD
+[Unreleased]: https://github.com/howashoji/looptrack/compare/v2.0.0...HEAD
+[2.0.0]: https://github.com/howashoji/looptrack/compare/v2.0.0-rc.9...v2.0.0
 [2.0.0-rc.9]: https://github.com/howashoji/looptrack/compare/v2.0.0-rc.8...v2.0.0-rc.9
 [2.0.0-rc.8]: https://github.com/howashoji/looptrack/compare/v2.0.0-rc.7...v2.0.0-rc.8
 [2.0.0-rc.7]: https://github.com/howashoji/looptrack/compare/v2.0.0-rc.6...v2.0.0-rc.7
