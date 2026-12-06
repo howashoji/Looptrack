@@ -7,8 +7,9 @@ package core
 // tool_input は {questions: [{question, header, options: [{label, description}], multiSelect}]}、
 // tool_response は {questions: […], answers: {<問いの文>: <選んだ label>}}（複数選択は label をカンマでつなぐ）。
 //
-// どの依頼への答えかは、問いの文に AI が入れた印（判断 #<ID> か Decision #<ID>。domain.DecisionPromptMarkID）で決める。
-// 印の無い問いには何も送らない。印のある問いは、問いの文と複数選択かどうかを答えに添えて送る。依頼から作った形の問いか・
+// どの依頼への答えかは、AI が問いの文の先頭に入れた印（「判断 #<ID>:」か「Decision #<ID>:」。domain.DecisionPromptMarkID）で決める。
+// 先頭に印の無い問い（文の途中に印が出てくるだけの問いを含む）には何も送らず、何も出さない。
+// 印のある問いは、問いの文と複数選択かどうかを答えに添えて送る。依頼から作った形の問いか・
 // 複数選択でないか・依頼を出したセッションか・回答者本人か・選択肢と同じ文字列かはサーバが決めるので、ここでは見ない。
 // 結果（記録できた・拒まれた）は 1 行ずつ文脈に入れる。拒まれた答えは記録されないので、AI が Web の受信箱へ案内できるようにする。
 // サーバの設定が無いときは何もしない（ほかの hook と同じ fail-open）。

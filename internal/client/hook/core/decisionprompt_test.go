@@ -125,12 +125,12 @@ func runAskHook(t *testing.T, srvURL string, in []byte) string {
 func TestPostAskDecisionAnswer(t *testing.T) {
 	srv, got := fakePromptServer(t, 0)
 	out := runAskHook(t, srv.URL, askEvent("AskUserQuestion", map[string]string{
-		"設計 docs/design/04.md の節 3.2 を承認しますか（判断 #12）": "承認する",
+		"判断 #12: 設計 docs/design/04.md の節 3.2 を承認しますか": "承認する",
 		"ついでに README も直しますか":                          "はい",
 	}))
 	reqs := got()
 	if len(reqs) != 1 || !strings.HasSuffix(reqs[0].Path, "/projects/p/decisions/12/prompt-answer") || reqs[0].Option != "承認する" ||
-		reqs[0].Session != "sess-q" || reqs[0].Question != "設計 docs/design/04.md の節 3.2 を承認しますか（判断 #12）" || reqs[0].Multi {
+		reqs[0].Session != "sess-q" || reqs[0].Question != "判断 #12: 設計 docs/design/04.md の節 3.2 を承認しますか" || reqs[0].Multi {
 		t.Fatalf("送った回答: %+v", reqs)
 	}
 	if !strings.Contains(out, "判断の依頼 #12 の回答として記録しました") || !strings.Contains(out, "承認する") {
@@ -153,12 +153,38 @@ func TestPostAskDecisionAnswer(t *testing.T) {
 // サーバが拒んだ答え（別のセッションなど）は記録されなかったと文脈に入れ、Web の受信箱へ案内する。
 func TestPostAskDecisionAnswerRejected(t *testing.T) {
 	srv, got := fakePromptServer(t, 21)
-	out := runAskHook(t, srv.URL, askEvent("AskUserQuestion", map[string]string{"Approve the design? (Decision #21)": "承認する"}))
+	out := runAskHook(t, srv.URL, askEvent("AskUserQuestion", map[string]string{"Decision #21: Approve the design?": "承認する"}))
 	if len(got()) != 1 {
 		t.Fatalf("送った回答: %+v", got())
 	}
 	if !strings.Contains(out, "判断の依頼 #21 への答えを記録できませんでした") || !strings.Contains(out, "Web の受信箱") {
 		t.Errorf("拒まれたときの文脈: %s", out)
+	}
+}
+
+// 問いの文の途中に出てくる印（日英）は依頼への答えではないので、何も送らず何も出さない。サーバはその ID を拒むので、
+// 送れば「記録できませんでした」の案内が出る。対照として、先頭に同じ ID の印とコロンを置いた問いは送って案内が出る。
+func TestPostAskDecisionAnswerIgnoresMarkMidSentence(t *testing.T) {
+	srv, got := fakePromptServer(t, 23)
+	for _, q := range []string{
+		"どれも承認済みです。判断 #23 も「承認する」で記録済みです。どのイシューを指していますか？",
+		"All approved. Decision #23 was answered too. Which issue do you mean?",
+		"設計 docs/design/04.md の節 3.2 を承認しますか（判断 #23）",
+		"判断 #23 を取り下げますか",
+	} {
+		if out := runAskHook(t, srv.URL, askEvent("AskUserQuestion", map[string]string{q: "承認する"})); out != "" {
+			t.Errorf("途中に印のある問い %q の出力: %q", q, out)
+		}
+	}
+	if reqs := got(); len(reqs) != 0 {
+		t.Fatalf("途中に印のある問いで送った: %+v", reqs)
+	}
+	out := runAskHook(t, srv.URL, askEvent("AskUserQuestion", map[string]string{"判断 #23: どれを承認しますか": "承認する"}))
+	if reqs := got(); len(reqs) != 1 || !strings.HasSuffix(reqs[0].Path, "/decisions/23/prompt-answer") {
+		t.Fatalf("前提が崩れています: 先頭に印のある問いを送っていません: %+v", reqs)
+	}
+	if !strings.Contains(out, "判断の依頼 #23 への答えを記録できませんでした") {
+		t.Errorf("前提が崩れています: 先頭に印のある問いの案内が出ません: %s", out)
 	}
 }
 

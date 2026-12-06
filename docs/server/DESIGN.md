@@ -4846,7 +4846,7 @@ MCP の `next`・`set_status` の添え書きも会話のセッション ID で�
 届けるように結び直す案（PostToolUse の hook が依頼の ID と会話の ID を結ぶ）は採りませんでした。器の ID だけが渡る窓は 2026-09-28 より前の版でしか観測されておらず、いまの版では `CLAUDE_CODE_SESSION_ID` も渡るからです。
 通しのテストは `internal/server/decision_hostdelivery_test.go` の `TestDecisionInboxAnswerDeliveryHostSession` です。
 
-- 問いの文は依頼の印 `判断 #<ID>`（英語は `Decision #<ID>`）とコロン（全角も可）と依頼の問いの 1 行目で始めます。書き出しは `domain.DecisionPromptHead` が作り、案内の文面にそのまま入ります。hook が印から ID を読むのは `domain.DecisionPromptMarkID` の 1 か所で、日英のどちらの語でも当たります。違う ID の印が 2 つある問いは読みません。
+- 問いの文は依頼の印 `判断 #<ID>`（英語は `Decision #<ID>`）とコロン（全角も可）と依頼の問いの 1 行目で始めます。書き出しは `domain.DecisionPromptHead` が作り、案内の文面にそのまま入ります。hook が印から ID を読むのは `domain.DecisionPromptMarkID` の 1 か所で、日英のどちらの語でも当たります。読むのは問いの文の先頭の印とコロンだけで、文の途中に出てくる印（「判断 #23 も記録済みです」のように別の依頼を話題にしただけのもの）では何も送らず、何も出しません。
 - 回答として扱うのは、問いの文がこの形のときだけです（`domain.DecisionPromptQuestionOK`）。印を含むだけの問い（「判断 #12 を取り下げますか」）の答えは、選択肢と同じ文字列でも記録しません。判定はサーバが行い、hook は問いの文を材料として送るだけです。
 - 問いには承認してほしい設計の要約か文書のパスを書きます。依頼の文面は問いと選択肢だけなので、承認する中身を利用者がその場で読めるようにするためです。
 - 選択肢の label は依頼の選択肢と同じ文字列です。
