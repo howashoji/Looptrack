@@ -23,6 +23,21 @@ Nothing yet.
 
 まだありません。
 
+## [2.0.0] - 2026-12-06
+
+2.0.0 is a stable release. Nothing changed after `v2.0.0-rc.7`. If you
+upgrade from `v1.9.1`, read the sections of the release candidates below,
+from 2.0.0-rc.1 to 2.0.0-rc.7, and start with "Moving from 1.x to 2.0" in the
+desktop update guide. The app runs migrations 0021, 0022, 0023, 0025 and 0026
+on the first start of the new version. Unlike the release candidates,
+2.0.0 becomes the Latest release on GitHub Releases. A project that is
+already set up gets the hooks of 2.0.0 when `looptrack issue init` is run
+again with this version.
+
+---
+
+2.0.0 は正式版です。`v2.0.0-rc.7` の後に変えたものはありません。`v1.9.1` から上げるときは下の 2.0.0-rc.1〜2.0.0-rc.7 の節を読んでください。最初に読むのはデスクトップ版の更新ガイドの「1.x から 2.0 への更新」です。アプリは新しい版の初回の起動でマイグレーション 0021・0022・0023・0025・0026 を流します。候補版と違って 2.0.0 は GitHub Releases の Latest になります。この版で `looptrack issue init` を流し直すと、導入済みのプロジェクトにも 2.0.0 の hook が配線されます。
+
 ## [2.0.0-rc.7] - 2026-12-06
 
 Seventh release candidate for 2.0.0, relative to `v2.0.0-rc.6`. It is published
