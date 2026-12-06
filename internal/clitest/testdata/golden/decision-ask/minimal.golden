@@ -16,6 +16,8 @@ env LOOPTRACK_MACHINE_LABEL=desk-a
 回答: 2（alice・2026-12-02 12:30）
 > 週明けにしてください
 
+この作業場所には質問のツールの答えを記録する hook の post-ask-decision-answer が配線されていません。質問のツール AskUserQuestion では尋ねず、利用者に Web の受信箱から答えてもらってください。答えは looptrack decision show 8 で確かめられます。Claude Code では looptrack issue init をやり直すと配線されます。
+
 #### stderr
 
 #### requests (1)

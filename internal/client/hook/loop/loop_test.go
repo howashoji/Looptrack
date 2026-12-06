@@ -11,8 +11,8 @@ import (
 )
 
 func TestRegistry(t *testing.T) {
-	if n := len(Names()); n != 26 {
-		t.Errorf("hook は 26 本: %d %v", n, Names())
+	if n := len(Names()); n != 25 {
+		t.Errorf("hook は 25 本: %d %v", n, Names())
 	}
 	reg := Registry()
 	for _, n := range Names() {

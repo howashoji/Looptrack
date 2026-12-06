@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -13,7 +14,7 @@ import (
 
 	"github.com/howashoji/looptrack/internal/client/cli"
 	clientenv "github.com/howashoji/looptrack/internal/client/env"
-	"github.com/howashoji/looptrack/internal/client/hook/loop"
+	"github.com/howashoji/looptrack/internal/client/hook/core"
 	"github.com/howashoji/looptrack/internal/i18n"
 	"github.com/howashoji/looptrack/internal/store"
 )
@@ -34,6 +35,14 @@ func newHostDecisionBox(t *testing.T, slug string) (*env, *hostDecisionBox, *api
 	delete(ed.header, "X-Looptrack-Session")
 	ed.json(http.StatusCreated, "POST", "/projects/"+slug+"/issues", map[string]any{"title": "止められているイシュー"}, nil)
 	dir, home := t.TempDir(), t.TempDir()
+	// 作業場所に答えを記録する hook の配線を置く（無いと CLI は質問のツールの手順の代わりに受信箱を案内する）
+	if err := os.MkdirAll(filepath.Join(dir, ".claude"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, ".claude", "settings.json"), []byte(`{"hooks":{"PostToolUse":[{"matcher":"AskUserQuestion","hooks":[`+
+		`{"type":"command","command":"looptrack hook post-ask-decision-answer --agent claude-code","timeout":5}]}]}}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	b := &hostDecisionBox{t: t, vars: map[string]string{"HOME": home, "USERPROFILE": home, "APPDATA": filepath.Join(home, ".config"),
 		"CLAUDE_PROJECT_DIR": dir, "LOOPTRACK_LANG": "ja", "LOOPTRACK_API_URL": e.srv.URL + "/im", "LOOPTRACK_PROJECT": slug,
 		"LOOPTRACK_TOKEN": ed.token, "LOOPTRACK_MACHINE_LABEL": "box"}}
@@ -85,9 +94,9 @@ func (b *hostDecisionBox) answer(id int64, sid string, extra map[string]string) 
 		"tool_response": map[string]any{"answers": map[string]any{q: "案 B"}}}
 	raw, _ := json.Marshal(in)
 	var out, errb bytes.Buffer
-	le := &loop.Env{Getenv: func(k string) string { return vars[k] }, Environ: func() []string { return nil },
-		Getwd: func() string { return vars["CLAUDE_PROJECT_DIR"] }}
-	if code := loop.Main(context.Background(), "post-ask-decision-answer", []string{"--agent", "claude-code"}, bytes.NewReader(raw), &out, &errb, le); code != 0 {
+	cv := clientenv.FromMap(vars)
+	le := &core.Env{Vars: &cv, Getwd: func() string { return vars["CLAUDE_PROJECT_DIR"] }}
+	if code := core.Main(context.Background(), "post-ask-decision-answer", []string{"--agent", "claude-code"}, bytes.NewReader(raw), &out, &errb, le); code != 0 {
 		b.t.Fatalf("post-ask-decision-answer: exit %d: %s", code, errb.String())
 	}
 	got := map[string]any{}

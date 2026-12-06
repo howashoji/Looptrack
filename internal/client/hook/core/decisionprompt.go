@@ -1,4 +1,4 @@
-package loop
+package core
 
 // post-ask-decision-answer（Claude Code の PostToolUse・matcher AskUserQuestion）: 利用者が質問のツールで答えた判断の依頼の
 // 回答を、経路 prompt でサーバに送る（docs/server/DESIGN.md の判断の依頼の節）。
@@ -13,7 +13,8 @@ package loop
 // 結果（記録できた・拒まれた）は 1 行ずつ文脈に入れる。拒まれた答えは記録されないので、AI が Web の受信箱へ案内できるようにする。
 // サーバの設定が無いときは何もしない（ほかの hook と同じ fail-open）。
 //
-// Codex・Copilot には相当する質問のツールの PostToolUse が無いので配線しない（kit/loop/manifest.json の codex・copilot は null）。
+// loop の kit を入れていない Claude Code のプロジェクトでも答えを記録できるよう、core の配線に入れる（kitinit の coreWants）。
+// Codex・Copilot には相当する質問のツールの PostToolUse が無いので配線しない。
 
 import (
 	"context"
@@ -21,6 +22,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/howashoji/looptrack/internal/client/cli"
+	"github.com/howashoji/looptrack/internal/client/session"
 	"github.com/howashoji/looptrack/internal/domain"
 	"github.com/howashoji/looptrack/internal/hookio"
 	"github.com/howashoji/looptrack/internal/i18n"
@@ -28,6 +31,14 @@ import (
 
 // askUserQuestionTool は Claude Code の質問のツールの名前。
 const askUserQuestionTool = "AskUserQuestion"
+
+// decisionPromptTimeout は 1 要求の待ち時間。decisionPromptBudget は締切の無い ctx の持ち時間、
+// decisionPromptMargin は持ち時間の締切の手前に残す時間（結果を書き出す分）。
+const (
+	decisionPromptTimeout = 1500 * time.Millisecond
+	decisionPromptBudget  = 3500 * time.Millisecond
+	decisionPromptMargin  = 300 * time.Millisecond
+)
 
 // promptAnswer は印の付いた問い 1 つへの答え。
 type promptAnswer struct {
@@ -83,7 +94,7 @@ func multiSelect(ev hookio.Event, q string) bool {
 }
 
 // PostAskDecisionAnswer は印の付いた問いへの利用者の答えを、判断の依頼の回答として送る。
-func PostAskDecisionAnswer(ctx context.Context, ev hookio.Event) (hookio.Result, error) {
+func PostAskDecisionAnswer(ctx context.Context, c *Call, ev hookio.Event) (hookio.Result, error) {
 	if ev.Tool == nil || ev.Tool.RawName != askUserQuestionTool {
 		return hookio.Result{}, nil
 	}
@@ -91,25 +102,29 @@ func PostAskDecisionAnswer(ctx context.Context, ev hookio.Event) (hookio.Result,
 	if len(answers) == 0 {
 		return hookio.Result{}, nil // 印の無い質問・答えの無い結果
 	}
-	e := envFrom(ctx)
-	m, err := hookMemoryAccess(ev, e, root(ev, e))
+	root := ev.ProjectDir
+	if root == "" {
+		root = c.root()
+	}
+	lang := c.lang()
+	vars := session.WithHookSession(*c.Vars, hookSessionID(ev))
+	m, err := cli.NewMemoryAccess(vars, root, lang, decisionPromptTimeout)
 	if err != nil {
 		return hookio.Result{}, nil // サーバの設定が無い
 	}
-	deadline := time.Now().Add(memoryHookBudget)
+	deadline := time.Now().Add(decisionPromptBudget)
 	if d, ok := ctx.Deadline(); ok {
-		deadline = d.Add(-memoryHookMargin)
+		deadline = d.Add(-decisionPromptMargin)
 	}
 	reqCtx, cancel := context.WithDeadline(ctx, deadline)
 	defer cancel()
 	m.WithContext(reqCtx)
-	lang := e.lang()
 	var lines []string
 	failed := false
 	for _, a := range answers {
 		if err := m.DecisionPromptAnswer(a.ID, a.Option, a.Question, a.MultiSelect); err != nil {
 			failed = true
-			lines = append(lines, i18n.T(lang, "loop.decision_prompt.failed", "id", a.ID, "reason", memoryWhy(lang, err)))
+			lines = append(lines, i18n.T(lang, "loop.decision_prompt.failed", "id", a.ID, "reason", decisionPromptWhy(lang, err)))
 			continue
 		}
 		lines = append(lines, i18n.T(lang, "loop.decision_prompt.recorded", "id", a.ID, "option", a.Option))
@@ -120,4 +135,20 @@ func PostAskDecisionAnswer(ctx context.Context, ev hookio.Event) (hookio.Result,
 		hookio.NoteFailure(ctx, kind)
 	}
 	return hookio.Result{Context: strings.Join(lines, "\n"), Kind: kind}, nil
+}
+
+// decisionPromptWhy は記録できなかった理由（1 行目だけ）。
+func decisionPromptWhy(lang i18n.Lang, err error) string {
+	first, _, _ := strings.Cut(cli.Message(lang, err), "\n")
+	return first
+}
+
+// hookSessionID は hook の入力のセッション ID（session_id、空なら sessionId。値は文字列にそろえ、前後の空白を除く）。
+// loop の hook（rawSessionID）と同じ読み方にする。
+func hookSessionID(ev hookio.Event) string {
+	v := toStr(ev.Raw["session_id"])
+	if v == "" {
+		v = toStr(ev.Raw["sessionId"])
+	}
+	return strings.TrimSpace(v)
 }

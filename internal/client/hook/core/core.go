@@ -71,6 +71,7 @@ func init() {
 		{"usage", "", 9 * time.Second, Usage},
 		{"transcript", "", 9 * time.Second, Transcript},
 		{"issue-session-bind", hookio.PreToolUse, 3 * time.Second, SessionBind},
+		{"post-ask-decision-answer", hookio.PostToolUse, 4 * time.Second, PostAskDecisionAnswer},
 		{"summary", hookio.SessionStart, 9 * time.Second, Summary},
 	} {
 		registry[e.Name] = e

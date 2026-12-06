@@ -48,8 +48,6 @@
 
     {"name": "hooks/post-work-complete-handoff-mark", "kind": "hook", "runner": "looptrack", "event": "PostToolUse", "matcher": "Bash|mcp__.*", "timeout": 5, "order": 10,
      "codex": {"event": "PostToolUse", "matcher": null}, "copilot": {"event": "PostToolUse", "matcher": null}},
-    {"name": "hooks/post-ask-decision-answer", "kind": "hook", "runner": "looptrack", "event": "PostToolUse", "matcher": "AskUserQuestion", "timeout": 5, "order": 20,
-     "codex": null, "copilot": null},
 
     {"name": "hooks/stop-tool-markup-guard", "kind": "hook", "runner": "looptrack", "event": "Stop", "matcher": null, "timeout": 5, "order": 10,
      "codex": null, "copilot": null},

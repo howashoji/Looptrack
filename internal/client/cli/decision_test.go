@@ -6,6 +6,8 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -129,4 +131,119 @@ func TestDecisionAskSendsStageAndApproveChoice(t *testing.T) {
 	if code != 1 || !strings.Contains(errOut, i18n.T(i18n.JA, "domain.decision.err.approve_choice_required")) {
 		t.Errorf("サーバの拒否が読める文面で出ていません: %d %q", code, errOut)
 	}
+}
+
+// TestDecisionAskPromptHookWiring は、ask が依頼の後ろに出す案内を、作業場所（git のルート）の .claude/settings.json か
+// .claude/settings.local.json に答えを記録する hook（post-ask-decision-answer）の配線があるかで分けることを確かめる。
+//   - 配線がある（shell form の settings.json・exec form の settings.local.json）: サーバの手順（prompt_howto）をそのまま出す
+//   - 配線が無い: サーバの手順の代わりに、質問のツールでは尋ねず Web の受信箱から答えてもらう案内を出す
+//   - 配線が無くても、サーバが受信箱の案内（prompt_howto_inbox）を返したらそれを優先する
+//
+// 作業場所は git のルートで見るので、CLAUDE_PROJECT_DIR はルートの下のディレクトリにする。
+func TestDecisionAskPromptHookWiring(t *testing.T) {
+	const serverHowto = "次に利用者へプロンプトで尋ねます。Claude Code では質問のツール AskUserQuestion を使います（サーバの手順）"
+	howto := serverHowto
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusCreated)
+		h, _ := json.Marshal(howto)
+		io.WriteString(w, `{"decision":{"id":5,"issue":"DEMO-0001","kind":"decision","question":"q","options":["A","B"],"recommended":1,`+
+			`"on_timeout":"wait","answerer":"alice","requester":"bob","created_at":"2026-12-02T01:00:00Z","state":"pending"},"prompt_howto":`+string(h)+`}`)
+	}))
+	t.Cleanup(srv.Close)
+	newRepo := func(t *testing.T) (repo, sub string) {
+		t.Helper()
+		repo = t.TempDir()
+		sub = filepath.Join(repo, "app", "src")
+		for _, d := range []string{filepath.Join(repo, ".git"), filepath.Join(repo, ".claude"), sub} {
+			if err := os.MkdirAll(d, 0o755); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return repo, sub
+	}
+	run := func(t *testing.T, dir string) string {
+		t.Helper()
+		var out, errb bytes.Buffer
+		home := t.TempDir()
+		m := map[string]string{"LOOPTRACK_API_URL": srv.URL, "LOOPTRACK_PROJECT": "demo", "LOOPTRACK_TOKEN": "t", "LOOPTRACK_MACHINE_LABEL": "desk-a",
+			"LOOPTRACK_LANG": "ja", "HOME": home, "USERPROFILE": home, "CLAUDE_PROJECT_DIR": dir}
+		args := []string{"ask", "DEMO-0001", "q", "--option", "A", "--option", "B", "--recommended", "1", "--on-timeout", "wait"}
+		if code := DecisionMain(args, IO{Stdin: strings.NewReader(""), Stdout: &out, Stderr: &errb}, env.FromMap(m)); code != 0 {
+			t.Fatalf("ask が失敗しました: %d %q", code, errb.String())
+		}
+		return out.String()
+	}
+	noHook := i18n.T(i18n.JA, "cli.decision.no_prompt_hook", "id", 5)
+	if strings.Contains(noHook, "cli.decision.no_prompt_hook") || !strings.Contains(noHook, "受信箱") {
+		t.Fatalf("配線が無いときの案内の文面がありません: %q", noHook)
+	}
+
+	t.Run("配線あり（settings.json の shell form）", func(t *testing.T) {
+		repo, sub := newRepo(t)
+		os.WriteFile(filepath.Join(repo, ".claude", "settings.json"), []byte(`{"hooks":{"PostToolUse":[{"matcher":"AskUserQuestion","hooks":[`+
+			`{"type":"command","command":"looptrack hook post-ask-decision-answer --agent claude-code","timeout":5}]}]}}`), 0o644)
+		out := run(t, sub)
+		if !strings.Contains(out, serverHowto) || strings.Contains(out, noHook) {
+			t.Errorf("配線があるのにサーバの手順が出ていません:\n%s", out)
+		}
+	})
+	t.Run("配線あり（settings.local.json の exec form）", func(t *testing.T) {
+		repo, sub := newRepo(t)
+		os.WriteFile(filepath.Join(repo, ".claude", "settings.json"), []byte(`{"hooks":{}}`), 0o644)
+		os.WriteFile(filepath.Join(repo, ".claude", "settings.local.json"), []byte(`{"hooks":{"PostToolUse":[{"matcher":"AskUserQuestion","hooks":[`+
+			`{"type":"command","command":"/opt/lt/looptrack","args":["hook","post-ask-decision-answer","--agent","claude-code"],"timeout":5}]}]}}`), 0o644)
+		out := run(t, sub)
+		if !strings.Contains(out, serverHowto) || strings.Contains(out, noHook) {
+			t.Errorf("手元の設定に配線があるのにサーバの手順が出ていません:\n%s", out)
+		}
+	})
+	t.Run("配線なし", func(t *testing.T) {
+		repo, sub := newRepo(t)
+		// ほかの hook だけがある設定（core の配線）。答えを記録する hook は無い
+		os.WriteFile(filepath.Join(repo, ".claude", "settings.json"), []byte(`{"hooks":{"SessionStart":[{"hooks":[`+
+			`{"type":"command","command":"looptrack hook summary --agent claude-code","timeout":10}]}]}}`), 0o644)
+		out := run(t, sub)
+		if !strings.Contains(out, noHook) || strings.Contains(out, serverHowto) {
+			t.Errorf("配線が無いのに質問のツールの手順を出しています:\n%s", out)
+		}
+	})
+	t.Run("配線あり（git のルートの下のディレクトリに導入した）", func(t *testing.T) {
+		repo, _ := newRepo(t)
+		app := filepath.Join(repo, "app")
+		os.MkdirAll(filepath.Join(app, ".claude"), 0o755)
+		os.WriteFile(filepath.Join(app, ".claude", "settings.json"), []byte(`{"hooks":{"PostToolUse":[{"matcher":"AskUserQuestion","hooks":[`+
+			`{"type":"command","command":"looptrack hook post-ask-decision-answer --agent claude-code","timeout":5}]}]}}`), 0o644)
+		out := run(t, app)
+		if !strings.Contains(out, serverHowto) || strings.Contains(out, noHook) {
+			t.Errorf("導入したディレクトリに配線があるのにサーバの手順が出ていません:\n%s", out)
+		}
+	})
+	// 対照: 配線に見えても答えを受け取らない置き方は配線なしとして扱う
+	for name, settings := range map[string]string{
+		"Stop に置いた配線": `{"hooks":{"Stop":[{"hooks":[` +
+			`{"type":"command","command":"looptrack hook post-ask-decision-answer --agent claude-code","timeout":5}]}]}}`,
+		"PostToolUse の echo": `{"hooks":{"PostToolUse":[{"matcher":"AskUserQuestion","hooks":[` +
+			`{"type":"command","command":"echo hook post-ask-decision-answer","timeout":5}]}]}}`,
+		"matcher が AskUserQuestion でない": `{"hooks":{"PostToolUse":[{"matcher":"Bash","hooks":[` +
+			`{"type":"command","command":"looptrack hook post-ask-decision-answer --agent claude-code","timeout":5}]}]}}`,
+	} {
+		t.Run("配線なし（"+name+"）", func(t *testing.T) {
+			repo, sub := newRepo(t)
+			os.WriteFile(filepath.Join(repo, ".claude", "settings.json"), []byte(settings), 0o644)
+			out := run(t, sub)
+			if !strings.Contains(out, noHook) || strings.Contains(out, serverHowto) {
+				t.Errorf("%s を配線ありとみなしています:\n%s", name, out)
+			}
+		})
+	}
+	t.Run("配線なしでもサーバの受信箱の案内を優先する", func(t *testing.T) {
+		howto = i18n.T(i18n.JA, "server.decision.prompt_howto_inbox", "id", 5)
+		t.Cleanup(func() { howto = serverHowto })
+		_, sub := newRepo(t)
+		out := run(t, sub)
+		if !strings.Contains(out, howto) || strings.Contains(out, noHook) {
+			t.Errorf("サーバの受信箱の案内がそのまま出ていません:\n%s", out)
+		}
+	})
 }

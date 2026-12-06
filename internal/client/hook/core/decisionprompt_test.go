@@ -1,4 +1,4 @@
-package loop
+package core
 
 import (
 	"bytes"
@@ -10,6 +10,8 @@ import (
 	"strings"
 	"sync"
 	"testing"
+
+	"github.com/howashoji/looptrack/internal/client/env"
 )
 
 // post-ask-decision-answer のテスト。入力の形は Claude Code の PostToolUse の AskUserQuestion（tool_input の questions と、
@@ -109,9 +111,10 @@ func runAskHook(t *testing.T, srvURL string, in []byte) string {
 	dir, home := t.TempDir(), t.TempDir()
 	vars := map[string]string{"LOOPTRACK_API_URL": srvURL, "LOOPTRACK_PROJECT": "p", "LOOPTRACK_TOKEN": "tok", "LOOPTRACK_LANG": "ja",
 		"HOME": home, "USERPROFILE": home, "XDG_CONFIG_HOME": home, "APPDATA": home, "CLAUDE_PROJECT_DIR": dir}
-	env := &Env{Getenv: func(k string) string { return vars[k] }, Environ: func() []string { return nil }, Getwd: func() string { return dir }}
+	ev := env.FromMap(vars)
+	e := &Env{Vars: &ev, Getwd: func() string { return dir }}
 	var out, errb bytes.Buffer
-	if code := Main(context.Background(), "post-ask-decision-answer", []string{"--agent", "claude-code"}, bytes.NewReader(in), &out, &errb, env); code != 0 {
+	if code := Main(context.Background(), "post-ask-decision-answer", []string{"--agent", "claude-code"}, bytes.NewReader(in), &out, &errb, e); code != 0 {
 		t.Fatalf("exit %d: %s", code, errb.String())
 	}
 	return out.String()
@@ -195,5 +198,21 @@ func TestPostAskDecisionAnswerOldServer(t *testing.T) {
 	runAskHook(t, cur.URL, in)
 	if reqs := gotCur(); len(reqs) != 1 || reqs[0].Keys != 2 {
 		t.Errorf("新しいサーバへの送信: %+v", reqs)
+	}
+}
+
+// hook の入力のセッション ID は前後の空白を除いて送る（loop から移す前と同じ）。対照は空白の無い ID（askEvent の sess-q）。
+func TestPostAskDecisionAnswerTrimsSessionID(t *testing.T) {
+	srv, got := fakePromptServer(t, 0)
+	in := askEvent("AskUserQuestion", map[string]string{"判断 #51: どちらにしますか": "案 A"})
+	runAskHook(t, srv.URL, in)
+	padded := bytes.Replace(in, []byte(`"session_id":"sess-q"`), []byte(`"session_id":"  sess-q \t"`), 1)
+	if bytes.Equal(padded, in) {
+		t.Fatal("前提が崩れています: 入力の session_id を書き換えられません")
+	}
+	runAskHook(t, srv.URL, padded)
+	reqs := got()
+	if len(reqs) != 2 || reqs[0].Session != "sess-q" || reqs[1].Session != "sess-q" {
+		t.Errorf("送ったセッション ID: %+v", reqs)
 	}
 }

@@ -73,7 +73,6 @@ func init() {
 		{"pre-tool-subagent-model", hookio.PreToolUse, 4 * time.Second, PreToolSubagentModel},
 		{"pre-tool-wait-loop-guard", hookio.PreToolUse, 4 * time.Second, PreToolWaitLoopGuard},
 		{"post-work-complete-handoff-mark", hookio.PostToolUse, 4 * time.Second, PostWorkCompleteHandoffMark},
-		{"post-ask-decision-answer", hookio.PostToolUse, 4 * time.Second, PostAskDecisionAnswer},
 		{"stop-tool-markup-guard", hookio.Stop, 4 * time.Second, StopToolMarkupGuard},
 		{"stop-handoff-freshness", hookio.Stop, 9 * time.Second, StopHandoffFreshness},
 		{"stop-runaway-background-process", hookio.Stop, 4 * time.Second, StopRunawayBackgroundProcess},

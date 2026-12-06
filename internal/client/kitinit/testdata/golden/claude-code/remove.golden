@@ -184,21 +184,21 @@ init --remove-loop: $TMP/ws
             ]
           },
           {
-            "matcher": "Bash|mcp__.*",
-            "hooks": [
-              {
-                "type": "command",
-                "command": "looptrack hook post-work-complete-handoff-mark --agent claude-code",
-                "timeout": 5
-              }
-            ]
-          },
-          {
             "matcher": "AskUserQuestion",
             "hooks": [
               {
                 "type": "command",
                 "command": "looptrack hook post-ask-decision-answer --agent claude-code",
+                "timeout": 5
+              }
+            ]
+          },
+          {
+            "matcher": "Bash|mcp__.*",
+            "hooks": [
+              {
+                "type": "command",
+                "command": "looptrack hook post-work-complete-handoff-mark --agent claude-code",
                 "timeout": 5
               }
             ]
@@ -430,6 +430,16 @@ init --remove-loop: $TMP/ws
                 "type": "command",
                 "command": "looptrack hook usage --agent claude-code",
                 "timeout": 10
+              }
+            ]
+          },
+          {
+            "matcher": "AskUserQuestion",
+            "hooks": [
+              {
+                "type": "command",
+                "command": "looptrack hook post-ask-decision-answer --agent claude-code",
+                "timeout": 5
               }
             ]
           }

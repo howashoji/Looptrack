@@ -1057,6 +1057,7 @@ Claude Code に書くもの:
   - トークン計測（PostToolUse `mcp__.*`・Stop・SessionEnd の `usage`）
   - MCP の呼び出しの合鍵（PreToolUse `mcp__.*` の `issue-session-bind`・§6「セッションの見分け方」。`--no-session-bind` で外せます）
   - 会話記録の自動送信（Stop・SessionEnd の `transcript`・§9-8「hook」。2 つの鍵が切なら何もしません。`--no-transcript` で外せます）
+  - 判断の依頼の答えの記録（PostToolUse `AskUserQuestion` の `post-ask-decision-answer`・§9-12「プロンプトでの回答」。loop の有無に関わらず書きます）
 - コマンドのルートは `${CLAUDE_PROJECT_DIR:-$(git rev-parse --show-toplevel 2>/dev/null || pwd)}` にします。VS Code の Copilot や Copilot CLI もこの hooks を読みますが、`CLAUDE_PROJECT_DIR` を渡さないためです。hook は Claude Code 以外から起動されたと分かると何も出さずに exit 0 で終わります。
 - `permissions.allow` の `Bash(looptrack issue:*)`
 - **スクリプトは 1 つも置きません**。
@@ -4849,13 +4850,14 @@ MCP の `next`・`set_status` の添え書きも会話のセッション ID で�
 - 回答として扱うのは、問いの文がこの形のときだけです（`domain.DecisionPromptQuestionOK`）。印を含むだけの問い（「判断 #12 を取り下げますか」）の答えは、選択肢と同じ文字列でも記録しません。判定はサーバが行い、hook は問いの文を材料として送るだけです。
 - 問いには承認してほしい設計の要約か文書のパスを書きます。依頼の文面は問いと選択肢だけなので、承認する中身を利用者がその場で読めるようにするためです。
 - 選択肢の label は依頼の選択肢と同じ文字列です。
-- kit/loop の hook `post-ask-decision-answer`（PostToolUse・matcher `AskUserQuestion`）が、印の付いた問いへの答えを `POST …/decisions/{id}/prompt-answer`（`{option, question, multi_select}`。`multi_select` は複数選択の問いのときだけ付ける）で送ります。問いの文を受けない古いサーバ（2.0.0-rc.3）が知らない欄を 400 `invalid_json` で拒んだときだけ、`{option}` で送り直します。古いサーバは問いの形も複数選択も見ないので、送り直しで判定が緩むことはありません。印の無い質問では何も送りません。
+- core の hook `post-ask-decision-answer`（PostToolUse・matcher `AskUserQuestion`・Claude Code だけ。loop の kit の有無に関わらず `looptrack issue init` が配線する）が、印の付いた問いへの答えを `POST …/decisions/{id}/prompt-answer`（`{option, question, multi_select}`。`multi_select` は複数選択の問いのときだけ付ける）で送ります。問いの文を受けない古いサーバ（2.0.0-rc.3）が知らない欄を 400 `invalid_json` で拒んだときだけ、`{option}` で送り直します。古いサーバは問いの形も複数選択も見ないので、送り直しで判定が緩むことはありません。印の無い質問では何も送りません。
 - hook が読むのは `tool_response.answers`（問いの文から選んだ label への対応）です。形は Claude Code の公開文書（hooks の PostToolUse と AskUserQuestion）と会話記録の実物で確かめてあります。複数選択の答えは label をカンマでつなぎます。選択肢の文字列に `A, B` があると一致しうるので、判断の依頼は単一の選択とし、複数選択の問いの答えは記録しません。
 - サーバが記録するのは次の 6 つがそろったときだけです。トークンの要求であること・`X-Looptrack-Session` が依頼の `requester_session` と同じであること・回答者本人であること・問いの文が上の形であること・複数選択でないこと・選んだ文字列が選択肢のどれかとそのまま一致することです。拒む理由は 403 `decision_prompt_token_only`・403 `decision_prompt_session`・403 `forbidden`・400 `decision_prompt_question`・400 `decision_prompt_multi`・400 `decision_prompt_option` です。
 - 記録の `decision_request_events.via` は `prompt` です。止めているイシューの「判断:」のコメントには、経路を示す 1 行（`service.decision.comment.via_prompt`）が付きます。コメントとイシューの出来事の経路は要求どおり `api` で、出来事の `detail` に `decision_via: "prompt"` を残します。
 - 工程の段（§9-10）は `web` と `prompt` の回答を同じに数えます。`gates.enforce` のプロジェクトでもプロンプトの承認で承認の段が通ります。
 - hook は結果を 1 行で文脈に入れます。拒まれたときは利用者に Web の受信箱から答えてもらうよう AI に伝えます。
 - Codex と Copilot には配線しません。`AskUserQuestion` に当たる質問のツールとその答えを受け取る PostToolUse を確かめていないからです。これらの AI では利用者が Web の受信箱から答えます。
+- CLI の `looptrack decision ask` は作業場所の `.claude/settings.json` と `.claude/settings.local.json` を調べます。見る場所は 2 つです。導入した作業ディレクトリと、それを含む git のルートを見ます。数えるのは PostToolUse の matcher が `AskUserQuestion` に当たるグループにある `looptrack hook post-ask-decision-answer` だけです。どこにもこの hook の配線が無ければ、サーバの `prompt_howto` の代わりに i18n のキー `cli.decision.no_prompt_hook` の案内を出します。質問のツールでは尋ねず、Web の受信箱から答えてもらう案内です。サーバが受信箱の案内 `server.decision.prompt_howto_inbox` を返したときは、その文面をそのまま出します。MCP の `decision_ask` とサーバの文面は変えません。
 
 限界: hook は AI と同じアクセストークンで送ります。だから AI がトークンで `prompt-answer` を直接叩けば、利用者が答えていない回答を経路 `prompt` で作れます。
 Claude Code の PreToolUse の hook が `updatedInput` に `answers` を入れた質問も、人が答えたものと区別できません。
