@@ -13,6 +13,10 @@ package loop
 // 置くと両方が毎セッション文脈に入る）。そのため導入先では、求めた言語にかかわらず置かれている本文を注入する。
 // 言語を切り替えたら init を打ち直す。kit に埋め込んだ rules（導入先に置き場が無いとき）は日英の両方を持つ。
 //
+// 重ねない: Claude Code は <ルート>/.claude/rules/ の下の md を起動時に全文読むので、そこから読んだ rules の session の節は
+// Claude Code（配線の --agent で明示したとき）には入れない（同じ文が 2 回入るだけになる）。判定は ReadByAgentItself の 1 か所。
+// 毎ターンの要点（prompt）は短く、毎ターン思い出させるのが目的なので重ねて入れる。
+//
 // bash 版との違い: 今の AI は配線の --agent（Event.Agent）で決める（bash 版は LOOPTRACK_LOOP_AGENT・CODEX_THREAD_ID から推した）。
 // 節の抜き出し（InjectedSections）は internal/client/kitinit が AGENTS.md に写す節にも使う。
 
@@ -48,8 +52,8 @@ var (
 	}
 )
 
-// ruleFile は rules の 1 ファイル（名前と本文）。
-type ruleFile struct{ name, text string }
+// ruleFile は rules の 1 ファイル（名前・本文・読んだパス。kit に埋め込んだものはパスが ""）。
+type ruleFile struct{ name, text, path string }
 
 func rules(ctx context.Context, ev hookio.Event, mode string) (hookio.Result, error) {
 	e := envFrom(ctx)
@@ -68,6 +72,16 @@ func rules(ctx context.Context, ev hookio.Event, mode string) (hookio.Result, er
 	}
 	if !ok {
 		return hookio.Result{}, nil
+	}
+	if mode == "session" {
+		r := root(ev, e)
+		kept := files[:0:0]
+		for _, f := range files {
+			if !ReadByAgentItself(ev.Agent, ev.AgentGuessed, r, f.path, f.text) {
+				kept = append(kept, f)
+			}
+		}
+		files = kept
 	}
 	text := injectSections(lang, files, mode, string(ev.Agent))
 	if text == "" {
@@ -104,7 +118,7 @@ func ruleFiles(ev hookio.Event, e *Env, dirArg string, lang i18n.Lang) (out []ru
 			if err != nil {
 				continue
 			}
-			out = append(out, ruleFile{name, t})
+			out = append(out, ruleFile{name, t, c})
 			read = true
 			break
 		}
@@ -125,6 +139,49 @@ func RuleFilePaths(dir, name string, lang i18n.Lang) []string {
 	return []string{filepath.Join(dir, name)}
 }
 
+// ReadByAgentItself は、agent が rules のファイル（パス p・本文 text）を起動時に自分で全文読むか。読むなら session の節を注入しない。
+// 読むのは Claude Code だけで、配線の --agent で明示したとき（guessed でない）に限る。推しただけなら注入する側に倒す
+// （Claude Code でなければ rules は読まれない）。Claude Code が起動時に読むのは <root>/.claude/rules/ の下の md で、
+// frontmatter に paths: を持つファイルは対象のファイルを扱うときだけ読むので含めない。kit に埋め込んだ rules（p が ""）も読まない。
+// 導入の verify（internal/client/kitinit の verifyRules）が同じ規則で「注入されるはずの節」を数えるので公開している。
+func ReadByAgentItself(agent hookio.Agent, guessed bool, root, p, text string) bool {
+	if agent != hookio.ClaudeCode || guessed || root == "" || p == "" {
+		return false
+	}
+	if !underResolved(filepath.Join(root, ".claude", "rules"), p) {
+		return false
+	}
+	return !conditionalRule(text)
+}
+
+// underResolved は p が base かその下か（そのままのパスで比べ、外なら symlink を解いて比べ直す）。
+func underResolved(base, p string) bool {
+	if under(filepath.Clean(p), base) {
+		return true
+	}
+	rb, err1 := filepath.EvalSymlinks(base)
+	rp, err2 := filepath.EvalSymlinks(p)
+	return err1 == nil && err2 == nil && under(rp, rb)
+}
+
+// conditionalRule は rules の本文が frontmatter に paths: を持つか（Claude Code が起動時には読まない形）。
+func conditionalRule(text string) bool {
+	lines := splitlines(text)
+	if len(lines) == 0 || trimSpace(lines[0]) != "---" {
+		return false
+	}
+	for _, l := range lines[1:] {
+		t := trimSpace(l)
+		if t == "---" {
+			return false
+		}
+		if strings.HasPrefix(t, "paths:") {
+			return true
+		}
+	}
+	return false
+}
+
 // embeddedRules は kit に埋め込んだ kit/loop/rules/*.md（名前順。lang が EN なら en/ の訳を優先する）。
 func embeddedRules(lang i18n.Lang) []ruleFile {
 	var out []ruleFile
@@ -137,7 +194,7 @@ func embeddedRules(lang i18n.Lang) []ruleFile {
 		if err != nil {
 			continue
 		}
-		out = append(out, ruleFile{rest, decodeReplace(b)})
+		out = append(out, ruleFile{rest, decodeReplace(b), ""})
 	}
 	return out
 }

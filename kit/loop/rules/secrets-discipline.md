@@ -2,7 +2,7 @@
 
 > kit/loop の rules です。ペア: PreToolUse `pre-tool-secrets-guard`（資格情報を読む・中身を出す・版管理に入れる操作を
 > `ask` で人に確認する）。SessionStart `session-start-rules` が「要点」を、UserPromptSubmit `user-prompt-rules` が
-> 「毎ターンの要点」を注入します。hook 側に文言を複製しないでください。
+> 「毎ターンの要点」を注入します。Claude Code は `.claude/rules/` の rules を起動時に全文読むので、SessionStart では入れません。hook 側に文言を複製しないでください。
 
 ## 毎ターンの要点
 <!-- looptrack:inject prompt -->

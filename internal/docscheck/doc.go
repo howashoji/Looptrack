@@ -22,6 +22,7 @@
 //   - deps_test.go: クライアント側（hook・CLI・kitinit）の依存に、サーバの内部（service・store・auth・setupwiz）が入らないこと
 //   - doclist_test.go: この一覧と、実在する *_test.go が一致すること
 //   - i18n_docref_test.go: 対訳表（internal/i18n/{ja,en}.json）が案内する docs/guide/ の節が実物にあること
+//   - devrules_test.go: 開発用の .claude/rules が kit/loop/rules の日本語版の全部を辿り、英語版（en/）を辿らないこと（.claude/ が無ければ対象外）
 //   - designref_test.go: サーバの設計書（docs/server/DESIGN.md）の節番号の参照（「§」+ 番号。直後に「」の名前があればその名前も）が、
 //     いまの DESIGN.md の見出しに実在すること。DESIGN.md の本文と、公開物の中の DESIGN を含む行を見る
 //   - desktopversion_test.go: デスクトップ版の版の変換（deploy/release/desktop_version_test.sh。

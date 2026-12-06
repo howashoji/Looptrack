@@ -1796,6 +1796,7 @@ init（§5-2）と setup（§6）が各プロジェクトへ入れるものを 2
 - core に hook のファイルはありません（`looptrack hook <名前>` を配線します）。skill `/issue` は `kit/core/skills/issue/SKILL.md` をそのまま書きます。CLI に本文は埋め込まず、プロジェクト固有の決まりは guide に置きます。server は `/dist` に `kit/core/…` があるときだけ置きます（詳細は kit/README.ja.md「core の置き方」）。
 - loop の hook も `looptrack hook <名前>`（manifest の `runner`）で配線します。init は manifest の名前で loop の配線を見分けます（再実行で manifest にそろえ、`--remove-loop` で外します）。
 - Codex では `CLAUDE_PROJECT_DIR="$(git rev-parse --show-toplevel …)"` を前に付けます。`codex.block: false` なら `LOOPTRACK_LOOP_NO_BLOCK=1` も付けます。hook 側はこれがあると Stop でブロックせず、注入だけにします。
+- rules の注入（`session-start-rules`）は Claude Code には重ねません。Claude Code は `<ルート>/.claude/rules/` の下の md を起動時に全文読むので、そこから読んだファイルの session の節を入れると同じ文が 2 回入るからです。frontmatter に `paths:` のあるファイル・kit に埋め込んだ rules・外を指す `LOOPTRACK_LOOP_RULES_DIR`・`--agent` の無い配線では入れます。Codex と Copilot には従来どおり入れます。毎ターンの要点（`user-prompt-rules`）はどの AI にも入れます。判定は `loop.ReadByAgentItself` の 1 か所で、init の verify も同じ関数で数えます。
 
 ### `.claude/.looptrack-kit.json`（選択の記録）
 

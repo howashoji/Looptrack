@@ -141,6 +141,7 @@ func TestRulesLanguageSwitchOnReinit(t *testing.T) {
 
 // 片方の言語だけが置かれた導入先では、hook は求められた言語にかかわらず置かれている本文を注入する。
 // 対照として、置かれた言語と同じ言語を求めたときも同じ本文が入ることを確かめる。
+// Claude Code は .claude/rules/ の rules を自分で全文読むので hook が注入しない。注入する Codex で確かめる。
 func TestRulesHookInjectsPlacedLanguage(t *testing.T) {
 	for _, tc := range []struct{ install, ask, want, notWant string }{
 		{"en", "ja", "Discipline for all work", "全作業共通の規律"},
@@ -155,7 +156,7 @@ func TestRulesHookInjectsPlacedLanguage(t *testing.T) {
 			vars := map[string]string{"CLAUDE_PROJECT_DIR": ws, "LOOPTRACK_LANG": tc.ask}
 			input, _ := json.Marshal(map[string]string{"session_id": "t", "hook_event_name": "SessionStart", "cwd": ws, "source": "startup"})
 			var out, errb bytes.Buffer
-			code := loop.Main(context.Background(), "session-start-rules", []string{"--agent", "claude-code"}, bytes.NewReader(input), &out, &errb,
+			code := loop.Main(context.Background(), "session-start-rules", []string{"--agent", "codex"}, bytes.NewReader(input), &out, &errb,
 				&loop.Env{Getenv: func(k string) string { return vars[k] }, Getwd: func() string { return ws }})
 			text := collectStrings(out.Bytes())
 			if code != 0 || !strings.Contains(text, tc.want) {
