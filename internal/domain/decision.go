@@ -184,10 +184,9 @@ func DecisionState(action string, expiresAt, now time.Time) string {
 	return DecisionStatePending
 }
 
-// 経路 prompt の印。AI は質問のツール（Claude Code の AskUserQuestion）の問いの文にこの印を入れ、PostToolUse の hook は
-// 印から答えた依頼を決める。印の語は日本語と英語のどちらでも読む（問いの言語と hook の言語がずれても取りこぼさない）。
-// 印の無い問いには hook は何も送らない。
-var decisionPromptMarkRe = regexp.MustCompile(`(?i)(?:判断|decision)\s*#(\d{1,18})\b`)
+// 経路 prompt の印。AI は質問のツール（Claude Code の AskUserQuestion）の問いの文をこの印とコロンで始め、PostToolUse の hook は
+// 先頭の印から答えた依頼を決める（DecisionPromptMarkID）。印の語は日本語と英語のどちらでも読む（問いの言語と hook の言語が
+// ずれても取りこぼさない）。
 
 // DecisionPromptMark は依頼 id の印（日本語は「判断 #12」、英語は「Decision #12」）。
 func DecisionPromptMark(lang i18n.Lang, id int64) string {
@@ -229,19 +228,17 @@ func decisionPromptFirstLine(question string) string {
 	return strings.TrimSpace(first)
 }
 
-// DecisionPromptMarkID は問いの文の中の印から依頼の ID を読む。印が無いときと、違う ID の印が 2 つ以上あるときは偽
-// （どの依頼への答えか決められない問いには送らない）。
+// DecisionPromptMarkID は問いの文の先頭の印（decisionPromptHeadRe の形。印・ID・コロン）から依頼の ID を読む。
+// 文の途中に出てくる印は読まない。別の依頼を話題にしただけの問い（「判断 #23 も記録済みです。どれを指していますか」）の答えを
+// その依頼に送ると、サーバに拒まれて答える必要の無い依頼へ利用者を案内してしまうため。先頭に印の無い問いは偽。
 func DecisionPromptMarkID(text string) (int64, bool) {
-	var found int64
-	for _, m := range decisionPromptMarkRe.FindAllStringSubmatch(text, -1) {
-		id, err := strconv.ParseInt(m[1], 10, 64)
-		if err != nil || id <= 0 {
-			continue
-		}
-		if found != 0 && found != id {
-			return 0, false
-		}
-		found = id
+	m := decisionPromptHeadRe.FindStringSubmatch(text)
+	if m == nil {
+		return 0, false
 	}
-	return found, found != 0
+	id, err := strconv.ParseInt(m[1], 10, 64)
+	if err != nil || id <= 0 {
+		return 0, false
+	}
+	return id, true
 }

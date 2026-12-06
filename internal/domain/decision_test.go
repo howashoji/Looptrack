@@ -165,23 +165,38 @@ func TestDecisionState(t *testing.T) {
 	}
 }
 
-// 経路 prompt の印: 日英どちらの印からも ID を読み、作った印は読み戻せる。印が無い・違う ID が 2 つある問いは読まない。
+// 経路 prompt の印: 問いの文の先頭の印（印とコロン）からだけ ID を読む。日英どちらの印も読み、作った書き出しは読み戻せる。
+// 文の途中の印・コロンの無い印・印の無い問いは読まない（読む側の対照を同じテストに置く）。
 func TestDecisionPromptMark(t *testing.T) {
 	for _, lang := range []i18n.Lang{i18n.JA, i18n.EN} {
-		if id, ok := DecisionPromptMarkID("設計を承認しますか（" + DecisionPromptMark(lang, 42) + "）"); !ok || id != 42 {
-			t.Errorf("%s の印を読み戻せない: %d %v", lang, id, ok)
+		if id, ok := DecisionPromptMarkID(DecisionPromptHead(lang, 42, "設計を承認しますか")); !ok || id != 42 {
+			t.Errorf("%s の書き出しを読み戻せない: %d %v", lang, id, ok)
+		}
+		if id, ok := DecisionPromptMarkID("設計を承認しますか（" + DecisionPromptMark(lang, 42) + "）"); ok {
+			t.Errorf("%s の文の途中の印から %d を読みました", lang, id)
 		}
 	}
 	for text, want := range map[string]int64{
-		"判断 #7 設計 04 の節 3.2 を承認しますか": 7,
-		"decision #8: approve?":      8,
-		"判断#9 と 判断 #9 は同じ依頼です":       9,
+		"判断 #7: 設計 04 の節 3.2 を承認しますか": 7,
+		"decision #8: approve?":       8,
+		"Decision #10：approve?":       10,
+		"　判断#9：　どちらにしますか":             9,
+		"判断 #11: 判断 #23 の件とは別です":      11,
 	} {
 		if id, ok := DecisionPromptMarkID(text); !ok || id != want {
 			t.Errorf("%q: %d %v", text, id, ok)
 		}
 	}
-	for _, text := range []string{"どちらの案で進めますか", "Issue #12 の件です", "判断 #1 と 判断 #2", "判断 #0", "判断 #12a"} {
+	for _, text := range []string{
+		"どちらの案で進めますか",
+		"Issue #12 の件です",
+		"判断 #23 も「承認する」で記録済みです。どのイシューを指していますか？",
+		"Decision #23 was already answered. Which issue do you mean?",
+		"判断 #7 設計 04 の節 3.2 を承認しますか",
+		"前置き 判断 #7: 承認しますか",
+		"判断 #0: 承認しますか",
+		"判断 #12a: 承認しますか",
+	} {
 		if id, ok := DecisionPromptMarkID(text); ok {
 			t.Errorf("%q から %d を読みました", text, id)
 		}

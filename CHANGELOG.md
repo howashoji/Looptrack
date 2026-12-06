@@ -23,6 +23,25 @@ Nothing yet.
 
 まだありません。
 
+## [2.0.0-rc.8] - 2026-12-06
+
+Eighth release candidate for 2.0.0, relative to `v2.0.0-rc.7`. It is published
+as a pre-release, so `v1.9.1` stays the Latest release on GitHub Releases and keeps the `latest`
+tag on GHCR. There is no new migration.
+A project that is already set up gets the fix by replacing the `looptrack` binary with this version. There is no need to run `looptrack issue init` again.
+
+### Fixed
+
+- The hook `post-ask-decision-answer` now reads a decision request's mark only at the start of the question text, as `判断 #<ID>:` or `Decision #<ID>:`. Before, it also picked up a mark that only turned up partway through a question, such as a mention of another project's request. It sent the answer to that number and told the agent to have your user answer from the web inbox, although there was nothing to answer. A question that does not start with the mark now sends nothing and prints nothing.
+
+---
+
+2.0.0 の 8 つ目のリリース候補で `v2.0.0-rc.7` からの差分です。プレリリースとして公開するので、GitHub Releases の Latest は `v1.9.1` のままです。新しいマイグレーションはありません。hook はバイナリの `looptrack` が動かすので、導入済みのプロジェクトはこの版の `looptrack` に置き換えれば直ります。`looptrack issue init` を流し直す必要はありません。
+
+### 修正
+
+- hook `post-ask-decision-answer` が判断の依頼の印を読むのは、問いの文の先頭の `判断 #<ID>:` か `Decision #<ID>:` だけになりました。これまでは文の途中に出てくる印も拾っていました。別のプロジェクトの依頼に触れただけの問いでもその番号へ答えを送り、答える必要の無い依頼を Web の受信箱から答えてもらうよう案内していました。先頭に印の無い問いでは何も送らず何も出しません。
+
 ## [2.0.0-rc.7] - 2026-12-06
 
 Seventh release candidate for 2.0.0, relative to `v2.0.0-rc.6`. It is published
@@ -2878,7 +2897,8 @@ over MCP. MCP behind nginx no longer stalls.
 - **プロンプトを 1 つ貼るだけでリモートのサーバにつなげます。** 「AI ごとの手引き」のガイドに、Claude Code・Codex・GitHub Copilot（VS Code）・Copilot CLI 向けの貼るだけのプロンプトが加わりました。用意するもの・まだ手を動かす必要がある所・うまくいかないときに確かめることも書いています。手を動かす所は auto モードでも Claude Code で要るインストールのコマンド・認可の後の Copilot CLI の 2 回目の再起動・再起動の前の Codex でのトークンの確認です。プロンプトは `setup` のツールに `project` を渡します。Codex は 1 つの MCP の設定をプロジェクトの間で共有するためです。トークンはエージェントに決して渡しません（サインインには `looptrack issue login --browser` を使う）。
 - 新しいガイド「更新」。更新するとき何が自動で何が手作業かは、CLI（`self-update` と、更新された配布スクリプトについてのお知らせ）・サーバ（`install.sh --upgrade`、または `looptrack setup` だけで用意したサーバ）・利用者に配る looptrack のそれぞれについて説明します。
 
-[Unreleased]: https://github.com/howashoji/looptrack/compare/v2.0.0-rc.7...HEAD
+[Unreleased]: https://github.com/howashoji/looptrack/compare/v2.0.0-rc.8...HEAD
+[2.0.0-rc.8]: https://github.com/howashoji/looptrack/compare/v2.0.0-rc.7...v2.0.0-rc.8
 [2.0.0-rc.7]: https://github.com/howashoji/looptrack/compare/v2.0.0-rc.6...v2.0.0-rc.7
 [2.0.0-rc.6]: https://github.com/howashoji/looptrack/compare/v2.0.0-rc.5...v2.0.0-rc.6
 [2.0.0-rc.5]: https://github.com/howashoji/looptrack/compare/v2.0.0-rc.4...v2.0.0-rc.5
