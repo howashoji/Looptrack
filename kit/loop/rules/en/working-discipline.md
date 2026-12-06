@@ -2,7 +2,7 @@
 
 > A rule from kit/loop. A stack-independent code of conduct, distilled from the instructions and corrections the user has given over and over.
 > The SessionStart hook `session-start-rules.sh` injects the "Discipline for all work" section and the UserPromptSubmit hook `user-prompt-rules.sh`
-> injects the "Points for every turn" section — never duplicate the wording inside the hooks.
+> injects the "Points for every turn" section. Claude Code reads the rules under `.claude/rules/` in full at startup, so SessionStart leaves them out there. Never duplicate the wording inside the hooks.
 > The "Optional sections" at the end are not injected. Copy only the ones that fit your project into your project's own rules.
 
 ## Points for every turn

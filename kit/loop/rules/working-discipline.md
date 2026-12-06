@@ -2,7 +2,7 @@
 
 > kit/loop の rules です。利用者が繰り返し伝えてきた指示や指摘を、スタックに依らない行動規律としてまとめました。
 > SessionStart `session-start-rules.sh` が「全作業共通の規律」節を、UserPromptSubmit `user-prompt-rules.sh` が
-> 「毎ターンの要点」節を注入します。hook 側に文言を複製しないでください。
+> 「毎ターンの要点」節を注入します。Claude Code は `.claude/rules/` の rules を起動時に全文読むので、SessionStart では入れません。hook 側に文言を複製しないでください。
 > 末尾の「任意節」は注入しません。プロジェクトの事情に合うものだけをプロジェクト側の rules に写して使ってください。
 
 ## 毎ターンの要点

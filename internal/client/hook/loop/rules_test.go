@@ -138,9 +138,9 @@ func TestRulesInject(t *testing.T) {
 			s.write(s.p("empty", "z.md"), "## 印なし\n本文\n")
 		},
 		steps: []step{
-			{name: "<プロジェクト>/.claude/rules/looptrack-loop を kit より先に見る",
+			{name: "<プロジェクト>/.claude/rules/looptrack-loop を kit より先に見る（Claude Code はこの置き場を自分で読むので Codex で見る）",
 				mk: func(s *sandbox) call {
-					return call{hook: "session-start-rules", env: map[string]string{"CLAUDE_PROJECT_DIR": s.p("proj")}, input: "{}"}
+					return call{hook: "session-start-rules", agent: hookio.Codex, env: map[string]string{"CLAUDE_PROJECT_DIR": s.p("proj")}, input: "{}"}
 				},
 				want: wantContext("SessionStart", []string{"導入先の本文"}, []string{"全作業共通の規律"})},
 			{name: "印の付いた節が無ければ何も出さない",

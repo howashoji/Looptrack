@@ -17,6 +17,7 @@ import (
 	"github.com/howashoji/looptrack/internal/client/hook/loop"
 	"github.com/howashoji/looptrack/internal/client/hookstate"
 	"github.com/howashoji/looptrack/internal/client/jsonorder"
+	"github.com/howashoji/looptrack/internal/hookio"
 	"github.com/howashoji/looptrack/internal/i18n"
 )
 
@@ -297,6 +298,9 @@ func (in *installer) verifyRules(ctx context.Context, agent string, r *verifyRep
 			b, err := os.ReadFile(c)
 			if err != nil {
 				continue
+			}
+			if loop.ReadByAgentItself(hookio.Agent(agent), false, in.target, c, string(b)) {
+				break // AI が起動時に全文を読むファイルの節は hook が重ねて入れない（同じ判定で数えない）
 			}
 			for _, s := range loop.InjectedSections(string(b), "session", agent) {
 				headings = append(headings, s.Heading)

@@ -2,7 +2,7 @@
 
 > A rule from kit/loop. Paired with the PreToolUse hook `pre-tool-secrets-guard`, which asks a human to confirm (`ask`) any operation that
 > reads a credential, prints its contents, or puts it into version control. SessionStart `session-start-rules` injects "Key points" and UserPromptSubmit `user-prompt-rules`
-> injects "Points for every turn" — never duplicate the wording inside the hooks.
+> injects "Points for every turn". Claude Code reads the rules under `.claude/rules/` in full at startup, so SessionStart leaves them out there. Never duplicate the wording inside the hooks.
 
 ## Points for every turn
 <!-- looptrack:inject prompt -->
