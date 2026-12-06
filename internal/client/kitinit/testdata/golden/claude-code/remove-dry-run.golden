@@ -93,8 +93,8 @@ init --remove-loop: $TMP/ws（dry-run）
                    "timeout": 5
                  }
                ]
-      @@ -111,26 +46,6 @@
-                   "timeout": 10
+      @@ -121,16 +56,6 @@
+                   "timeout": 5
                  }
                ]
       -      },
@@ -107,20 +107,10 @@ init --remove-loop: $TMP/ws（dry-run）
       -            "timeout": 5
       -          }
       -        ]
-      -      },
-      -      {
-      -        "matcher": "AskUserQuestion",
-      -        "hooks": [
-      -          {
-      -            "type": "command",
-      -            "command": "looptrack hook post-ask-decision-answer --agent claude-code",
-      -            "timeout": 5
-      -          }
-      -        ]
              }
            ],
            "Stop": [
-      @@ -150,21 +65,6 @@
+      @@ -150,21 +75,6 @@
                    "type": "command",
                    "command": "looptrack hook transcript --agent claude-code",
                    "timeout": 10
@@ -142,7 +132,7 @@ init --remove-loop: $TMP/ws（dry-run）
                  }
                ]
              }
-      @@ -195,88 +95,6 @@
+      @@ -195,88 +105,6 @@
                    "timeout": 5
                  }
                ]
@@ -432,21 +422,21 @@ dry-run のため何も書いていません。反映は --dry-run を外して�
             ]
           },
           {
-            "matcher": "Bash|mcp__.*",
-            "hooks": [
-              {
-                "type": "command",
-                "command": "looptrack hook post-work-complete-handoff-mark --agent claude-code",
-                "timeout": 5
-              }
-            ]
-          },
-          {
             "matcher": "AskUserQuestion",
             "hooks": [
               {
                 "type": "command",
                 "command": "looptrack hook post-ask-decision-answer --agent claude-code",
+                "timeout": 5
+              }
+            ]
+          },
+          {
+            "matcher": "Bash|mcp__.*",
+            "hooks": [
+              {
+                "type": "command",
+                "command": "looptrack hook post-work-complete-handoff-mark --agent claude-code",
                 "timeout": 5
               }
             ]

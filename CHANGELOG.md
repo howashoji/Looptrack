@@ -23,6 +23,27 @@ Nothing yet.
 
 まだありません。
 
+## [2.0.0-rc.7] - 2026-12-06
+
+Seventh release candidate for 2.0.0, relative to `v2.0.0-rc.6`. It is published
+as a pre-release, so `v1.9.1` stays the Latest release on GitHub Releases and keeps the `latest`
+tag on GHCR. There is no new migration.
+A project that is already set up gets the moved hook when `looptrack issue init` is run again with this version.
+
+### Fixed
+
+- A Claude Code project without the loop kit can now have a decision request answered in the prompt. The hook `post-ask-decision-answer`, which records the answer chosen with `AskUserQuestion`, has moved from the loop kit to core, so `looptrack issue init` wires it whether or not the loop kit is installed. Before, a project that declined the loop kit never got the hook, and the request stayed waiting after your user answered. Running `looptrack issue init` again on a project that already has the hook keeps it as a single entry, and `--remove-loop` leaves it in place. Codex and Copilot are still not wired.
+- `looptrack decision ask` now checks whether the workspace has that hook wired in `.claude/settings.json` or `.claude/settings.local.json`. When it does not, the steps for the question tool are replaced with guidance to have your user answer from the web inbox. When the server already returns its own inbox guidance, that text is shown as it is.
+
+---
+
+2.0.0 の 7 つ目のリリース候補で `v2.0.0-rc.6` からの差分です。プレリリースとして公開するので、GitHub Releases の Latest は `v1.9.1` のままです。新しいマイグレーションはありません。導入済みのプロジェクトでは、この版で `looptrack issue init` を流し直すと移した hook が配線されます。
+
+### 修正
+
+- loop の kit を入れていない Claude Code のプロジェクトでも、判断の依頼にプロンプトで答えられるようになりました。`AskUserQuestion` で選んだ答えを記録する hook `post-ask-decision-answer` を loop の kit から core に移し、`looptrack issue init` が loop の有無に関わらず配線します。これまでは loop を入れなかったプロジェクトに hook が配線されず、利用者が答えても依頼は待ったままでした。既に配線のあるプロジェクトで `looptrack issue init` をやり直しても配線は 1 本のままで、`--remove-loop` でも外れません。Codex と Copilot にはこれまでどおり配線しません。
+- `looptrack decision ask` は作業場所の `.claude/settings.json` か `.claude/settings.local.json` にこの hook の配線があるかを確かめます。配線が無ければ、質問のツールの手順の代わりに Web の受信箱から答えてもらう案内を出します。サーバが受信箱の案内を返したときは、その文面をそのまま出します。
+
 ## [2.0.0-rc.6] - 2026-12-06
 
 Sixth release candidate for 2.0.0, relative to `v2.0.0-rc.5`. It is published
@@ -2857,7 +2878,8 @@ over MCP. MCP behind nginx no longer stalls.
 - **プロンプトを 1 つ貼るだけでリモートのサーバにつなげます。** 「AI ごとの手引き」のガイドに、Claude Code・Codex・GitHub Copilot（VS Code）・Copilot CLI 向けの貼るだけのプロンプトが加わりました。用意するもの・まだ手を動かす必要がある所・うまくいかないときに確かめることも書いています。手を動かす所は auto モードでも Claude Code で要るインストールのコマンド・認可の後の Copilot CLI の 2 回目の再起動・再起動の前の Codex でのトークンの確認です。プロンプトは `setup` のツールに `project` を渡します。Codex は 1 つの MCP の設定をプロジェクトの間で共有するためです。トークンはエージェントに決して渡しません（サインインには `looptrack issue login --browser` を使う）。
 - 新しいガイド「更新」。更新するとき何が自動で何が手作業かは、CLI（`self-update` と、更新された配布スクリプトについてのお知らせ）・サーバ（`install.sh --upgrade`、または `looptrack setup` だけで用意したサーバ）・利用者に配る looptrack のそれぞれについて説明します。
 
-[Unreleased]: https://github.com/howashoji/looptrack/compare/v2.0.0-rc.6...HEAD
+[Unreleased]: https://github.com/howashoji/looptrack/compare/v2.0.0-rc.7...HEAD
+[2.0.0-rc.7]: https://github.com/howashoji/looptrack/compare/v2.0.0-rc.6...v2.0.0-rc.7
 [2.0.0-rc.6]: https://github.com/howashoji/looptrack/compare/v2.0.0-rc.5...v2.0.0-rc.6
 [2.0.0-rc.5]: https://github.com/howashoji/looptrack/compare/v2.0.0-rc.4...v2.0.0-rc.5
 [2.0.0-rc.4]: https://github.com/howashoji/looptrack/compare/v2.0.0-rc.3...v2.0.0-rc.4

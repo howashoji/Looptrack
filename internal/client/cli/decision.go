@@ -4,7 +4,8 @@ package cli
 // 項目の検査（種類・選択肢の数・推奨の番号・答えが無いときの扱い・期限・秘密）と権限・回答者の解決はサーバの service の 1 か所で、
 // ここでは行わない。回答は回答者の本人だけが、AI の質問のツール（hook が経路 prompt で送る）か Web の画面で行うので、
 // CLI は回答のコマンドを持たない。届け（回答と期限切れをセッションに渡す）も hook の経路なので持たない。
-// ask は、質問のツールで尋ねる手順（サーバの prompt_howto）を依頼の後ろに出す。
+// ask は、質問のツールで尋ねる手順（サーバの prompt_howto）を依頼の後ろに出す。答えを記録する hook（post-ask-decision-answer）が
+// 作業場所に配線されていなければ、質問のツールで答えても依頼は待ったままになるので、手順の代わりに Web の受信箱を案内する。
 //
 //   - ask は止めているイシューと問いを位置引数で、選択肢を --option の繰り返しで受ける。期限は --ttl（いまからの長さ）か
 //     --expires-at（RFC 3339）で書く
@@ -13,6 +14,9 @@ package cli
 
 import (
 	"net/http"
+	"os"
+	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -20,6 +24,7 @@ import (
 	"github.com/howashoji/looptrack/internal/client/api"
 	"github.com/howashoji/looptrack/internal/client/env"
 	"github.com/howashoji/looptrack/internal/client/jsonorder"
+	"github.com/howashoji/looptrack/internal/hookio"
 	"github.com/howashoji/looptrack/internal/i18n"
 )
 
@@ -223,11 +228,117 @@ func cmdDecisionAsk(c *Ctx, v *Values) error {
 	c.Println(i18n.T(c.Lang, "cli.decision.quote_note"))
 	c.Println("")
 	c.printDecision(res.Decision, c.decisionLoc())
-	if h := strings.TrimSpace(res.PromptHowto); h != "" {
+	if h := c.decisionHowto(res.Decision.ID, strings.TrimSpace(res.PromptHowto)); h != "" {
 		c.Println("")
 		c.Println(h)
 	}
 	return nil
+}
+
+// decisionPromptHook は質問のツールの答えを記録する hook の名前（core の配線。kitinit の coreWants）。
+const decisionPromptHook = "post-ask-decision-answer"
+
+// decisionHowto は依頼の後ろに出す案内。サーバの手順（howto）を基にし、答えを記録する hook が作業場所に配線されていなければ
+// 受信箱の案内に替える。サーバが受信箱の案内（プロンプトの答えを記録できない依頼）を返したときは、その文面を優先する。
+func (c *Ctx) decisionHowto(id int64, howto string) string {
+	if decisionPromptHookWired(c.Root) {
+		return howto
+	}
+	for _, l := range []i18n.Lang{c.Lang, i18n.JA, i18n.EN} {
+		if howto != "" && howto == i18n.T(l, "server.decision.prompt_howto_inbox", "id", id) {
+			return howto
+		}
+	}
+	return i18n.T(c.Lang, "cli.decision.no_prompt_hook", "id", id)
+}
+
+// decisionPromptHookWired は作業場所の .claude/settings.json か .claude/settings.local.json に、答えを記録する hook の配線が
+// あるか。作業場所は root（init が書く作業ディレクトリ）と、root を含む git のルートの両方を見る。数えるのは PostToolUse の
+// matcher が AskUserQuestion に当たるグループの、looptrack hook post-ask-decision-answer（shell form か exec form）だけ。
+func decisionPromptHookWired(root string) bool {
+	dirs := []string{root}
+	if top := hookio.GitRoot(root); top != "" && top != root {
+		dirs = append(dirs, top)
+	}
+	for _, dir := range dirs {
+		for _, name := range []string{"settings.json", "settings.local.json"} {
+			if settingsWireDecisionHook(filepath.Join(dir, ".claude", name)) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// settingsWireDecisionHook は設定ファイル p の hooks.PostToolUse に、答えを記録する hook の配線があるか。
+func settingsWireDecisionHook(p string) bool {
+	b, err := os.ReadFile(p)
+	if err != nil {
+		return false
+	}
+	o, err := jsonorder.DecodeObject(b)
+	if err != nil {
+		return false
+	}
+	hooks := o.Object("hooks")
+	if hooks == nil {
+		return false
+	}
+	groups, _ := hooks.Get("PostToolUse")
+	gl, _ := groups.([]any)
+	for _, g := range gl {
+		gobj, _ := g.(*jsonorder.Object)
+		if gobj == nil || !matcherHitsAskUserQuestion(gobj.String("matcher")) {
+			continue
+		}
+		hv, _ := gobj.Get("hooks")
+		hl, _ := hv.([]any)
+		for _, h := range hl {
+			ho, _ := h.(*jsonorder.Object)
+			if ho == nil {
+				continue
+			}
+			args, _ := ho.Get("args")
+			if isDecisionHookCmd(hookio.WiredCommand(ho.String("command"), args)) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// matcherHitsAskUserQuestion は matcher が AskUserQuestion のツールに当たるか（空は全部のツール。| 区切りの候補のどれかが
+// AskUserQuestion か、正規表現として AskUserQuestion にまるごと当たる）。
+func matcherHitsAskUserQuestion(m string) bool {
+	m = strings.TrimSpace(m)
+	if m == "" || m == "*" {
+		return true
+	}
+	for _, alt := range strings.Split(m, "|") {
+		if strings.TrimSpace(alt) == "AskUserQuestion" {
+			return true
+		}
+	}
+	re, err := regexp.Compile("^(?:" + m + ")$")
+	return err == nil && re.MatchString("AskUserQuestion")
+}
+
+// isDecisionHookCmd はコマンドが looptrack hook post-ask-decision-answer の配線か（先頭の VAR=値 は飛ばし、実行ファイルの名前が
+// looptrack か looptrack.exe のものだけ）。
+func isDecisionHookCmd(cmd string) bool {
+	w := strings.Fields(cmd)
+	for len(w) > 0 && strings.Contains(w[0], "=") && !strings.ContainsAny(w[0], `/\`) {
+		w = w[1:]
+	}
+	if len(w) < 3 || w[1] != "hook" || w[2] != decisionPromptHook {
+		return false
+	}
+	bin := strings.Trim(w[0], `"'`)
+	if i := strings.LastIndexAny(bin, `/\`); i >= 0 {
+		bin = bin[i+1:]
+	}
+	bin = strings.ToLower(bin)
+	return bin == "looptrack" || bin == "looptrack.exe"
 }
 
 func cmdDecisionList(c *Ctx, v *Values) error {

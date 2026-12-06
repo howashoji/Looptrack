@@ -10,7 +10,7 @@ kit の取得元: 実行ファイルに埋め込んだ kit（looptrack dev）
   作成         .claude/settings.json
       --- /dev/null
       +++ b/.claude/settings.json
-      @@ -0,0 +1,106 @@
+      @@ -0,0 +1,116 @@
       +{
       +  "env": {
       +    "LOOPTRACK_API_URL": "http://127.0.0.1:9/im",
@@ -57,6 +57,16 @@ kit の取得元: 実行ファイルに埋め込んだ kit（looptrack dev）
       +            "type": "command",
       +            "command": "looptrack hook usage --agent claude-code",
       +            "timeout": 10
+      +          }
+      +        ]
+      +      },
+      +      {
+      +        "matcher": "AskUserQuestion",
+      +        "hooks": [
+      +          {
+      +            "type": "command",
+      +            "command": "looptrack hook post-ask-decision-answer --agent claude-code",
+      +            "timeout": 5
       +          }
       +        ]
       +      }

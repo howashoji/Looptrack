@@ -11,7 +11,7 @@ kit の取得元: サーバ（$API/api/v1/dist・SHA-256 を確認）
   作成         .claude/settings.json
   作成         CLAUDE.md
   作成         .claude/.looptrack-kit.json
-verify: 配線 1 件・looptrack <版> を確かめました
+verify: 配線 2 件・looptrack <版> を確かめました
 次に:
   1. Claude Code を再起動する（env とフックの反映）。フック・設定の確認を求められたら内容を見て承認する（デスクトップ版は確認を出さずに読み込む）
   2. 確認: looptrack issue config → guide → next --dry-run
@@ -55,6 +55,18 @@ ws/.claude/settings.json (0644)
         "LOOPTRACK_PROJECT": "demo"
       },
       "hooks": {
+        "PostToolUse": [
+          {
+            "hooks": [
+              {
+                "command": "looptrack hook post-ask-decision-answer --agent claude-code",
+                "timeout": 5,
+                "type": "command"
+              }
+            ],
+            "matcher": "AskUserQuestion"
+          }
+        ],
         "PreToolUse": [
           {
             "hooks": [

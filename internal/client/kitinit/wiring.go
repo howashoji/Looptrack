@@ -102,6 +102,9 @@ func coreWants(w wiring, o *Options) []want {
 		if !o.NoSessionBind {
 			add("PreToolUse", "mcp__.*", "issue-session-bind", "", 5)
 		}
+		// 判断の依頼に質問のツール（AskUserQuestion）で答えた結果を、経路 prompt でサーバに送る。loop を入れないプロジェクトでも
+		// 答えを記録できるよう core に置く。相当する質問のツールの PostToolUse が無いので、ほかの AI には配線しない
+		add("PostToolUse", "AskUserQuestion", "post-ask-decision-answer", "", 5)
 	case "codex":
 		if !o.NoUsage {
 			add("PostToolUse", codexMCPMatcher, "usage", "", 10)
