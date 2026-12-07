@@ -76,12 +76,23 @@ func (c *Ctx) memoryImportDir(arg string) string {
 		return d
 	}
 	root := c.Root
-	if g, err := gitOutput(root, "rev-parse", "--path-format=absolute", "--git-common-dir"); err == nil {
-		if g = strings.TrimSpace(g); filepath.Base(g) == ".git" {
-			root = filepath.Dir(g)
-		}
+	if m := mainWorktreeRoot(root); m != "" {
+		root = m
 	}
 	return filepath.Join(root, ".claude", "memories")
+}
+
+// mainWorktreeRoot は dir を含むリポジトリの本体（メイン）の作業ツリーのルート。git worktree add で切った作業ツリーの中でも本体を返す
+// （git の共通ディレクトリの親）。git でない・bare・--separate-git-dir のように本体が決められないときは ""。
+func mainWorktreeRoot(dir string) string {
+	g, err := gitOutput(dir, "rev-parse", "--path-format=absolute", "--git-common-dir")
+	if err != nil {
+		return ""
+	}
+	if g = strings.TrimSpace(g); filepath.Base(g) != ".git" {
+		return ""
+	}
+	return filepath.Dir(g)
 }
 
 func cmdMemoryImport(c *Ctx, v *Values) error {

@@ -17,7 +17,7 @@ kit の取得元: 実行ファイルに埋め込んだ kit（looptrack dev）
   作成         .github/hooks/looptrack.json
   作成         AGENTS.md
   作成         .claude/.looptrack-kit.json
-verify: 配線 11 件・looptrack dev（headless・test）・rules の注入 4 節 を確かめました
+verify: 配線 11 件・looptrack dev（headless・test） を確かめました
 次に:
   1. Copilot: 新しいチャット（VS Code）か新しいセッション（Copilot CLI。このフォルダを信頼する）を始める（.github/hooks/looptrack.json のフックが読み込まれる）
   2. トークンが未登録: looptrack issue login --browser --url http://127.0.0.1:9/im を実行し、開いたブラウザで利用者がログインと承認をする（AI が実行してよい。待ち受けは最長 5 分なので、コマンドのタイムアウトは 5 分より長くする。ブラウザの無い環境は http://127.0.0.1:9/im/account で発行して login --url http://127.0.0.1:9/im に貼る）

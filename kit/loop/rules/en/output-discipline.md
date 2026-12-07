@@ -35,7 +35,7 @@ The decoder cannot be changed, so **eliminate the triggering condition (prose-be
    gets it rejected as a no-op (it never runs. Nothing is corrupted, but the work stops).
 
 ### Three layers of enforcement
-- **SessionStart** `session-start-rules.sh`: injects "Points for every session" from this file at the start of the session. Claude Code reads rules placed under `.claude/rules/` in full at startup, so there it is present from before the first tool call without the injection.
+- **SessionStart** `session-start-rules.sh`: injects "Points for every session" from this file at the start of the session. Claude Code and Copilot read rules placed under `.claude/rules/` at startup, so there it is present from before the first tool call without the injection.
 - **UserPromptSubmit** `user-prompt-rules.sh`: injects "Points for every turn" on every turn.
 - **Stop** `stop-tool-markup-guard.sh`: if unparsed markup is left in the text of the reply, it sends the Stop back and prompts an immediate resend in the correct format.
 

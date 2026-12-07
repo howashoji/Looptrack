@@ -13,8 +13,9 @@ package loop
 // 置くと両方が毎セッション文脈に入る）。そのため導入先では、求めた言語にかかわらず置かれている本文を注入する。
 // 言語を切り替えたら init を打ち直す。kit に埋め込んだ rules（導入先に置き場が無いとき）は日英の両方を持つ。
 //
-// 重ねない: Claude Code は <ルート>/.claude/rules/ の下の md を起動時に全文読むので、そこから読んだ rules の session の節は
-// Claude Code（配線の --agent で明示したとき）には入れない（同じ文が 2 回入るだけになる）。判定は ReadByAgentItself の 1 か所。
+// 重ねない: Claude Code と Copilot は <ルート>/.claude/rules/ の下の md を起動時に全文読むので、そこから読んだ rules の session の節は
+// その AI（配線の --agent で明示したとき）には入れない（同じ文が 2 回入るだけになる）。Codex は rules を読まないので入れる。
+// 判定は ReadByAgentItself の 1 か所。
 // 毎ターンの要点（prompt）は短く、毎ターン思い出させるのが目的なので重ねて入れる。
 //
 // bash 版との違い: 今の AI は配線の --agent（Event.Agent）で決める（bash 版は LOOPTRACK_LOOP_AGENT・CODEX_THREAD_ID から推した）。
@@ -140,18 +141,28 @@ func RuleFilePaths(dir, name string, lang i18n.Lang) []string {
 }
 
 // ReadByAgentItself は、agent が rules のファイル（パス p・本文 text）を起動時に自分で全文読むか。読むなら session の節を注入しない。
-// 読むのは Claude Code だけで、配線の --agent で明示したとき（guessed でない）に限る。推しただけなら注入する側に倒す
-// （Claude Code でなければ rules は読まれない）。Claude Code が起動時に読むのは <root>/.claude/rules/ の下の md で、
-// frontmatter に paths: を持つファイルは対象のファイルを扱うときだけ読むので含めない。kit に埋め込んだ rules（p が ""）も読まない。
+// 読むのは Claude Code と Copilot で、配線の --agent で明示したとき（guessed でない）に限る。推しただけなら注入する側に倒す
+// （読まない AI なら rules は届かない）。Codex は rules を読まない（AGENTS.md も既定の上限で切るので、注入でしか届かない節がある）。
+// 起動時に読むのは <root>/.claude/rules/ の下の md で、frontmatter に paths: を持つファイルは対象のファイルを扱うときだけ読むので含めない。
+// Copilot は frontmatter に applyTo: を持つファイルを本文として読まないことがあるので、それも含めない。kit に埋め込んだ rules（p が ""）も読まない。
 // 導入の verify（internal/client/kitinit の verifyRules）が同じ規則で「注入されるはずの節」を数えるので公開している。
 func ReadByAgentItself(agent hookio.Agent, guessed bool, root, p, text string) bool {
-	if agent != hookio.ClaudeCode || guessed || root == "" || p == "" {
+	var conditional []string
+	switch agent {
+	case hookio.ClaudeCode:
+		conditional = []string{"paths:"}
+	case hookio.Copilot:
+		conditional = []string{"paths:", "applyTo:"}
+	default:
+		return false
+	}
+	if guessed || root == "" || p == "" {
 		return false
 	}
 	if !underResolved(filepath.Join(root, ".claude", "rules"), p) {
 		return false
 	}
-	return !conditionalRule(text)
+	return !conditionalRule(text, conditional)
 }
 
 // underResolved は p が base かその下か（そのままのパスで比べ、外なら symlink を解いて比べ直す）。
@@ -164,8 +175,8 @@ func underResolved(base, p string) bool {
 	return err1 == nil && err2 == nil && under(rp, rb)
 }
 
-// conditionalRule は rules の本文が frontmatter に paths: を持つか（Claude Code が起動時には読まない形）。
-func conditionalRule(text string) bool {
+// conditionalRule は rules の本文が frontmatter に keys のどれか（paths: など）を持つか（AI が起動時には全文を読まない形）。
+func conditionalRule(text string, keys []string) bool {
 	lines := splitlines(text)
 	if len(lines) == 0 || trimSpace(lines[0]) != "---" {
 		return false
@@ -175,8 +186,10 @@ func conditionalRule(text string) bool {
 		if t == "---" {
 			return false
 		}
-		if strings.HasPrefix(t, "paths:") {
-			return true
+		for _, k := range keys {
+			if strings.HasPrefix(t, k) {
+				return true
+			}
 		}
 	}
 	return false

@@ -33,8 +33,8 @@ func writeKitRules(s *sandbox, dir string) {
 
 // TestRulesClaudeCodeReadsRulesItself は、Claude Code が起動時に全文を読む置き場（<ルート>/.claude/rules/ の下）の rules を、
 // SessionStart で重ねて注入しないことを確かめる。Claude Code が読まない置き場（kit に埋め込んだ rules・外を指す
-// LOOPTRACK_LOOP_RULES_DIR・paths の frontmatter で条件つきにしたファイル）と、rules を自分では読まない AI（Codex・Copilot）は
-// 従来どおり注入する（同じテストの中の対照）。毎ターンの要点（UserPromptSubmit）は Claude Code でも入れる。
+// LOOPTRACK_LOOP_RULES_DIR・paths の frontmatter で条件つきにしたファイル）と、rules を自分では読まない AI（Codex）は
+// 従来どおり注入する（同じテストの中の対照）。Copilot は rules_copilot_test.go で確かめる。毎ターンの要点（UserPromptSubmit）は Claude Code でも入れる。
 func TestRulesClaudeCodeReadsRulesItself(t *testing.T) {
 	proj := func(s *sandbox) map[string]string {
 		return map[string]string{"CLAUDE_PROJECT_DIR": s.p("proj"), "LOOPTRACK_LANG": "ja"}
@@ -68,14 +68,6 @@ func TestRulesClaudeCodeReadsRulesItself(t *testing.T) {
 					return call{hook: "session-start-rules", agent: hookio.Codex, env: proj(s), input: "{}"}
 				},
 				want: wantContext("SessionStart", append([]string{"要点（iteration-discipline.md）"}, sessionKit...), nil)},
-			{name: "対照: Copilot も従来どおり注入する",
-				mk: func(s *sandbox) call {
-					env := proj(s)
-					env["LOOPTRACK_LOOP_AGENT"] = "copilot"
-					return call{hook: "session-start-rules", agent: hookio.Copilot, env: env,
-						input: `{"hook_event_name":"SessionStart","session_id":"cp1","timestamp":"2026-09-18T12:00:00.000Z","source":"new"}`}
-				},
-				want: wantContext("SessionStart", sessionKit, nil)},
 			{name: "対照: Claude Code でも .claude/rules の外を指す置き場なら注入する",
 				mk: func(s *sandbox) call {
 					env := proj(s)

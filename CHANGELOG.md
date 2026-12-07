@@ -19,9 +19,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 Nothing yet.
 
+## [2.0.1] - 2026-12-07
+
+2.0.1 fixes how a decision request tells the AI where the user answers, and stops a duplicate injection of rules in Copilot. It becomes the Latest release on GitHub Releases and takes the `latest` tag on GHCR. No migrations were added after 2.0.0, so upgrading from 2.0.0 needs no extra steps.
+
+### Fixed
+
+- `looptrack decision ask` now finds the hook that records answers when the request is made from a worktree created with `git worktree add`. It also reads the settings of the main worktree, because Claude Code runs the hooks that the main worktree's settings wire. Before, when the wiring was only in the main worktree (for example, uncommitted when the worktree was created), the command told the AI to have the user answer in the web inbox.
+- The guidance for a decision request no longer tells the user to answer only on the web screen. Since a request can be answered through the question tool in the prompt, the message for a missing approval at a gate, the note for the decision requests feature, the help of `looptrack decision` and the guide's rule name both ways: the question tool, or the web inbox when there is no question tool or hook. Before, an AI that read the gate message asked its user to approve on the web screen.
+
+### Changed
+
+- In Copilot, the hook `session-start-rules` no longer injects the sections of rules that Copilot already reads at startup. Copilot CLI lists AGENTS.md and the five files in `.claude/rules/looptrack-loop/` as its instructions (`copilot instruction list --json`, checked with 1.0.109). The same discipline reached Copilot three times: through AGENTS.md, through the rules, and through the hook, which added 40,330 bytes per session start. The rule is the same as for Claude Code. The hook still injects for a rules file with `paths:` or `applyTo:` in its frontmatter, because Copilot may not read such a file as body text. It also still injects for rules embedded in the binary when a project has none, for a `LOOPTRACK_LOOP_RULES_DIR` outside `.claude/rules/`, and for wiring without `--agent`. Codex keeps the injection. Codex cuts AGENTS.md at 32,766 bytes by default, so some sections reach it only through the hook. The self-check of `looptrack issue init` no longer expects the injection for Copilot.
+  A project that is already set up gets this by replacing the `looptrack` binary. There is no need to run `looptrack issue init` again. Running it again only updates the notes at the top of the placed rules.
+
 ---
 
-まだありません。
+2.0.1 では、判断の依頼で利用者がどこで答えるかの案内を直しました。Copilot で rules が重ねて注入されることもなくなります。GitHub Releases の Latest と GHCR の `latest` はこの版になります。マイグレーションは 2.0.0 から増えていません。2.0.0 から上げるときに追加の手順は要りません。
+
+### 修正
+
+- 作業ツリー（`git worktree add` で切ったもの）の中から `looptrack decision ask` で尋ねたときも、答えを記録する hook の配線を見つけるようになりました。Claude Code は本体の作業ツリーの設定にある hook を動かすので、本体の設定も読みます。これまでは配線が本体にだけある（作業ツリーを切ったときに未コミットだった）と、Web の受信箱で答えてもらうよう AI に案内していました。
+- 判断の依頼の案内は Web の画面で答えることだけを書かなくなりました。依頼にはプロンプトの質問のツールでも答えられます。ゲートで承認が無いときの文面・判断の依頼の機能の説明・`looptrack decision` の help・guide の規則の 4 つが、両方の経路を書くようになりました。質問のツールで答え、質問のツールか hook が無いときは Web の受信箱で答えます。これまではゲートの文面を読んだ AI が、利用者に Web の画面での承認を求めていました。
+
+### 変更
+
+- Copilot では、hook `session-start-rules` が Copilot の読む rules の節を注入しなくなりました。Copilot CLI は AGENTS.md と `.claude/rules/looptrack-loop/` の 5 本を指示として読みます（1.0.109 の `copilot instruction list --json` で確かめました）。同じ規律が AGENTS.md・rules・hook の 3 回入っていて、hook の分はセッションの開始ごとに 40,330 バイトでした。判定は Claude Code と同じです。frontmatter に `paths:` か `applyTo:` のある rules の節は入れます。Copilot がその本文を読まないことがあるからです。導入先に rules が無く実行ファイルに埋め込んだ rules を使うときも入れます。`LOOPTRACK_LOOP_RULES_DIR` が `.claude/rules/` の外を指すときと `--agent` の無い配線も同じです。Codex にはこれまでどおり注入します。Codex は AGENTS.md を既定で 32,766 バイトで切るので、注入でしか届かない節があるからです。`looptrack issue init` の自己診断も Copilot では注入を求めません。
+  導入済みのプロジェクトは `looptrack` を置き換えれば効きます。`looptrack issue init` を流し直す必要はありません。流し直すと置いた rules の冒頭の注記だけが新しくなります。
 
 ## [2.0.0] - 2026-12-06
 
@@ -2935,7 +2959,8 @@ over MCP. MCP behind nginx no longer stalls.
 - **プロンプトを 1 つ貼るだけでリモートのサーバにつなげます。** 「AI ごとの手引き」のガイドに、Claude Code・Codex・GitHub Copilot（VS Code）・Copilot CLI 向けの貼るだけのプロンプトが加わりました。用意するもの・まだ手を動かす必要がある所・うまくいかないときに確かめることも書いています。手を動かす所は auto モードでも Claude Code で要るインストールのコマンド・認可の後の Copilot CLI の 2 回目の再起動・再起動の前の Codex でのトークンの確認です。プロンプトは `setup` のツールに `project` を渡します。Codex は 1 つの MCP の設定をプロジェクトの間で共有するためです。トークンはエージェントに決して渡しません（サインインには `looptrack issue login --browser` を使う）。
 - 新しいガイド「更新」。更新するとき何が自動で何が手作業かは、CLI（`self-update` と、更新された配布スクリプトについてのお知らせ）・サーバ（`install.sh --upgrade`、または `looptrack setup` だけで用意したサーバ）・利用者に配る looptrack のそれぞれについて説明します。
 
-[Unreleased]: https://github.com/howashoji/looptrack/compare/v2.0.0...HEAD
+[Unreleased]: https://github.com/howashoji/looptrack/compare/v2.0.1...HEAD
+[2.0.1]: https://github.com/howashoji/looptrack/compare/v2.0.0...v2.0.1
 [2.0.0]: https://github.com/howashoji/looptrack/compare/v2.0.0-rc.9...v2.0.0
 [2.0.0-rc.9]: https://github.com/howashoji/looptrack/compare/v2.0.0-rc.8...v2.0.0-rc.9
 [2.0.0-rc.8]: https://github.com/howashoji/looptrack/compare/v2.0.0-rc.7...v2.0.0-rc.8

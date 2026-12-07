@@ -17,6 +17,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -253,12 +254,17 @@ func (c *Ctx) decisionHowto(id int64, howto string) string {
 }
 
 // decisionPromptHookWired は作業場所の .claude/settings.json か .claude/settings.local.json に、答えを記録する hook の配線が
-// あるか。作業場所は root（init が書く作業ディレクトリ）と、root を含む git のルートの両方を見る。数えるのは PostToolUse の
+// あるか。作業場所は root（init が書く作業ディレクトリ）と、root を含む git のルートと、本体の作業ツリーのルートを見る。
+// 本体を見るのは、git worktree add で切った作業ツリーの中から尋ねたとき。Claude Code は起動した本体の設定を読んで hook を動かすので、
+// 配線が本体にだけある（未コミットのまま作業ツリーを切った）と、作業ツリーだけを見る判定は受信箱の案内を誤って出す。数えるのは PostToolUse の
 // matcher が AskUserQuestion に当たるグループの、looptrack hook post-ask-decision-answer（shell form か exec form）だけ。
 func decisionPromptHookWired(root string) bool {
 	dirs := []string{root}
 	if top := hookio.GitRoot(root); top != "" && top != root {
 		dirs = append(dirs, top)
+	}
+	if m := mainWorktreeRoot(root); m != "" && !slices.Contains(dirs, m) {
+		dirs = append(dirs, m)
 	}
 	for _, dir := range dirs {
 		for _, name := range []string{"settings.json", "settings.local.json"} {
