@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -217,6 +218,49 @@ func TestDecisionAskPromptHookWiring(t *testing.T) {
 		out := run(t, app)
 		if !strings.Contains(out, serverHowto) || strings.Contains(out, noHook) {
 			t.Errorf("導入したディレクトリに配線があるのにサーバの手順が出ていません:\n%s", out)
+		}
+	})
+	// git worktree add で切った作業ツリーの中から尋ねる。設定を未コミットのまま本体に置くと、作業ツリーには配線が無い。
+	// Claude Code は本体の設定を読んで hook を動かすので、本体の配線も数える。対照は本体にも配線が無い形で、受信箱の案内のまま。
+	worktreeCase := func(t *testing.T, mainSettings string) string {
+		t.Helper()
+		if _, err := exec.LookPath("git"); err != nil {
+			t.Skip("git が無い")
+		}
+		repo := t.TempDir()
+		git := func(args ...string) {
+			t.Helper()
+			cmd := exec.Command("git", args...)
+			cmd.Dir = repo
+			cmd.Env = append(os.Environ(), "GIT_CONFIG_GLOBAL="+os.DevNull, "GIT_CONFIG_SYSTEM="+os.DevNull, "GIT_AUTHOR_NAME=t",
+				"GIT_AUTHOR_EMAIL=t@example.invalid", "GIT_COMMITTER_NAME=t", "GIT_COMMITTER_EMAIL=t@example.invalid")
+			if out, err := cmd.CombinedOutput(); err != nil {
+				t.Fatalf("git %v: %v %s", args, err, out)
+			}
+		}
+		git("init", "-q", "-b", "main")
+		git("commit", "-q", "--allow-empty", "-m", "c1")
+		os.MkdirAll(filepath.Join(repo, ".claude"), 0o755)
+		os.WriteFile(filepath.Join(repo, ".claude", "settings.json"), []byte(mainSettings), 0o644)
+		wt := filepath.Join(repo, ".claude", "worktrees", "w1")
+		git("worktree", "add", "-q", "--detach", wt)
+		if _, err := os.Stat(filepath.Join(wt, ".claude", "settings.json")); err == nil {
+			t.Fatalf("前提が崩れています: 作業ツリーに設定があります")
+		}
+		return run(t, wt)
+	}
+	t.Run("配線あり（作業ツリーの中から尋ね、配線は本体の作業ツリーにだけある）", func(t *testing.T) {
+		out := worktreeCase(t, `{"hooks":{"PostToolUse":[{"matcher":"AskUserQuestion","hooks":[`+
+			`{"type":"command","command":"looptrack hook post-ask-decision-answer --agent claude-code","timeout":5}]}]}}`)
+		if !strings.Contains(out, serverHowto) || strings.Contains(out, noHook) {
+			t.Errorf("本体の作業ツリーに配線があるのにサーバの手順が出ていません:\n%s", out)
+		}
+	})
+	t.Run("配線なし（作業ツリーの中から尋ね、本体の作業ツリーにも配線が無い）", func(t *testing.T) {
+		out := worktreeCase(t, `{"hooks":{"SessionStart":[{"hooks":[`+
+			`{"type":"command","command":"looptrack hook summary --agent claude-code","timeout":10}]}]}}`)
+		if !strings.Contains(out, noHook) || strings.Contains(out, serverHowto) {
+			t.Errorf("本体にも配線が無いのに質問のツールの手順を出しています:\n%s", out)
 		}
 	})
 	// 対照: 配線に見えても答えを受け取らない置き方は配線なしとして扱う

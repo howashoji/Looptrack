@@ -174,7 +174,7 @@ kit/
 - hook の `copilot`: `{event, matcher, block?}` = `.github/hooks/looptrack.json` に配線する / null = 配線しない
   （理由は下の「Copilot での対応」）。rules / skill の `copilot` の読み方は `codex` と同じ。
   全項目に `codex` と `copilot` の列を置きます（null でもかまわない）。
-- 注入の印では AI も指定できます。たとえば `<!-- looptrack:inject session claude-code -->` ならその AI のときだけ入る。Claude Code は `.claude/rules/` の下の rules を起動時に全文読むので、session-start-rules はそこから読んだファイルの節を Claude Code には入れません（frontmatter に `paths:` のあるファイル・kit に埋め込んだ rules・外を指す `LOOPTRACK_LOOP_RULES_DIR`・`--agent` の無い配線では入れます）。毎ターンの要点はどの AI にも入れます。
+- 注入の印では AI も指定できます。たとえば `<!-- looptrack:inject session claude-code -->` ならその AI のときだけ入る。Claude Code と Copilot は `.claude/rules/` の下の rules を起動時に読むので、session-start-rules はそこから読んだファイルの節をこの 2 つには入れません（frontmatter に `paths:` のあるファイル・Copilot では `applyTo:` のあるファイルも・kit に埋め込んだ rules・外を指す `LOOPTRACK_LOOP_RULES_DIR`・`--agent` の無い配線では入れます）。rules を読まない Codex には入れます。毎ターンの要点はどの AI にも入れます。
 
 | kind | 置き場（実体のファイル。symlink は使わない＝Windows 対応） |
 | -- | -- |
@@ -207,7 +207,7 @@ Claude Code 以外から `.claude/settings.json` の配線で起動されたら�
 
 検証のコマンドは `go test ./internal/client/hook/loop/`（表駆動のテスト）です。
 導入の後には自己診断（init の verify）が走ります。配線が manifest どおりか・looptrack が起動できるか・
-置いた rules の印の節を session-start-rules が注入するか（Claude Code では注入しないのが正しいので数えません）・入口が looptrack を呼べるかの 4 つを確かめます。
+置いた rules の印の節を session-start-rules が注入するか（Claude Code と Copilot では注入しないのが正しいので数えません）・入口が looptrack を呼べるかの 4 つを確かめます。
 失敗したら？ 書いたものを元に戻して止まります（`--no-verify` で省けます）。
 
 ## Codex での対応

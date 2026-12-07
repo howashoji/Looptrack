@@ -36,7 +36,7 @@
    no-op として拒否されます。実行されないのでデータは壊れませんが、作業は止まります。
 
 ### 3 層の enforcement
-- **SessionStart** `session-start-rules.sh`: このファイルの「毎セッションの要点」をセッションの冒頭で注入します。Claude Code は `.claude/rules/` に置いた rules を起動時に全文読むので、注入しなくても最初のツール呼び出しより前から目に入ります。
+- **SessionStart** `session-start-rules.sh`: このファイルの「毎セッションの要点」をセッションの冒頭で注入します。Claude Code と Copilot は `.claude/rules/` に置いた rules を起動時に読むので、注入しなくても最初のツール呼び出しより前から目に入ります。
 - **UserPromptSubmit** `user-prompt-rules.sh`: 「毎ターンの要点」を毎ターン注入します。
 - **Stop** `stop-tool-markup-guard.sh`: 返答のテキストに未パースの markup が残っていたら Stop のやり直しを求め、正しい書式ですぐ送り直すよう促します。
 

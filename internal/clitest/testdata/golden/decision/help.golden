@@ -6,7 +6,7 @@ $ decision -h
 #### stdout
 usage: looptrack decision [-h] {ask,list,show,withdraw} ...
 
-判断の依頼を人に出し、出した依頼の状態を読みます（回答は Web の画面で回答者が行います）
+判断の依頼を人に出し、出した依頼の状態を読みます（回答者は質問のツールか Web の受信箱で答えます）
 
 positional arguments:
   {ask,list,show,withdraw}

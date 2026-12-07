@@ -196,7 +196,7 @@ name (`loop/rules/background-process.md` ↔ `loop/rules/en/background-process.m
 - A hook's `copilot`: `{event, matcher, block?}` = wire it into `.github/hooks/looptrack.json`, null = don't wire it
   (the reasons are under "How Copilot is handled" below). The `copilot` of rules and skills reads just like `codex`.
   Every entry carries a `codex` and a `copilot` column (null is fine).
-- An injection marker can name an agent too. `<!-- looptrack:inject session claude-code -->`, for example, goes in only for that agent. Claude Code reads the rules under `.claude/rules/` in full at startup, so session-start-rules leaves the sections of the files it read from there out for Claude Code (it still injects them for a file with `paths:` in its frontmatter, for the rules embedded in the kit, for a `LOOPTRACK_LOOP_RULES_DIR` pointing elsewhere, and for wiring without `--agent`). The points for every turn go in for every agent.
+- An injection marker can name an agent too. `<!-- looptrack:inject session claude-code -->`, for example, goes in only for that agent. Claude Code and Copilot read the rules under `.claude/rules/` at startup, so session-start-rules leaves the sections of the files it read from there out for these two (it still injects them for a file with `paths:` in its frontmatter, for Copilot also a file with `applyTo:`, for the rules embedded in the kit, for a `LOOPTRACK_LOOP_RULES_DIR` pointing elsewhere, and for wiring without `--agent`). Codex does not read the rules, so it still gets them. The points for every turn go in for every agent.
 
 | kind | Where it goes (real files; no symlinks, so Windows works) |
 | -- | -- |
@@ -231,7 +231,7 @@ You make every per-project adjustment with a `LOOPTRACK_LOOP_*` environment vari
 
 Verified by: `go test ./internal/client/hook/loop/` (table-driven tests).
 After installation, a self-check (init's verify) confirms four things: the wiring matches the manifest, looptrack
-starts, session-start-rules injects the marked sections of the rules it placed (not counted for Claude Code, where leaving them out is correct), and the entry point can call
+starts, session-start-rules injects the marked sections of the rules it placed (not counted for Claude Code and Copilot, where leaving them out is correct), and the entry point can call
 looptrack. If it fails? It puts back what it wrote and stops. Skip it with `--no-verify`.
 
 ## How Codex is handled
