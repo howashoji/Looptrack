@@ -19,6 +19,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 Nothing yet.
 
+## [2.0.2] - 2026-12-07
+
+2.0.2 changes the layout of the summary on the hub and renames the box "Your turn" to "Your work". It becomes the Latest release on GitHub Releases and takes the `latest` tag on GHCR. No migrations were added after 2.0.1, so upgrading from 2.0.1 needs no extra steps.
+
+### Changed
+
+- On the project list (the hub), the four boxes of the summary across projects (Your work, Work in progress, Open bugs and Recent activity) are now stacked in one column, each as wide as the page. Before, they sat side by side in narrow columns, so each box grew tall and the titles of its rows wrapped onto a second line.
+- On the hub, the first of those boxes is now titled "Your work" instead of "Your turn" (in Japanese, 「あなたの作業」 instead of 「あなたの番」). The box counts what waits for you across projects: decisions, reviews and unanswered feedback. The section of the same name at the top of a project's dashboard, which lists the decision requests waiting for your answer, is renamed the same way.
+
+---
+
+2.0.2 では、ハブの要約の並べ方を変え、区画の見出し「あなたの番」を「あなたの作業」に改めました。GitHub Releases の Latest と GHCR の `latest` はこの版になります。マイグレーションは 2.0.1 から増えていません。2.0.1 から上げるときに追加の手順は要りません。
+
+### 変更
+
+- プロジェクトの一覧の画面（ハブ）で、全プロジェクトの要約の 4 区画を 1 列に積むようにしました。区画は画面の横幅いっぱいに広がります。対象は「あなたの作業」「進行中の作業」「未解決の bug」「最近の動き」です。これまでは細い列で横に並んでいたので区画が縦に長く伸びていました。行の題名も 2 行に折り返していました。
+- ハブの最初の区画の見出しを「あなたの番」から「あなたの作業」に改めました（英語は Your turn から Your work）。この区画はプロジェクトをまたいで自分を待つ判断・レビュー・未応答のフィードバックを数えます。プロジェクトのダッシュボードの先頭にある同じ名前の区画も、同じ見出しに改めました。そちらは自分の回答を待つ判断の依頼を並べます。
+
 ## [2.0.1] - 2026-12-07
 
 2.0.1 fixes how a decision request tells the AI where the user answers, and stops a duplicate injection of rules in Copilot. It becomes the Latest release on GitHub Releases and takes the `latest` tag on GHCR. No migrations were added after 2.0.0, so upgrading from 2.0.0 needs no extra steps.
@@ -2280,7 +2298,8 @@ without the CLI.
 - **デスクトップ版のガイド: 「CLI なしで利用を始める」。** 初回の設定のフォームに何を入れるか。それと、トレイの接続の設定からチャットだけで AI エージェントをつなぐ方法。
 - 新しいガイド「更新」。デスクトップ版を更新するとき、何が自動で何が手作業かを説明します。
 
-[Unreleased]: https://github.com/howashoji/looptrack/compare/v2.0.1...HEAD
+[Unreleased]: https://github.com/howashoji/looptrack/compare/v2.0.2...HEAD
+[2.0.2]: https://github.com/howashoji/looptrack/compare/v2.0.1...v2.0.2
 [2.0.1]: https://github.com/howashoji/looptrack/compare/v2.0.0...v2.0.1
 [2.0.0]: https://github.com/howashoji/looptrack/compare/v2.0.0-rc.9...v2.0.0
 [2.0.0-rc.9]: https://github.com/howashoji/looptrack/compare/v2.0.0-rc.8...v2.0.0-rc.9

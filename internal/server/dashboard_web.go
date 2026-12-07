@@ -15,9 +15,9 @@ import (
 // 集計と判定はここに書かない。① ② ③ は summary と同じ statusItems・Set.Ready・loopLayers、セッションは
 // 在席の画面と同じ service.SessionStates、実測は基準値の API と同じ service.BaselineReport を保持（baseline_cache.go）を通して呼び、
 // 工程の進みは REST・MCP と同じ service.ListInProgressStages（段を導く規則は domain の stages.go）を呼び、
-// 「あなたの番」は受信箱と同じ service.DecisionInbox の Mine を呼び、ここでは表示の形だけを決める。
+// 「あなたの作業」は受信箱と同じ service.DecisionInbox の Mine を呼び、ここでは表示の形だけを決める。
 
-// dashboardTop は「あなたの番」の依頼・① の進行中と着手可能・③ の未応答で出す上位の件数。
+// dashboardTop は「あなたの作業」の依頼・① の進行中と着手可能・③ の未応答で出す上位の件数。
 const dashboardTop = 5
 
 // dashboardMetric は実測の区画の 1 行（値が無ければ Value は空）。
@@ -146,7 +146,7 @@ func (s *Server) dashboardPage(w http.ResponseWriter, r *http.Request, p *princi
 		s.internalError(w, r, err)
 		return
 	}
-	// あなたの番（受信箱の自分の表の上位。誰の表に出すかと並びは service にある）。読み取りに失敗しても画面は返し、区画に取れなかったことを出す
+	// あなたの作業（受信箱の自分の表の上位。誰の表に出すかと並びは service にある）。読み取りに失敗しても画面は返し、区画に取れなかったことを出す
 	var decisions []decisionView
 	var decisionsMore int
 	var decisionsTruncated, decisionsError bool

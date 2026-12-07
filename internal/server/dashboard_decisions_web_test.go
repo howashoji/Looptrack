@@ -12,10 +12,10 @@ import (
 	"github.com/howashoji/looptrack/internal/i18n"
 )
 
-// ダッシュボードの「あなたの番」の区画。誰の依頼を並べるかと並びは service.DecisionInbox にあり、
+// ダッシュボードの「あなたの作業」の区画。誰の依頼を並べるかと並びは service.DecisionInbox にあり、
 // ここでは画面が自分の分の上位を描くことと、無い・超えた・読めないときの形を見る。言語は Accept-Language で固定する。
 
-// dashboardDecisions はダッシュボードを開き、「あなたの番」の区画と画面全体を返す（200 でなければ落ちる）。
+// dashboardDecisions はダッシュボードを開き、「あなたの作業」の区画と画面全体を返す（200 でなければ落ちる）。
 func dashboardDecisions(t *testing.T, e *env, cl *http.Client, slug string, lang i18n.Lang) (section, page string) {
 	t.Helper()
 	res, raw := e.get(cl, "/im/p/"+slug+"/dashboard", "Accept-Language", string(lang))
@@ -25,7 +25,7 @@ func dashboardDecisions(t *testing.T, e *env, cl *http.Client, slug string, lang
 	page = html.UnescapeString(raw)
 	section = regexp.MustCompile(`(?s)<section class="panel" id="decisions" data-decisions-dashboard>.*?</section>`).FindString(page)
 	if section == "" {
-		t.Fatalf("%s: あなたの番の区画が無い:\n%s", lang, page)
+		t.Fatalf("%s: あなたの作業の区画が無い:\n%s", lang, page)
 	}
 	return section, page
 }

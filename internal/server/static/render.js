@@ -579,7 +579,7 @@ export function hubCard(p, base, t) {
 }
 
 /* ---------------- ハブの横断の要約 ---------------- */
-// hubOverview はハブのカードの上に置く 4 区画（あなたの番・進行中の作業・未解決の bug・最近の動き）。
+// hubOverview はハブのカードの上に置く 4 区画（あなたの作業・進行中の作業・未解決の bug・最近の動き）。
 // d は GET /api/v1/overview の応答、t は loadTexts の形の文面。数え方と並びはサーバが決め、ここでは描くだけにする。
 // 値は必ず esc / attr を通して埋める。
 function ovIssueHref(base, slug, id) {

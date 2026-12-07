@@ -168,13 +168,13 @@ func TestOverviewSections(t *testing.T) {
 	if len(recent) >= 2 && recent[1] != "OVA-0007" {
 		t.Errorf("最近の動き の 2 件目: %v, want OVA-0007", recent)
 	}
-	// あなたの番: 判断の依頼 1・In Review 1・フィードバック 1。行は ova だけ（ovc は 0 件なので出さない）
+	// あなたの作業: 判断の依頼 1・In Review 1・フィードバック 1。行は ova だけ（ovc は 0 件なので出さない）
 	y := ov.Yours
 	if y.Decisions != 1 || y.InReview != 1 || y.Feedback != 1 || y.Total != 3 {
-		t.Errorf("あなたの番: %+v", y)
+		t.Errorf("あなたの作業: %+v", y)
 	}
 	if len(y.Rows) != 1 || y.Rows[0].Slug != "ova" || y.Rows[0].Total != 3 {
-		t.Errorf("あなたの番の行: %+v", y.Rows)
+		t.Errorf("あなたの作業の行: %+v", y.Rows)
 	}
 	// セッション: ova の管理者のセッションだけ
 	if len(ov.InProgress.Sessions) != 1 || ov.InProgress.Sessions[0].Slug != "ova" || ov.InProgress.Sessions[0].User != "ov-admin" ||
@@ -217,7 +217,7 @@ func TestOverviewSections(t *testing.T) {
 	}
 }
 
-// あなたの番の合計は、同じプロジェクトのハブのカード（GET /api/v1/projects）の attention の和と一致する。
+// あなたの作業の合計は、同じプロジェクトのハブのカード（GET /api/v1/projects）の attention の和と一致する。
 func TestOverviewYoursMatchesHubAttention(t *testing.T) {
 	o := newOverviewEnv(t)
 	o.seed(t)
@@ -243,7 +243,7 @@ func TestOverviewYoursMatchesHubAttention(t *testing.T) {
 	ov := o.overview(t)
 	if ov.Yours.Decisions != sum.Decisions || ov.Yours.InReview != sum.InReview || ov.Yours.Feedback != sum.Feedback ||
 		ov.Yours.Total != sum.Decisions+sum.InReview+sum.Feedback {
-		t.Errorf("あなたの番 %+v とカードの attention の和 %+v が食い違う", ov.Yours, sum)
+		t.Errorf("あなたの作業 %+v とカードの attention の和 %+v が食い違う", ov.Yours, sum)
 	}
 }
 
