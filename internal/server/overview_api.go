@@ -12,7 +12,7 @@ import (
 )
 
 // GET {base}/api/v1/overview: 参加しているプロジェクトを横断した要約（ハブのカードの上の 4 区画）。
-// 数え方と規則はここに書かない。あなたの番はハブのカードと同じ projectAttention（service.ProjectAttention）、
+// 数え方と規則はここに書かない。あなたの作業はハブのカードと同じ projectAttention（service.ProjectAttention）、
 // セッションは在席の画面と同じ service.SessionStates、イシューは service.ProjectIssues の domain.Set から取り、
 // ここではプロジェクトをまたいで並べ直して上限で切るだけにする。
 // 1 つのプロジェクトの読み取りに失敗しても応答は返す。その分を欠けさせて failed に挙げ、ログに残す。
@@ -33,7 +33,7 @@ type overviewIssueJSON struct {
 	Assignee string `json:"assignee,omitempty"`
 }
 
-// overviewAttentionRowJSON はあなたの番のプロジェクト 1 行（件数はハブのカードの attention と同じもの）。
+// overviewAttentionRowJSON はあなたの作業のプロジェクト 1 行（件数はハブのカードの attention と同じもの）。
 type overviewAttentionRowJSON struct {
 	Slug string `json:"slug"`
 	Name string `json:"name"`

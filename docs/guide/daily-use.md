@@ -71,7 +71,7 @@ Three tabs sit at the top of the project pages: Board, Dashboard and Decision in
 Each card in the project list also has a Dashboard link.
 On the project list page (the hub), a summary across every project you belong to sits above the cards, in four sections. Projects you have not joined are left out, for administrators too.
 
-- Your turn: the counts of decisions waiting, reviews waiting and unanswered feedback, one row per project. They are counted the same way as on the cards and take you to the same places. The link at the bottom of the section opens the inbox for all projects ([Answering in the inbox](#answering-in-the-inbox))
+- Your work: the counts of decisions waiting, reviews waiting and unanswered feedback, one row per project. They are counted the same way as on the cards and take you to the same places. The link at the bottom of the section opens the inbox for all projects ([Answering in the inbox](#answering-in-the-inbox))
 - Work in progress: the issues In Progress, and the sessions that are working or waiting for a reply. The state of a session waiting for a reply links to that project's inbox, and a working one links to the presence page
 - Open bugs: the bugs that are not closed
 - Recent activity: the 8 most recently updated issues, closed ones included
@@ -79,19 +79,19 @@ On the project list page (the hub), a summary across every project you belong to
 Work in progress and open bugs list up to 8 issues, highest priority first, and show the rest only as a count (and N more).
 The summary is read again every 20 seconds. When a project could not be read, its name appears above the sections and the rest is shown.
 
-![The project list page. Above the demo card sit the Your turn, Work in progress, Open bugs and Recent activity sections](images/en/hub.png)
+![The project list page. Above the demo card sit the Your work, Work in progress, Open bugs and Recent activity sections](images/en/hub.png)
 
 A project with at least one decision waiting, review waiting or unanswered feedback gets a colored frame and a count for each kind on its card, and moves to the top of the list. Each count takes you to the inbox, the board or the outside reactions section of the dashboard. Decisions waiting is counted the same way as the dashboard tile.
 The Dashboard opens the state of the loops on one page. It lists the issues in progress and ready to start, the In Review issues with how long each has waited, unanswered feedback, and the sessions with their state (working, waiting for a reply or stopped). An issue that has waited more than 48 hours gets a mark, by the same rule as `summary`. The last section shows three baseline figures for the last four completed weeks. The page only reads the records, so nothing can be changed from it.
 The At a glance section at the top shows number tiles and a breakdown of the open issues. The five tiles count decisions waiting, reviews waiting, in progress, ready to start and open bugs, and each one takes you to the inbox, the board or the matching section.
 Decisions waiting is the number of decision requests in the inbox still waiting for an answer, for everyone. The breakdown is a stacked bar of the open issues by status, type and priority.
 The next section draws issues opened and closed over the last 8 weeks as lines, plus the number still open at the end of each week. Each point carries its number, and Show the numbers in a table opens the same figures.
-After that, the Your turn section lists the decision requests waiting for your answer ([Decision requests](#decision-requests)).
+After that, the Your work section lists the decision requests waiting for your answer ([Decision requests](#decision-requests)).
 The Measurements section shows the wait time and the In Review time as gauges of the median. The right end of each gauge is the 90th percentile of the period. AI time has no distribution, so only its value is shown.
 Below it, a bar chart shows the tokens used per day in the period, counted the same way as the token report.
 The chart figures are recounted every 10 minutes. A section with no records shows a line saying so instead of a chart.
 
-![The dashboard: at a glance, opened and closed over the last 8 weeks, your turn, the current loop, stage progress, waiting for a person, outside reactions, sessions, and measurements with tokens used per day](images/en/dashboard.png)
+![The dashboard: at a glance, opened and closed over the last 8 weeks, your work, the current loop, stage progress, waiting for a person, outside reactions, sessions, and measurements with tokens used per day](images/en/dashboard.png)
 
 In a project with the project rule `stages.view` turned on, a Stage progress section follows Current loop ([Admin guide](server/admin.md#setting-project-rules)).
 For the top five issues in progress it shows the flow (bug, feature, documents and small fixes, or irreversible operation) and its stages (red, implement, green and so on) from left to right.
@@ -411,7 +411,7 @@ When the hook could not record the answer, the agent tells you so.
 
 ### Answering in the inbox
 
-Open the inbox with the Decision inbox tab on the project pages, or at `/p/{slug}/decisions`. The Your turn section of the dashboard also links to it.
+Open the inbox with the Decision inbox tab on the project pages, or at `/p/{slug}/decisions`. The Your work section of the dashboard also links to it.
 While requests are waiting for an answer, the tab shows how many there are for everyone in the project.
 When you open an issue on the board and it has a request waiting for an answer, the question and a link to the inbox appear above the details.
 On the presence page and in the sessions section of the dashboard, the state of a session waiting for a reply also links to the inbox.
@@ -422,9 +422,9 @@ On the presence page and in the sessions section of the dashboard, the state of 
 - Choose an option, or send only a note to give an answer that is not among the options.
 - The answer adds a `Decision:` (`判断:`) comment to the blocking issue, written in your language.
 
-The Your turn section shows the top five of your table, and the rest as a count with a link to the inbox.
+The Your work section shows the top five of your table, and the rest as a count with a link to the inbox.
 
-The requests of every project you belong to are gathered in the inbox for all projects, at `/decisions`. The Your turn section of the hub links to it.
+The requests of every project you belong to are gathered in the inbox for all projects, at `/decisions`. The Your work section of the hub links to it.
 
 - The two tables and the order are the same as in a project's inbox. Requests for others to answer are folded; open them to read.
 - Each request carries the name of its project, which links to that project's inbox.

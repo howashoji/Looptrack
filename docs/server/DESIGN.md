@@ -668,7 +668,7 @@ setup の直後はプロジェクトが 0 件です。プロジェクトを作�
 | メソッド・パス | 用途 | CLI 対応 |
 | -- | -- | -- |
 | `GET /projects` | 一覧 + 集計（未クローズ・進行中・着手可能・不具合）。読み取れなかったプロジェクトはカードから外して `failed`（slug と name）に挙げ、残りを返します | ハブ画面 |
-| `GET /overview` | 参加しているプロジェクトを横断した要約（あなたの番・進行中の作業・未解決の bug・最近の動き。§7「ハブの横断の要約」） | ハブ画面 |
+| `GET /overview` | 参加しているプロジェクトを横断した要約（あなたの作業・進行中の作業・未解決の bug・最近の動き。§7「ハブの横断の要約」） | ハブ画面 |
 | `GET /projects/{slug}` | 設定（prefix / width / rules） | `config --json` |
 | `GET /projects/{slug}/issues?status=&type=&label=&ref=&assignee=&has_feedback=&all=&sort=&reverse=` | 一覧（`assignee` は `me` / login / `-`（未設定）で §9-2、`has_feedback` は未応答のフィードバックがあるものだけで §9-3-6） | `list`（`--has-feedback`） |
 | `GET /projects/{slug}/ready?assignee=&sort=&reverse=` | 着手可能 | `ready` |
@@ -1733,14 +1733,14 @@ go-sdk の既定の判定（ループバックのアドレスで受けた要求�
 
 ### ハブの横断の要約（`GET /api/v1/overview`）
 
-ハブはプロジェクトのカードの上に 4 つの区画を描きます。あなたの番・進行中の作業・未解決の bug・最近の動きです。
+ハブはプロジェクトのカードの上に 4 つの区画を描きます。あなたの作業・進行中の作業・未解決の bug・最近の動きです。
 中身は `GET /api/v1/overview`（`internal/server/overview_api.go`）から取ります。描くのは `static/render.js` の `hubOverview` です。
 数え方はほかの画面の関数をそのまま呼び、この経路ではプロジェクトをまたいで並べ直して上限で切るだけにします。
 
 | 項目 | 内容 |
 | -- | -- |
 | 並べるプロジェクト | ハブのカードと同じく参加しているプロジェクトだけです。管理者も参加分だけで、アーカイブ済みは出ません |
-| あなたの番 | ハブのカードの `attention` と同じ `projectAttention`（`service.ProjectAttention`）で数えます。件数が 1 以上のプロジェクトを合計の多い順に並べ、区画の末尾に `/decisions` へのリンクを置きます |
+| あなたの作業 | ハブのカードの `attention` と同じ `projectAttention`（`service.ProjectAttention`）で数えます。件数が 1 以上のプロジェクトを合計の多い順に並べ、区画の末尾に `/decisions` へのリンクを置きます |
 | 進行中の作業 | In Progress のイシューを優先度の高い順、同じなら更新の新しい順に並べます。セッションは在席の画面と同じ `service.SessionStates` から作業中と返答待ちだけを取り、停止は出しません |
 | 未解決の bug | クローズしていない `type: bug` を進行中の作業と同じ順に並べます |
 | 最近の動き | クローズ済みを含む全イシューを更新の新しい順に並べます |
@@ -1755,7 +1755,7 @@ go-sdk の既定の判定（ループバックのアドレスで受けた要求�
 | `generated` | 作った時刻（ハブの一覧と同じ形） |
 | `projects` | 並べたプロジェクトの数 |
 | `failed` | 読み切れなかったプロジェクト（`{slug, name}` の配列。無ければ空） |
-| `yours` | あなたの番。`decisions`・`in_review`・`feedback` とその合計の `total`、プロジェクトごとの `rows`、切り捨てた行数の `more` |
+| `yours` | あなたの作業。`decisions`・`in_review`・`feedback` とその合計の `total`、プロジェクトごとの `rows`、切り捨てた行数の `more` |
 | `yours.rows[]` | `slug`・`name`・`decisions`・`in_review`・`feedback`・`total` |
 | `in_progress` | 進行中の作業。`count`（切る前の件数）・`issues`・`more` と、セッションの `sessions`・`sessions_more` |
 | `bugs` | 未解決の bug。`count`・`issues`・`more` |
@@ -4879,7 +4879,7 @@ AI が答えを作れないことを保証したいプロジェクトでは、�
 - `decision.requests` が切のプロジェクトでも画面は出ます。切であることを示す 1 行が付き、残っている依頼には答えられます。
 - 開ける人: viewer を含むプロジェクトの参加者
 
-ダッシュボード（`/p/{slug}/dashboard`）の先頭の「あなたの番」の区画には、受信箱の自分の表の上位 5 件が並びます。
+ダッシュボード（`/p/{slug}/dashboard`）の先頭の「あなたの作業」の区画には、受信箱の自分の表の上位 5 件が並びます。
 超えた分は件数にして受信箱へ導くだけです。0 件・読み切れない・読み取りの失敗は区画の中の文で示し、ほかの区画はそのまま出します。
 在席の画面とダッシュボードのセッションの区画では、返答待ちの行の状態の文が受信箱へのリンクです。
 
@@ -4900,7 +4900,7 @@ AI が答えを作れないことを保証したいプロジェクトでは、�
 | 読み切れない依頼 | 未回答の依頼が 500 件を超えたプロジェクトは、名前を挙げた 1 行で示します |
 | 参加 0 件 | 参加しているプロジェクトが無いことを示す 1 行を出します |
 
-ハブの「あなたの番」の区画（§7「ハブの横断の要約」）の末尾のリンクがこの画面への入口です。
+ハブの「あなたの作業」の区画（§7「ハブの横断の要約」）の末尾のリンクがこの画面への入口です。
 
 #### 届け（hook と MCP）
 
@@ -4975,7 +4975,7 @@ SQLite は CHECK を後から変えられないので、0026 は `decision_reque
 | REST | §4 の表の `/projects/{slug}/decisions` の 7 つです。回答の経路は画面のセッション（Cookie と `X-CSRF-Token`）からしか通りません |
 | MCP | `decision_ask`・`decision_list`・`decision_status`・`decision_withdraw` の 4 つです。回答のツールは持ちません |
 | CLI | `looptrack decision ask`・`list`・`show`・`withdraw` です。回答のコマンドは持ちません。`show --json` は応答をそのまま出すので `receipts` も見えます |
-| Web | プロジェクトの受信箱・全プロジェクトの受信箱（`/decisions`）・ダッシュボードとハブの「あなたの番」です |
+| Web | プロジェクトの受信箱・全プロジェクトの受信箱（`/decisions`）・ダッシュボードとハブの「あなたの作業」です |
 
 #### 限界
 

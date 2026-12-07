@@ -73,7 +73,8 @@ code{background:var(--panel-2); border:1px solid var(--line-2); border-radius:4p
 /* カードの上の横断の要約（4 区画）。部品と色はカードと同じ変数を使う（render.js の hubOverview） */
 .overview{margin:0 0 18px}
 .overview:empty{display:none}
-.ovgrid{display:grid; grid-template-columns:repeat(auto-fill,minmax(320px,1fr)); gap:14px}
+/* 区画は横幅いっぱいのカードを上下に積む。横に並べると 1 枚が細く縦に長くなり、行の題名が折り返して読みにくい */
+.ovgrid{display:grid; grid-template-columns:minmax(0,1fr); gap:14px}
 .ovbox{background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:14px 17px 12px; box-shadow:var(--shadow); min-width:0}
 .ovbox h2{margin:0 0 8px; font-size:14px; font-weight:700; display:flex; align-items:baseline; gap:8px}
 .ovbox h3{margin:12px 0 6px; padding-top:9px; border-top:1px solid var(--line-2); font-size:12.5px; font-weight:700; color:var(--fg-2)}

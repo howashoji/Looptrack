@@ -323,7 +323,7 @@ The public URL and the `/looptrack` prefix are both configurable.
 ### On the screen
 
 The project picker lists every project you have access to, one line of
-description each. Above them, a summary across all projects shows your turn,
+description each. Above them, a summary across all projects shows your work,
 work in progress, open bugs and recent activity.
 
 Inside a project, one bar switches between three views of the same issues: a

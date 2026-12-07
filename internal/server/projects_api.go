@@ -113,7 +113,7 @@ func (s *Server) apiProjects(w http.ResponseWriter, r *http.Request) {
 		sum.Member = &member
 		sum.Counts = counts(set)
 		// 対応の要るものが読めないときは attention を付けない（一覧そのものは返す。ハブは目立たせないだけ）。
-		// 横断の要約（overview_api.go）のあなたの番も同じ projectAttention で数える
+		// 横断の要約（overview_api.go）のあなたの作業も同じ projectAttention で数える
 		sum.Attention = s.projectAttention(r.Context(), pr, set)
 		out = append(out, sum)
 	}

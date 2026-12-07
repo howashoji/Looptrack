@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { hubOverview, hubFailed } from "./render.js";
 
 const T = {
-  ov_yours_h: "あなたの番", ov_yours_total: "対応が要るもの {count} 件", ov_yours_none: "いま対応が要るものはありません。",
+  ov_yours_h: "あなたの作業", ov_yours_total: "対応が要るもの {count} 件", ov_yours_none: "いま対応が要るものはありません。",
   ov_inbox: "全プロジェクトの判断の依頼を見る", ov_progress_h: "進行中の作業", ov_progress_none: "進行中のイシューはありません。",
   ov_sessions_h: "動いているセッション", ov_sessions_none: "動いているセッションはありません。",
   ov_bugs_h: "未解決の bug", ov_bugs_none: "未解決の bug はありません。", ov_recent_h: "最近の動き", ov_recent_none: "まだイシューがありません。",
@@ -33,8 +33,8 @@ test("4 区画を描き、各行がプロジェクトの名前とイシューへ
   for (const key of ["yours", "progress", "bugs", "recent"]) {
     assert.ok(html.includes('data-ov="' + key + '"'), key + " の区画が無い");
   }
-  assert.ok(html.includes("対応が要るもの 3 件"), "あなたの番の合計");
-  assert.ok(html.includes('href="/im/p/alpha/decisions" data-need="decisions" data-n="2"'), "あなたの番の行から受信箱へ");
+  assert.ok(html.includes("対応が要るもの 3 件"), "あなたの作業の合計");
+  assert.ok(html.includes('href="/im/p/alpha/decisions" data-need="decisions" data-n="2"'), "あなたの作業の行から受信箱へ");
   assert.ok(html.includes('data-progress="ALP-0001"') && html.includes('href="/im/p/alpha/#ALP-0001"'), "進行中のイシューへのリンク");
   assert.ok(html.includes('data-session="alpha" data-state="waiting"') && html.includes('href="/im/p/alpha/decisions">返答待ち（1 件）'), "返答待ちのセッションは受信箱へ");
   assert.ok(html.includes('data-bug="BET-0003"') && html.includes('href="/im/p/beta/">ベータ</a>'), "bug の行にプロジェクトの名前とリンク");
@@ -43,7 +43,7 @@ test("4 区画を描き、各行がプロジェクトの名前とイシューへ
   assert.ok(!html.includes("ovfailed"), "失敗が無ければ知らせを出さない（対照）");
 });
 
-test("あなたの番から全プロジェクトの受信箱 /decisions へ辿れる", () => {
+test("あなたの作業から全プロジェクトの受信箱 /decisions へ辿れる", () => {
   const html = hubOverview(DATA, "/im", T);
   assert.ok(html.includes('<a href="/im/decisions" data-link="decisions">全プロジェクトの判断の依頼を見る</a>'));
   // 対応が要るものが無くても入口は残す
