@@ -28,6 +28,17 @@ type DecisionDelivery struct {
 // 問いの文と複数選択かどうかは判定の材料として添えるだけで、依頼を出したセッションか・回答者本人か・依頼から作った形の問いか・
 // 選択肢と同じ文字列かはサーバが見る。セッション ID は要求のヘッダで送る。
 func (m *MemoryAccess) DecisionPromptAnswer(id int64, option, question string, multiSelect bool) error {
+	return m.decisionPromptAnswer(id, option, question, multiSelect, true)
+}
+
+// DecisionPromptCheck は DecisionPromptAnswer と同じ要求を、古いサーバへの送り直しをせずに送る。書き出しの崩れた問い
+// （domain.DecisionPromptNearMissIDs）に使う。新しいサーバは問いの形で拒んで正しい書き出しを返し、問いの形を見ない古いサーバに
+// 答えだけを送り直すと崩れた問いの答えまで記録されてしまうため。
+func (m *MemoryAccess) DecisionPromptCheck(id int64, option, question string, multiSelect bool) error {
+	return m.decisionPromptAnswer(id, option, question, multiSelect, false)
+}
+
+func (m *MemoryAccess) decisionPromptAnswer(id int64, option, question string, multiSelect, retryOld bool) error {
 	path, err := m.ctx.ProjectPath("/decisions/" + strconv.FormatInt(id, 10) + "/prompt-answer")
 	if err != nil {
 		return err
@@ -41,7 +52,7 @@ func (m *MemoryAccess) DecisionPromptAnswer(id int64, option, question string, m
 	// 古いサーバは問いの形も複数選択も見ないので、送り直しても今までの判定より緩むことは無い。
 	// 新しいサーバは形の正しい本文を invalid_json で拒まないので、ここで判定を飛ばす道にはならない
 	var ae *api.Error
-	if errors.As(err, &ae) && ae.Status == http.StatusBadRequest && ae.Code == "invalid_json" {
+	if retryOld && errors.As(err, &ae) && ae.Status == http.StatusBadRequest && ae.Code == "invalid_json" {
 		return m.timelineDo(api.Request{Method: http.MethodPost, Path: path, Body: jsonorder.NewObject().Set("option", option)}, nil)
 	}
 	return err

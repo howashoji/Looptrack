@@ -134,7 +134,7 @@ func TestDecisionAskSendsStageAndApproveChoice(t *testing.T) {
 	}
 }
 
-// TestDecisionAskPromptHookWiring は、ask が依頼の後ろに出す案内を、作業場所（git のルート）の .claude/settings.json か
+// TestDecisionAskPromptHookWiring は、ask が 1 行目の直後に出す案内を、作業場所（git のルート）の .claude/settings.json か
 // .claude/settings.local.json に答えを記録する hook（post-ask-decision-answer）の配線があるかで分けることを確かめる。
 //   - 配線がある（shell form の settings.json・exec form の settings.local.json）: サーバの手順（prompt_howto）をそのまま出す
 //   - 配線が無い: サーバの手順の代わりに、質問のツールでは尋ねず Web の受信箱から答えてもらう案内を出す
@@ -187,6 +187,10 @@ func TestDecisionAskPromptHookWiring(t *testing.T) {
 		out := run(t, sub)
 		if !strings.Contains(out, serverHowto) || strings.Contains(out, noHook) {
 			t.Errorf("配線があるのにサーバの手順が出ていません:\n%s", out)
+		}
+		// 手順は 1 行目（依頼を出した行）の直後に置く。出力を head -2 で絞っても書き出しが切れない
+		if lines := strings.Split(out, "\n"); len(lines) < 2 || lines[1] != serverHowto {
+			t.Errorf("サーバの手順が 2 行目にありません:\n%s", out)
 		}
 	})
 	t.Run("配線あり（settings.local.json の exec form）", func(t *testing.T) {

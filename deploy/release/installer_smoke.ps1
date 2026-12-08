@@ -1,9 +1,14 @@
 # Windows のインストーラの通しの smoke test（導入 → 起動中の上書き → 無人の上書きでの起動し直し → アンインストール）。
 # release.yml の desktop-windows-installer が run_detached.ps1 と run_with_deadline.ps1 を通して起動する（作業ディレクトリはリポジトリの根）。
+# 1 回の起動で 1 つの工程だけを動かし、release.yml は工程ごとに段を分けて下の $phases の順に呼ぶ。
+# runner ごと応答しなくなると段のログは残らないが、どの段で止まったかは jobs API の steps に残る。
 #
-#   pwsh -NoProfile -File deploy/release/run_detached.ps1 -Script deploy/release/installer_smoke.ps1 -Seconds 540 -OuterSeconds 570 -DiagDir <置き場>
+#   $env:SMOKE_PHASE = 'install'
+#   pwsh -NoProfile -File deploy/release/run_detached.ps1 -Script deploy/release/installer_smoke.ps1 -Seconds 270 -OuterSeconds 300 -DiagDir <置き場>
 #
-# 使う環境変数: APP_ID（Looptrack.iss の AppId）・RUNNER_TEMP（インストーラのログの置き場）。
+# 使う環境変数: SMOKE_PHASE（下の $phases のどれか）・APP_ID（Looptrack.iss の AppId）・RUNNER_TEMP（インストーラのログの置き場）。
+# 工程は前の工程が残した状態（導入済み・データの置き場）から始まるので、順を変えたり 1 つだけ飛ばしたりはできない。
+# 工程の終わりに run_with_deadline.ps1 が名前の当たるプロセスを止めるので、起動中のインスタンスは次の工程に持ち越せない。
 # out\*_setup.exe（desktop.sh windows-installer の出力）を導入する。
 # 段の中で直接動かさないのは、外のプロセスが段の標準出力を握ったまま残ると、段の上限でもジョブの上限でも
 # runner が段を終えられなくなるため（run_with_deadline.ps1 と run_detached.ps1 の冒頭）。
@@ -21,46 +26,11 @@ $cli   = Join-Path $env:LOCALAPPDATA 'Programs\looptrack\looptrack.exe'
 $runKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
 $unKey = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\$($env:APP_ID)_is1"
 $lnk = Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs\Looptrack\Looptrack.lnk'
+$phases = @('install','update','relaunch','uninstall')
+$phase = $env:SMOKE_PHASE
+if ($phases -notcontains $phase) { throw "SMOKE_PHASE が $($phases -join '・') のどれでもありません: '$phase'" }
 $setupArgs = @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-','/TASKS=startup,cli',
           "/LOG=$env:RUNNER_TEMP\install.log")
-
-Write-Stage 'サイレント導入（選択肢は両方 on）'
-$p = Invoke-Bounded -FilePath $setup -ArgumentList $setupArgs -Seconds 120 -What 'インストーラ（サイレント導入）'
-if ($p.ExitCode -ne 0) { throw "インストーラが $($p.ExitCode) で終わりました" }
-foreach ($f in @('Looptrack.exe','cli\looptrack.exe','NOTICE.txt','OFL-BIZUDGothic.txt')) {
-  if (-not (Test-Path (Join-Path $app $f))) { throw "$f がありません（$app）" }
-}
-if (-not (Test-Path $unKey)) { throw "HKCU の Uninstall キーがありません: $unKey" }
-if (-not (Test-Path $lnk)) { throw "スタートメニューの .lnk がありません: $lnk" }
-Write-Stage '同梱の CLI と、選択肢で置いた CLI の写し'
-& (Join-Path $app 'cli\looptrack.exe') version
-if ($LASTEXITCODE -ne 0) { throw "同梱の CLI が動きません（$LASTEXITCODE）" }
-if (-not (Test-Path $cli)) { throw "CLI の写しがありません: $cli" }
-& $cli version
-if ($LASTEXITCODE -ne 0) { throw "CLI の写しが動きません（$LASTEXITCODE）" }
-$run = (Get-ItemProperty -Path $runKey -Name Looptrack -ErrorAction SilentlyContinue).Looptrack
-if (-not $run) { throw 'ログイン時の起動（HKCU の Run の値）が登録されていません' }
-Write-Host "Run の値: $run"
-
-Write-Stage '起動してから上書き（更新）'
-$proc = Start-Process -FilePath (Join-Path $app 'Looptrack.exe') `
-  -ArgumentList 'desktop','--background','--no-tray' -PassThru
-$up = $false
-for ($i = 0; $i -lt 60; $i++) {
-  & $cli desktop --status *> $null
-  if ($LASTEXITCODE -eq 0) { $up = $true; break }
-  Start-Sleep -Seconds 1
-}
-if (-not $up) { throw 'デスクトップ版が起動しません' }
-if (-not (Test-Path (Join-Path $data 'looptrack.db'))) { throw 'データの置き場に DB がありません' }
-'smoke' | Out-File -FilePath (Join-Path $data 'smoke.txt') -Encoding utf8
-$p = Invoke-Bounded -FilePath $setup -ArgumentList $setupArgs -Seconds 120 -What 'インストーラ（起動中の上書き）'
-if ($p.ExitCode -ne 0) { throw "起動中の上書きが $($p.ExitCode) で終わりました" }
-Wait-Process -Id $proc.Id -Timeout 60 -ErrorAction SilentlyContinue
-$proc.Refresh()
-if (-not $proc.HasExited) { throw '上書きのときに起動中のインスタンスが止まっていません' }
-if (-not (Test-Path (Join-Path $app 'Looptrack.exe'))) { throw '上書きの後に Looptrack.exe がありません' }
-if (-not (Test-Path (Join-Path $data 'smoke.txt'))) { throw '上書きでデータが消えました' }
 
 # デスクトップ版の 1 クリックの置き換え（internal/client/desktop/replace.go）と同じ引数で、起動中に無人で上書きする。
 # 並びは replace.go の installerArgs と同じ（TestInstallerScriptSettings が両方を同じ読み方で確かめる）。
@@ -84,6 +54,49 @@ function Wait-Status([int]$OldPid) {
   return 0
 }
 
+if ($phase -eq 'install') {
+Write-Stage 'サイレント導入（選択肢は両方 on）'
+$p = Invoke-Bounded -FilePath $setup -ArgumentList $setupArgs -Seconds 120 -What 'インストーラ（サイレント導入）'
+if ($p.ExitCode -ne 0) { throw "インストーラが $($p.ExitCode) で終わりました" }
+foreach ($f in @('Looptrack.exe','cli\looptrack.exe','NOTICE.txt','OFL-BIZUDGothic.txt')) {
+  if (-not (Test-Path (Join-Path $app $f))) { throw "$f がありません（$app）" }
+}
+if (-not (Test-Path $unKey)) { throw "HKCU の Uninstall キーがありません: $unKey" }
+if (-not (Test-Path $lnk)) { throw "スタートメニューの .lnk がありません: $lnk" }
+Write-Stage '同梱の CLI と、選択肢で置いた CLI の写し'
+& (Join-Path $app 'cli\looptrack.exe') version
+if ($LASTEXITCODE -ne 0) { throw "同梱の CLI が動きません（$LASTEXITCODE）" }
+if (-not (Test-Path $cli)) { throw "CLI の写しがありません: $cli" }
+& $cli version
+if ($LASTEXITCODE -ne 0) { throw "CLI の写しが動きません（$LASTEXITCODE）" }
+$run = (Get-ItemProperty -Path $runKey -Name Looptrack -ErrorAction SilentlyContinue).Looptrack
+if (-not $run) { throw 'ログイン時の起動（HKCU の Run の値）が登録されていません' }
+Write-Host "Run の値: $run"
+}
+
+if ($phase -eq 'update') {
+Write-Stage '起動してから上書き（更新）'
+$proc = Start-Process -FilePath (Join-Path $app 'Looptrack.exe') `
+  -ArgumentList 'desktop','--background','--no-tray' -PassThru
+$up = $false
+for ($i = 0; $i -lt 60; $i++) {
+  & $cli desktop --status *> $null
+  if ($LASTEXITCODE -eq 0) { $up = $true; break }
+  Start-Sleep -Seconds 1
+}
+if (-not $up) { throw 'デスクトップ版が起動しません' }
+if (-not (Test-Path (Join-Path $data 'looptrack.db'))) { throw 'データの置き場に DB がありません' }
+'smoke' | Out-File -FilePath (Join-Path $data 'smoke.txt') -Encoding utf8
+$p = Invoke-Bounded -FilePath $setup -ArgumentList $setupArgs -Seconds 120 -What 'インストーラ（起動中の上書き）'
+if ($p.ExitCode -ne 0) { throw "起動中の上書きが $($p.ExitCode) で終わりました" }
+Wait-Process -Id $proc.Id -Timeout 60 -ErrorAction SilentlyContinue
+$proc.Refresh()
+if (-not $proc.HasExited) { throw '上書きのときに起動中のインスタンスが止まっていません' }
+if (-not (Test-Path (Join-Path $app 'Looptrack.exe'))) { throw '上書きの後に Looptrack.exe がありません' }
+if (-not (Test-Path (Join-Path $data 'smoke.txt'))) { throw '上書きでデータが消えました' }
+}
+
+if ($phase -eq 'relaunch') {
 Write-Stage '無人の上書きで起動し直す（成功の経路）'
 $proc = Start-Process -FilePath (Join-Path $app 'Looptrack.exe') `
   -ArgumentList 'desktop','--background','--no-tray' -PassThru
@@ -102,6 +115,8 @@ if (-not (Get-ItemProperty -Path $runKey -Name Looptrack -ErrorAction SilentlyCo
 if (-not (Test-Path $cli)) { throw "無人の上書きで CLI の写しが消えました: $cli" }
 if (-not (Test-Path (Join-Path $data 'smoke.txt'))) { throw '無人の上書きでデータが消えました' }
 
+# 成功の経路で起動し直したインスタンスのまま続ける。工程の終わりに run_with_deadline.ps1 が名前の当たるプロセス
+# （Looptrack*）を止めるので、この経路は成功の経路と同じ工程に置く
 Write-Stage '無人の上書きが失敗しても起動し直す（NOTICE.txt を共有なしで開いたまま上書きさせる）'
 # NOTICE.txt は CloseApplicationsFilter（*.exe,*.dll,*.chm）の外なので、Restart Manager はこの pwsh を閉じない。
 # Inno はファイルを置き換えられずに中止して元に戻し、DeinitializeSetup が前の版を起動し直す
@@ -125,7 +140,9 @@ Write-Host "失敗の後に起動し直した pid: $again"
 if (-not (Test-Path (Join-Path $app 'Looptrack.exe'))) { throw '失敗した上書きの後に Looptrack.exe がありません' }
 & $cli desktop --quit
 if ($LASTEXITCODE -ne 0) { throw "起動し直したインスタンスを止められません（$LASTEXITCODE）" }
+}
 
+if ($phase -eq 'uninstall') {
 Write-Stage 'アンインストール（データは残り、Run の値と CLI の写しは消える）'
 $uninst = (Get-ItemProperty -Path $unKey).UninstallString.Trim('"')
 # unins000.exe は自分を消すために子プロセスに引き継いで先に終わるので、子孫が終わるまで待ち（-WaitDescendants）、
@@ -144,5 +161,6 @@ if ((Get-ItemProperty -Path $runKey -Name Looptrack -ErrorAction SilentlyContinu
   throw 'ログイン時の起動（HKCU の Run の値）が残っています'
 }
 if (Test-Path $cli) { throw "CLI の写しが残っています: $cli" }
-Write-Host 'smoke test: OK'
+}
+Write-Host "smoke test（$phase）: OK"
 exit 0

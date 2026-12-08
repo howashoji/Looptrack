@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/howashoji/looptrack/internal/client/env"
+	"github.com/howashoji/looptrack/internal/domain"
 )
 
 // post-ask-decision-answer のテスト。入力の形は Claude Code の PostToolUse の AskUserQuestion（tool_input の questions と、
@@ -240,5 +241,96 @@ func TestPostAskDecisionAnswerTrimsSessionID(t *testing.T) {
 	reqs := got()
 	if len(reqs) != 2 || reqs[0].Session != "sess-q" || reqs[1].Session != "sess-q" {
 		t.Errorf("送ったセッション ID: %+v", reqs)
+	}
+}
+
+// fakeQuestionFormServer は問いの形を見るサーバ。先頭に決まった形の印が無い問いは 400 decision_prompt_question で拒み、
+// 理由に正しい書き出しを入れる（service の AnswerDecision と同じ順の判定のうち、問いの形だけを写す）。
+func fakeQuestionFormServer(t *testing.T) (*httptest.Server, func() []promptReq) {
+	t.Helper()
+	var mu sync.Mutex
+	var got []promptReq
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		var body struct {
+			Option   string `json:"option"`
+			Question string `json:"question"`
+		}
+		raw, _ := io.ReadAll(r.Body)
+		_ = json.Unmarshal(raw, &body)
+		mu.Lock()
+		got = append(got, promptReq{Path: r.URL.Path, Option: body.Option, Question: body.Question})
+		mu.Unlock()
+		id := strings.TrimSuffix(strings.TrimPrefix(r.URL.Path, "/api/v1/projects/p/decisions/"), "/prompt-answer")
+		if _, ok := domain.DecisionPromptMarkID(body.Question); !ok {
+			w.WriteHeader(http.StatusBadRequest)
+			_ = json.NewEncoder(w).Encode(map[string]any{"error": map[string]any{"code": "decision_prompt_question",
+				"message": "問いの文が判断の依頼 #" + id + " から作った形ではないので、回答として記録しません。依頼への答えにする問いは「判断 #" + id + ": 設計を承認しますか」で始めてください"}})
+			return
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"decision": map[string]any{"id": 1, "state": "answered"}})
+	}))
+	t.Cleanup(srv.Close)
+	return srv, func() []promptReq {
+		mu.Lock()
+		defer mu.Unlock()
+		return append([]promptReq(nil), got...)
+	}
+}
+
+// 先頭の印の後ろで書き出しを崩した問い（括弧の注記の後のコロン・ID の並び）は、印の ID ごとに送り、サーバが返す正しい書き出しと
+// 「記録しませんでした」を 1 行ずつ文脈に入れる（黙って見送らない）。対照として、先頭の印に続けて文が始まる問いは何も送らず何も出さず、
+// 決まった形の問いは記録される。
+func TestPostAskDecisionAnswerNearMiss(t *testing.T) {
+	srv, got := fakeQuestionFormServer(t)
+	out := runAskHook(t, srv.URL, askEvent("AskUserQuestion", map[string]string{"判断 #45（ABC-0123 p.1）: 設計を承認しますか": "承認する"}))
+	if reqs := got(); len(reqs) != 1 || !strings.HasSuffix(reqs[0].Path, "/decisions/45/prompt-answer") || reqs[0].Option != "承認する" {
+		t.Fatalf("注記を挟んだ問いで送った回答: %+v", reqs)
+	}
+	if !strings.Contains(out, "判断の依頼 #45 への答えを記録しませんでした") || !strings.Contains(out, "「判断 #45: 設計を承認しますか」で始めて") ||
+		!strings.Contains(out, "尋ね直してください") || strings.Contains(out, "Web の受信箱") {
+		t.Errorf("注記を挟んだ問いの文脈: %s", out)
+	}
+
+	out = runAskHook(t, srv.URL, askEvent("AskUserQuestion", map[string]string{"判断 #48・#49・#50（p.5・p.6）: 設計を承認しますか": "承認する"}))
+	reqs := got()[1:]
+	if len(reqs) != 3 {
+		t.Fatalf("ID を並べた問いで送った回答: %+v", reqs)
+	}
+	for i, id := range []string{"48", "49", "50"} {
+		if !strings.HasSuffix(reqs[i].Path, "/decisions/"+id+"/prompt-answer") {
+			t.Errorf("%d 件目の経路: %s", i, reqs[i].Path)
+		}
+		if !strings.Contains(out, "判断の依頼 #"+id+" への答えを記録しませんでした") || !strings.Contains(out, "「判断 #"+id+": 設計を承認しますか」") {
+			t.Errorf("#%s の行がありません: %s", id, out)
+		}
+	}
+
+	if out := runAskHook(t, srv.URL, askEvent("AskUserQuestion", map[string]string{"判断 #23 を取り下げますか": "承認する"})); out != "" {
+		t.Errorf("先頭の印に文が続く問いの出力: %q", out)
+	}
+	if n := len(got()); n != 4 {
+		t.Errorf("先頭の印に文が続く問いで送った: %d 件（4 件のはず）", n)
+	}
+	out = runAskHook(t, srv.URL, askEvent("AskUserQuestion", map[string]string{"判断 #45: 設計を承認しますか": "承認する"}))
+	if n := len(got()); n != 5 || !strings.Contains(out, "判断の依頼 #45 の回答として記録しました") {
+		t.Errorf("前提が崩れています: 決まった形の問いが記録されません: %d 件 %s", n, out)
+	}
+}
+
+// 書き出しを崩した問いは、問いの欄を知らない古いサーバに答えだけで送り直さない（送り直すと崩れた問いの答えが記録される）。
+// 対照として、決まった形の問いは送り直す。
+func TestPostAskDecisionAnswerNearMissOldServer(t *testing.T) {
+	old, got := fakePromptServerOld(t, 0, true)
+	out := runAskHook(t, old.URL, askEvent("AskUserQuestion", map[string]string{"判断 #45（p.1）: どちらにしますか": "案 A"}))
+	if reqs := got(); len(reqs) != 1 || reqs[0].Keys != 2 {
+		t.Fatalf("崩れた問いを古いサーバに送り直した: %+v", reqs)
+	}
+	if strings.Contains(out, "記録しました") {
+		t.Errorf("崩れた問いが記録された: %s", out)
+	}
+	runAskHook(t, old.URL, askEvent("AskUserQuestion", map[string]string{"判断 #45: どちらにしますか": "案 A"}))
+	if reqs := got(); len(reqs) != 3 || reqs[2].Keys != 1 {
+		t.Errorf("前提が崩れています: 決まった形の問いを送り直していません: %+v", reqs)
 	}
 }

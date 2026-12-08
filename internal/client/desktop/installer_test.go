@@ -169,23 +169,65 @@ func TestInstallerScriptSettings(t *testing.T) {
 		}
 	}
 
-	// 上の引数を持つ installer_smoke.ps1 を、release.yml が切り離した起動（run_detached.ps1）を通して呼び、
-	// 中身の締切 < 段の側の締切 < 段の上限 の順になっていること。
-	// 段の子として動かすと、残ったプロセスが受け継いだハンドルで段を終わらせなくなり、段の上限が効かなくなる
+	// 上の引数を持つ installer_smoke.ps1 を、release.yml が切り離した起動（run_detached.ps1）を通して工程ごとの段で呼び、
+	// 段ごとに 中身の締切 < 段の側の締切 < 段の上限 の順になっていること。
+	// 段の子として動かすと、残ったプロセスが受け継いだハンドルで段を終わらせなくなり、段の上限が効かなくなる。
+	// 工程は前の工程が残した状態から始まるので、段の並びは installer_smoke.ps1 の $phases と同じ順で 1 つずつ
 	relBytes, err := os.ReadFile(releaseYMLPath)
 	if err != nil {
 		t.Fatal(err)
 	}
 	rel := string(relBytes)
-	call := regexp.MustCompile(`timeout-minutes: (\d+)\n\s*run: \|\n[^\n]*\n\s*pwsh\b[^\n]*-File deploy/release/run_detached\.ps1[^\n]*\n\s*-Script deploy/release/installer_smoke\.ps1 -Seconds (\d+) -OuterSeconds (\d+)`).FindStringSubmatch(rel)
-	if call == nil {
-		t.Fatalf("release.yml が run_detached.ps1 -Script deploy/release/installer_smoke.ps1 -Seconds <秒> -OuterSeconds <秒> を呼んでいません")
+	phases := psArgList(string(yml), "phases")
+	if len(phases) < 2 {
+		t.Fatalf("前提が崩れています: installer_smoke.ps1 の $phases を読めません: %v", phases)
 	}
-	stepMin, _ := strconv.Atoi(call[1])
-	inner, _ := strconv.Atoi(call[2])
-	outer, _ := strconv.Atoi(call[3])
-	if inner+smokeCleanupSeconds > outer || outer+smokeCleanupSeconds > stepMin*60 {
-		t.Errorf("締切の間に後始末の %d 秒がありません: 中身 %d 秒・段の側 %d 秒・段の上限 %d 秒", smokeCleanupSeconds, inner, outer, stepMin*60)
+	// 工程の名前ごとに分岐が 1 つあること。名前を書き違えると、どの分岐にも入らずに「OK」で終わり、CI も落ちない
+	blocks := regexp.MustCompile(`(?m)^if \(\$phase -eq '([^']+)'\) \{$`).FindAllStringSubmatch(string(yml), -1)
+	var branched []string
+	for _, b := range blocks {
+		branched = append(branched, b[1])
+	}
+	if !slices.Equal(branched, phases) {
+		t.Errorf("installer_smoke.ps1 の分岐（if ($phase -eq '…')）= %v, want（$phases の順）%v", branched, phases)
+	}
+	calls := regexp.MustCompile(`SMOKE_PHASE: (\S+)\n\s*timeout-minutes: (\d+)\n\s*run: \|\n[^\n]*\n\s*pwsh\b[^\n]*-File deploy/release/run_detached\.ps1[^\n]*\n\s*-Script deploy/release/installer_smoke\.ps1 -Seconds (\d+) -OuterSeconds (\d+)`).FindAllStringSubmatch(rel, -1)
+	if len(calls) == 0 {
+		t.Fatalf("release.yml が SMOKE_PHASE を付けて run_detached.ps1 -Script deploy/release/installer_smoke.ps1 -Seconds <秒> -OuterSeconds <秒> を呼んでいません")
+	}
+	var called []string
+	for _, call := range calls {
+		called = append(called, call[1])
+		stepMin, _ := strconv.Atoi(call[2])
+		inner, _ := strconv.Atoi(call[3])
+		outer, _ := strconv.Atoi(call[4])
+		if inner+smokeCleanupSeconds > outer || outer+smokeCleanupSeconds > stepMin*60 {
+			t.Errorf("%s: 締切の間に後始末の %d 秒がありません: 中身 %d 秒・段の側 %d 秒・段の上限 %d 秒", call[1], smokeCleanupSeconds, inner, outer, stepMin*60)
+		}
+	}
+	if !slices.Equal(called, phases) {
+		t.Errorf("release.yml の smoke の段の SMOKE_PHASE = %v, want（installer_smoke.ps1 の $phases の順）%v", called, phases)
+	}
+
+	// ジョブの上限は段の上限のどれよりも長いこと。短いと段の上限より先にジョブが取り消され、後ろのログの保存が走らない
+	jobStart := strings.Index(rel, "\n  desktop-windows-installer:\n")
+	if jobStart < 0 {
+		t.Fatalf("前提が崩れています: release.yml に desktop-windows-installer のジョブがありません")
+	}
+	job := rel[jobStart+1:]
+	if next := regexp.MustCompile(`\n  [a-z][a-z0-9-]*:\n`).FindStringIndex(job); next != nil {
+		job = job[:next[0]]
+	}
+	jobLimit := regexp.MustCompile(`(?m)^    timeout-minutes: (\d+)$`).FindStringSubmatch(job)
+	stepLimits := regexp.MustCompile(`(?m)^        timeout-minutes: (\d+)$`).FindAllStringSubmatch(job, -1)
+	if jobLimit == nil || len(stepLimits) < len(phases) {
+		t.Fatalf("前提が崩れています: desktop-windows-installer のジョブの上限か段の上限を読めません（ジョブ %v・段 %d 個）", jobLimit, len(stepLimits))
+	}
+	jobMin, _ := strconv.Atoi(jobLimit[1])
+	for _, m := range stepLimits {
+		if stepMin, _ := strconv.Atoi(m[1]); stepMin >= jobMin {
+			t.Errorf("desktop-windows-installer の段の上限 %d 分がジョブの上限 %d 分以上です", stepMin, jobMin)
+		}
 	}
 	if strings.Contains(rel, "-File deploy/release/run_with_deadline.ps1") {
 		t.Errorf("release.yml が run_with_deadline.ps1 を段の子として直接起動しています")

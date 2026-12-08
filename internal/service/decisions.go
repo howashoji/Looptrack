@@ -94,13 +94,29 @@ type DecisionAnswerInput struct {
 // DecisionViaPrompt は AI の質問のツールで利用者が答え、hook が送った回答の経路。
 const DecisionViaPrompt = "prompt"
 
+// promptRecommendedMark は質問のツール（Claude Code の AskUserQuestion）が推奨の選択肢の label の末尾に付ける印。
+const promptRecommendedMark = " (Recommended)"
+
 // promptChoice は経路 prompt の回答の選択肢の番号。依頼の選択肢のどれかと文字列がそのまま一致したときだけ返す
-// （選択肢に無い答え・複数の選択は記録しない）。
+// （選択肢に無い答え・複数の選択は記録しない）。そのままでは一致せず、末尾が推奨の印（promptRecommendedMark）のときだけ、
+// 印を 1 つ外して同じく完全一致で見直す。AI は質問のツールの作法で推奨の選択肢に印を付けがちで、印の付いた label は
+// 利用者が選んだ選択肢そのものだから。外すのは大小も空白も印と同じ形だけで、印を含む選択肢の文字列はそのまま一致が先に当たる。
 func promptChoice(r store.DecisionRequest, option string) (int, bool) {
 	if option == "" {
 		return 0, false
 	}
-	for i, o := range r.Options {
+	if c, ok := exactChoice(r.Options, option); ok {
+		return c, true
+	}
+	if base, ok := strings.CutSuffix(option, promptRecommendedMark); ok && base != "" {
+		return exactChoice(r.Options, base)
+	}
+	return 0, false
+}
+
+// exactChoice は options のうち option と文字列がそのまま一致する選択肢の番号（1 始まり）。
+func exactChoice(options []string, option string) (int, bool) {
+	for i, o := range options {
 		if o == option {
 			return i + 1, true
 		}
@@ -446,6 +462,11 @@ func (s *Service) AnswerDecision(ctx context.Context, a Actor, in DecisionAnswer
 		// 依頼を出したセッションの質問への答えだけを受ける（別のセッションが同じトークンで送った答えは記録しない）
 		if r.RequesterSession == "" || r.RequesterSession != a.SessionID {
 			return nil, errm(Forbidden, "decision_prompt_session", i18n.M("service.err.decision.prompt_session", "id", r.ID))
+		}
+		// 答えの済んだ依頼・取り下げた依頼は、問いの形より先に閉じていると返す。形の拒否は書き出しを直して尋ね直すよう案内するので、
+		// 閉じた依頼に返すと AI に答えの済んだ承認を尋ね直させてしまう
+		if r.Event != nil {
+			return nil, decisionClosed(r)
 		}
 		// 依頼から作った形の問いへの答えだけを受ける（印を含むだけの別の問いの答えが、選択肢と同じ文字列でも記録されないように）
 		if !domain.DecisionPromptQuestionOK(in.Question, r.ID, r.Question) {

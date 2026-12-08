@@ -4,7 +4,7 @@ package cli
 // 項目の検査（種類・選択肢の数・推奨の番号・答えが無いときの扱い・期限・秘密）と権限・回答者の解決はサーバの service の 1 か所で、
 // ここでは行わない。回答は回答者の本人だけが、AI の質問のツール（hook が経路 prompt で送る）か Web の画面で行うので、
 // CLI は回答のコマンドを持たない。届け（回答と期限切れをセッションに渡す）も hook の経路なので持たない。
-// ask は、質問のツールで尋ねる手順（サーバの prompt_howto）を依頼の後ろに出す。答えを記録する hook（post-ask-decision-answer）が
+// ask は、質問のツールで尋ねる手順（サーバの prompt_howto）を 1 行目の直後に出す。答えを記録する hook（post-ask-decision-answer）が
 // 作業場所に配線されていなければ、質問のツールで答えても依頼は待ったままになるので、手順の代わりに Web の受信箱を案内する。
 //
 //   - ask は止めているイシューと問いを位置引数で、選択肢を --option の繰り返しで受ける。期限は --ttl（いまからの長さ）か
@@ -225,21 +225,22 @@ func cmdDecisionAsk(c *Ctx, v *Values) error {
 	if v.Bool("json") {
 		return c.printRawJSON(raw.Raw)
 	}
+	// 尋ね方の案内（問いの書き出しを含む）は 1 行目の直後に置く。出力を grep や head で絞っても書き出しが切れないように
 	c.Println(i18n.T(c.Lang, "cli.decision.asked", "id", res.Decision.ID, "answerer", orDash(res.Decision.Answerer)))
+	if h := c.decisionHowto(res.Decision.ID, strings.TrimSpace(res.PromptHowto)); h != "" {
+		c.Println(h)
+	}
+	c.Println("")
 	c.Println(i18n.T(c.Lang, "cli.decision.quote_note"))
 	c.Println("")
 	c.printDecision(res.Decision, c.decisionLoc())
-	if h := c.decisionHowto(res.Decision.ID, strings.TrimSpace(res.PromptHowto)); h != "" {
-		c.Println("")
-		c.Println(h)
-	}
 	return nil
 }
 
 // decisionPromptHook は質問のツールの答えを記録する hook の名前（core の配線。kitinit の coreWants）。
 const decisionPromptHook = "post-ask-decision-answer"
 
-// decisionHowto は依頼の後ろに出す案内。サーバの手順（howto）を基にし、答えを記録する hook が作業場所に配線されていなければ
+// decisionHowto は依頼を出した 1 行目の直後に出す案内。サーバの手順（howto）を基にし、答えを記録する hook が作業場所に配線されていなければ
 // 受信箱の案内に替える。サーバが受信箱の案内（プロンプトの答えを記録できない依頼）を返したときは、その文面を優先する。
 func (c *Ctx) decisionHowto(id int64, howto string) string {
 	if decisionPromptHookWired(c.Root) {

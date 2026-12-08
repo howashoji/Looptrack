@@ -2,6 +2,7 @@ package domain
 
 import (
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -199,6 +200,44 @@ func TestDecisionPromptMark(t *testing.T) {
 	} {
 		if id, ok := DecisionPromptMarkID(text); ok {
 			t.Errorf("%q から %d を読みました", text, id)
+		}
+	}
+}
+
+// 決まった形に近いが外れた問い: 先頭の印の後ろに ID の並びか括弧の注記を挟んでからコロンを置いたものから ID を読む。
+// 決まった形の問い・先頭の印に続けて文が始まる問い（ID を並べてもコロンの無いもの）・文の途中の印・印の無い問いは読まない
+// （読む側の対照を同じテストに置く）。
+func TestDecisionPromptNearMissIDs(t *testing.T) {
+	for text, want := range map[string][]int64{
+		"判断 #45（ABC-0123 p.1）: 通知メールの必須を外す設計を承認しますか":              {45},
+		"判断 #45 (ABC-0123): 承認しますか":                               {45},
+		"Decision #45 [plan]： approve?":                           {45},
+		"判断 #48・#49・#50（ABC-0123 p.5・0124 p.6）: 行き先を替える設計を承認しますか": {48, 49, 50},
+		"判断 #48、判断 #49: 承認しますか":                                   {48, 49},
+		"Decision #48, #49 and #50: approve?":                     {48, 49, 50},
+		"判断 #48 と #48: 承認しますか":                                    {48},
+	} {
+		if got := DecisionPromptNearMissIDs(text); !slices.Equal(got, want) {
+			t.Errorf("%q: %v（%v のはず）", text, got, want)
+		}
+	}
+	for _, text := range []string{
+		"判断 #45: 通知メールの必須を外す設計を承認しますか（ABC-0123）",
+		"判断 #11: 判断 #23 の件とは別です",
+		"判断 #23 も「承認する」で記録済みです。どのイシューを指していますか？",
+		"判断 #23 を取り下げますか",
+		"判断 #48 と #49 の違いは何ですか",
+		"判断 #48・#49 はどちらも承認済みです。次はどれに進みますか",
+		"Decision #48 and #49 were both approved. Which comes next?",
+		"判断 #48・#49・#50 の設計を承認しますか",
+		"判断 #45（p.1）の設計を承認しますか",
+		"Decision #23 was already answered. Which issue do you mean?",
+		"設計を承認しますか（判断 #23・#24）",
+		"どちらの案で進めますか",
+		"判断 #0（x）: 承認しますか",
+	} {
+		if got := DecisionPromptNearMissIDs(text); got != nil {
+			t.Errorf("%q から %v を読みました", text, got)
 		}
 	}
 }
