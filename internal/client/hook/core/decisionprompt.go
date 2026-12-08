@@ -9,6 +9,9 @@ package core
 //
 // どの依頼への答えかは、AI が問いの文の先頭に入れた印（「判断 #<ID>:」か「Decision #<ID>:」。domain.DecisionPromptMarkID）で決める。
 // 先頭に印の無い問い（文の途中に印が出てくるだけの問いを含む）には何も送らず、何も出さない。
+// 先頭の印の後ろで書き出しを崩した問い（括弧の注記の後のコロン・ID の並び。domain.DecisionPromptNearMissIDs）は、印の ID ごとに
+// 古いサーバへの送り直しをせずに送る。サーバは問いの形で拒んで正しい書き出しを返すので、記録しなかったことと書き出しを 1 行ずつ
+// 文脈に入れる（黙って見送ると、AI は記録されたかどうかを推し量って同じ承認を尋ね直す）。
 // 印のある問いは、問いの文と複数選択かどうかを答えに添えて送る。依頼から作った形の問いか・
 // 複数選択でないか・依頼を出したセッションか・回答者本人か・選択肢と同じ文字列かはサーバが決めるので、ここでは見ない。
 // 結果（記録できた・拒まれた）は 1 行ずつ文脈に入れる。拒まれた答えは記録されないので、AI が Web の受信箱へ案内できるようにする。
@@ -19,10 +22,12 @@ package core
 
 import (
 	"context"
+	"errors"
 	"sort"
 	"strings"
 	"time"
 
+	"github.com/howashoji/looptrack/internal/client/api"
 	"github.com/howashoji/looptrack/internal/client/cli"
 	"github.com/howashoji/looptrack/internal/client/session"
 	"github.com/howashoji/looptrack/internal/domain"
@@ -47,6 +52,8 @@ type promptAnswer struct {
 	Option      string
 	Question    string
 	MultiSelect bool
+	// NearMiss は書き出しを崩した問い（domain.DecisionPromptNearMissIDs）への答え
+	NearMiss bool
 }
 
 // promptAnswers は tool_response の answers から、印の付いた問いへの答えを問いの文の順に返す。
@@ -64,11 +71,16 @@ func promptAnswers(ev hookio.Event) []promptAnswer {
 	var out []promptAnswer
 	for _, q := range questions {
 		option, _ := answers[q].(string)
-		id, ok := domain.DecisionPromptMarkID(q)
-		if !ok || option == "" {
+		if option == "" {
 			continue
 		}
-		out = append(out, promptAnswer{ID: id, Option: option, Question: q, MultiSelect: multiSelect(ev, q)})
+		if id, ok := domain.DecisionPromptMarkID(q); ok {
+			out = append(out, promptAnswer{ID: id, Option: option, Question: q, MultiSelect: multiSelect(ev, q)})
+			continue
+		}
+		for _, id := range domain.DecisionPromptNearMissIDs(q) {
+			out = append(out, promptAnswer{ID: id, Option: option, Question: q, MultiSelect: multiSelect(ev, q), NearMiss: true})
+		}
 	}
 	return out
 }
@@ -123,8 +135,18 @@ func PostAskDecisionAnswer(ctx context.Context, c *Call, ev hookio.Event) (hooki
 	var lines []string
 	failed := false
 	for _, a := range answers {
-		if err := m.DecisionPromptAnswer(a.ID, a.Option, a.Question, a.MultiSelect); err != nil {
+		send := m.DecisionPromptAnswer
+		if a.NearMiss {
+			send = m.DecisionPromptCheck
+		}
+		if err := send(a.ID, a.Option, a.Question, a.MultiSelect); err != nil {
 			failed = true
+			// 問いの形で拒まれた答えは、受信箱へ回さずに正しい書き出し（サーバの理由に入る）で尋ね直してもらう
+			var ae *api.Error
+			if errors.As(err, &ae) && ae.Code == "decision_prompt_question" {
+				lines = append(lines, i18n.T(lang, "loop.decision_prompt.misformed", "id", a.ID, "reason", decisionPromptWhy(lang, err)))
+				continue
+			}
 			lines = append(lines, i18n.T(lang, "loop.decision_prompt.failed", "id", a.ID, "reason", decisionPromptWhy(lang, err)))
 			continue
 		}

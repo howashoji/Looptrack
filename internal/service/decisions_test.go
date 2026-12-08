@@ -395,6 +395,36 @@ func TestDecisionAnswerPrompt(t *testing.T) {
 	}
 }
 
+// 経路 prompt: 質問のツールが推奨の選択肢に付ける末尾の「 (Recommended)」は 1 つだけ外して照合する。印の形が違うもの
+// （大小・空白・全角の括弧・2 つ重ね）と、外しても選択肢に無いもの・複数の選択は拒む。対照として、印そのものを含む選択肢は
+// そのままの一致が先に当たる。
+func TestDecisionAnswerPromptRecommendedMark(t *testing.T) {
+	e := newDecisionEnv(t, decisionOn)
+	d := e.ask(inSession(e.editor, "sess-r"), e.askInput(e.issue.Item.ID))
+	for _, option := range []string{"案 B (recommended)", "案 B(Recommended)", "案 B  (Recommended)", "案 B（Recommended）",
+		"案 B (Recommended) (Recommended)", "案 C (Recommended)", "案 A, 案 B (Recommended)", " (Recommended)"} {
+		if _, err := e.answerPrompt(prompt(e.editor, "sess-r"), d.Request.ID, option); errKind(err) != Invalid || memErrCode(err) != "decision_prompt_option" {
+			t.Errorf("%q: %v（code %s）", option, err, memErrCode(err))
+		}
+	}
+	if a, err := e.answerPrompt(prompt(e.editor, "sess-r"), d.Request.ID, "案 B (Recommended)"); err != nil || a.Request.Event.Choice != 2 {
+		t.Fatalf("推奨の印の付いた答え: %+v %v", a, err)
+	}
+	// 答えの済んだ依頼には、問いの形が崩れていても尋ね直しの案内（decision_prompt_question）ではなく閉じていると返す
+	for _, q := range []string{domain.DecisionPromptMark(i18n.JA, d.Request.ID) + "（p.1）: どちらの案で進めますか", e.promptHead(d.Request.ID)} {
+		if _, err := e.answerPromptQ(prompt(e.editor, "sess-r"), d.Request.ID, "案 A", q, false); memErrCode(err) != "decision_closed" {
+			t.Errorf("答えの済んだ依頼への %q: %v（code %s）", q, err, memErrCode(err))
+		}
+	}
+
+	in := e.askInput(e.issue.Item.ID)
+	in.Options = []string{"Ship (Recommended)", "Ship"}
+	dm := e.ask(inSession(e.editor, "sess-r2"), in)
+	if a, err := e.answerPrompt(prompt(e.editor, "sess-r2"), dm.Request.ID, "Ship (Recommended)"); err != nil || a.Request.Event.Choice != 1 {
+		t.Fatalf("印を含む選択肢はそのままの一致が先: %+v %v", a, err)
+	}
+}
+
 // 経路 prompt の拒否の追加: ASCII の大小だけが違う答え・取り下げ済みの依頼への答え・viewer に下げられた回答者の答えは記録しない。
 // どれも同じテストの中で、同じ形の通る答え（大小の一致・取り下げていない依頼・下げる前の回答者）を対照に置く。
 func TestDecisionAnswerPromptMoreRejections(t *testing.T) {

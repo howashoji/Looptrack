@@ -1,7 +1,7 @@
 # 段の中身（pwsh のスクリプト）を別のプロセスで動かし、締切で子孫ごと止める（release.yml の Windows のジョブで使う）。
 # 段からは直接呼ばない。run_detached.ps1 が段と親子関係もハンドルの受け継ぎも切って起動する（-EnvFile・-CodeFile はそのための引数）。
 #
-#   pwsh -NoProfile -File deploy/release/run_detached.ps1 -Script <スクリプト> -Seconds 540 -OuterSeconds 570 -DiagDir <置き場> [-Logs '<ファイル>,<ファイル>']
+#   pwsh -NoProfile -File deploy/release/run_detached.ps1 -Script <スクリプト> -Seconds 270 -OuterSeconds 300 -DiagDir <置き場> [-Logs '<ファイル>,<ファイル>']
 #
 # 段の timeout-minutes だけに頼らないのは、Windows の runner が段を終えるのは段のプロセスが終わり、かつ段の標準出力の
 # パイプが閉じたときだから。段の pwsh が起こしたプロセス（インストーラや、インストーラが起こし直した Looptrack.exe）が

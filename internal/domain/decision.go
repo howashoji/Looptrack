@@ -2,6 +2,7 @@ package domain
 
 import (
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -241,4 +242,59 @@ func DecisionPromptMarkID(text string) (int64, bool) {
 		return 0, false
 	}
 	return id, true
+}
+
+// 決まった形に近いが外れた問いの形。先頭の印の後ろに、ID の並び（「・#49・#50」「, #49」）か括弧の注記（「（ABC-0123 p.1）」）か
+// その両方を挟んでから、コロンが来るもの（「判断 #45（ABC-0123 p.1）: …」「判断 #48・#49・#50（…）: …」）。AI が依頼に答えさせる
+// つもりで書き出しを崩した形なので、hook は回答として扱わずに、記録しなかったことと正しい書き出しを AI に返す。
+// コロンまでを求めるのは、先頭の印に続けて文が始まる問い（「判断 #23 も記録済みです」「判断 #48 と #49 の違いは何ですか」）を
+// 拾わないため。こうした問いは依頼への答えではなく、拾うと答えの済んだ依頼にまで尋ね直しを促してしまう。
+var (
+	decisionPromptMarkHeadRe = regexp.MustCompile(`^[\s\x{3000}]*(?i:判断|decision)[\s\x{3000}]*#(\d{1,18})`)
+	decisionPromptAnnotRe    = regexp.MustCompile(`^[\s\x{3000}]*[（(\[【][^）)\]】\n]*[）)\]】]`)
+	decisionPromptColonRe    = regexp.MustCompile(`^[\s\x{3000}]*[:：]`)
+	decisionPromptMoreIDRe   = regexp.MustCompile(`^[\s\x{3000}]*(?:[・、,，/／&＆]|と|(?i:and))[\s\x{3000}]*(?:(?i:判断|decision)[\s\x{3000}]*)?#(\d{1,18})`)
+)
+
+// DecisionPromptNearMissIDs は、先頭に印があるのに決まった形（decisionPromptHeadRe）でない問いのうち、依頼に答えさせるつもりで
+// 書き出しを崩した形（印の後ろに ID の並びか括弧の注記を挟んでからコロン）から、印の ID を並びの順に返す。
+// 決まった形の問いと、それ以外の問いは nil。
+func DecisionPromptNearMissIDs(text string) []int64 {
+	if decisionPromptHeadRe.MatchString(text) {
+		return nil
+	}
+	m := decisionPromptMarkHeadRe.FindStringSubmatchIndex(text)
+	if m == nil {
+		return nil
+	}
+	ids := []int64{}
+	add := func(s string) {
+		if id, err := strconv.ParseInt(s, 10, 64); err == nil && id > 0 && !slices.Contains(ids, id) {
+			ids = append(ids, id)
+		}
+	}
+	add(text[m[2]:m[3]])
+	rest := text[m[1]:]
+	more := false
+	for {
+		n := decisionPromptMoreIDRe.FindStringSubmatchIndex(rest)
+		if n == nil {
+			break
+		}
+		more = true
+		add(rest[n[2]:n[3]])
+		rest = rest[n[1]:]
+	}
+	annot := false
+	if n := decisionPromptAnnotRe.FindStringIndex(rest); n != nil {
+		annot = true
+		rest = rest[n[1]:]
+	}
+	if (!more && !annot) || !decisionPromptColonRe.MatchString(rest) {
+		return nil
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	return ids
 }

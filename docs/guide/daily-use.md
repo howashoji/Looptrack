@@ -392,11 +392,12 @@ Only the person who asked can withdraw a request.
 
 On Claude Code, the agent that made the request goes on to ask you with the question tool `AskUserQuestion`.
 The question starts with the request's mark, a colon and the first line of the request's question (for example `Decision #12: Which plan do we take?`; `判断 #12: …` in Japanese), followed by a summary of the design to approve, or the path to its document.
-The options are the same strings as the request's options.
+The options are the same strings as the request's options. A trailing " (Recommended)" on the recommended option is removed before matching.
 
 When you choose, the core hook `post-ask-decision-answer` records the answer on the server through the `prompt` route.
 `looptrack issue init` wires this hook into a Claude Code project even when the loop kit is not installed.
 It is recorded only from the same session that made the request, only for the answerer in person, and only when the choice matches one of the options exactly. An answer to a question that does not start that way, or to a multiple-choice question, is not recorded.
+When the question puts a note between the mark and the colon, or lists several IDs, the hook tells the agent that nothing was recorded and gives the right opening, and the agent asks again with it.
 The blocking issue gets the same `Decision:` comment as an answer from the inbox, with one line saying it was answered in the prompt.
 The approval stage of the gates passes on this answer too.
 

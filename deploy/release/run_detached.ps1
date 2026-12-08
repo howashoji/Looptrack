@@ -1,6 +1,6 @@
 # run_with_deadline.ps1 を段のプロセスから切り離して起動し、ログと終了コードのファイルを上限つきで見る（release.yml の Windows のジョブで使う）。
 #
-#   pwsh -NoProfile -File deploy/release/run_detached.ps1 -Script <スクリプト> -Seconds 540 -OuterSeconds 570 -DiagDir <置き場> [-Logs '<ファイル>,<ファイル>']
+#   pwsh -NoProfile -File deploy/release/run_detached.ps1 -Script <スクリプト> -Seconds 270 -OuterSeconds 300 -DiagDir <置き場> [-Logs '<ファイル>,<ファイル>']
 #
 # 標準ハンドルの受け継ぎを外すだけでは、ほかの受け継ぎで段のパイプを握られる形が残り、段の上限でも段が終わらない。
 # そこで WMI の Win32_Process Create で起動する。起動するのは WMI のプロバイダなので、段のプロセスとの間に
@@ -11,9 +11,9 @@
 #
 # 締切は 2 段ある。切り離した側は Seconds 秒で中身を止めて終わる。切り離した側が OuterSeconds 秒までに終わらないか
 # 終了コードを残さずに終わったら、こちらが一覧 → ログの写し → 木ごと止める の順で片付けて失敗で終える。
-# 3 つの時間は 540 < 570 < 600 の順で、間にそれぞれ 30 秒の余裕を置く。540 から 570 は切り離した側の後始末の時間で、
-# 570 から 600 はこちらの後始末の時間。こちらの最悪は 570 + 待ちの 1 回 2 秒 + 終了の待ち 5 秒 + WMI の一覧 2 回の 10 秒 +
-# 止めた後の 1 秒の 588 秒で、残りをログの写しに使う（段が取り消されても切り離した側は Seconds 秒で自分で終わる）。
+# release.yml では 3 つの時間を 270 < 300 < 360（段の上限 6 分）の順に置き、間に 30 秒以上の余裕を置く。270 から 300 は
+# 切り離した側の後始末の時間で、300 から 360 はこちらの後始末の時間。こちらの最悪は 300 + 待ちの 1 回 2 秒 + 終了の待ち 5 秒 +
+# WMI の一覧 2 回の 10 秒 + 止めた後の 1 秒の 318 秒で、残りをログの写しに使う（段が取り消されても切り離した側は Seconds 秒で自分で終わる）。
 param(
   [Parameter(Mandatory = $true)][string]$Script,
   [Parameter(Mandatory = $true)][int]$Seconds,

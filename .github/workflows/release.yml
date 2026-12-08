@@ -322,8 +322,12 @@ jobs:
     # そのあと同じ中身をインストーラに入れる（同じ実行ファイル）。ISCC は Windows でしか動かない
     needs: [meta, desktop-windows]
     runs-on: ${{ matrix.runner }}
-    # 段の上限の合計（5 + 5 + 10 + 10 分）より長くし、段の上限が先に効いて後ろのログの保存まで走るようにする
-    timeout-minutes: 40
+    # 段が上限で失敗すると後ろの段は飛ぶので、ジョブの上限は「いちばん長い段の上限（10 分）＋ほかの段のふだんの所要」を覆えば
+    # 段の上限が先に効き、後ろのログの保存まで走る。runner ごと応答しなくなった形では段の上限は効かず、ジョブの上限だけが効く。
+    # そのときに待つ時間を短くするため、合計ではなくこの足し算で決める（成功時の所要は全段で amd64 が約 1 分・arm64 が約 2 分）。
+    # 段の上限の合計（5 + 5 + 10 + 6 × 4 = 44 分）は超えるので、段が成功しながら上限近くまで遅くなる形が重なると、
+    # 段の上限より先にジョブが取り消される。そのときもどの段で止まったかは steps に残る
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
@@ -349,7 +353,7 @@ jobs:
         with:
           name: desktop-windows-${{ matrix.arch }}-${{ needs.meta.outputs.version }}
           path: zip
-      # 待ちを持つ段には段ごとの上限を付ける。段が止まってもジョブの上限（40 分）で取り消されずにその段が失敗し、
+      # 待ちを持つ段には段ごとの上限を付ける。段が止まってもジョブの上限（20 分）で取り消されずにその段が失敗し、
       # 後ろの「失敗したらインストーラのログを残す」（if: failure() || cancelled()）が走る。成功時の所要は全段で amd64 が約 1 分・arm64 が約 2 分
       - name: Inno Setup 7.1.0 を入れる（SHA-256 を照合して無人で）
         shell: pwsh
@@ -386,24 +390,60 @@ jobs:
         shell: bash
         timeout-minutes: 10
         run: bash deploy/release/desktop.sh windows-installer "$VERSION" "$ARCH" stage out
-      # 中身は installer_smoke.ps1 にあり、run_with_deadline.ps1 が別のプロセスで動かして締切（540 秒）で子孫ごと止める。
+      # 中身は installer_smoke.ps1 にあり、run_with_deadline.ps1 が別のプロセスで動かして締切（270 秒）で子孫ごと止める。
       # run_with_deadline.ps1 は run_detached.ps1 が WMI で起動するので、段のプロセスとは親子関係もハンドルの受け継ぎも無い。
-      # 段の側はログと終了コードのファイルを見るだけで、切り離した側が締切を過ぎても終わらなければ 570 秒で木ごと止める。
-      # 540・570・600 の間の 30 秒ずつは後始末の時間（足し算は run_detached.ps1 の冒頭）。中の Invoke-Bounded（各 120 秒）が
+      # 段の側はログと終了コードのファイルを見るだけで、切り離した側が締切を過ぎても終わらなければ 300 秒で木ごと止める。
+      # 270・300・360 の間は後始末の時間（足し算は run_detached.ps1 の冒頭）。中の Invoke-Bounded（各 120 秒）が
       # 先に一覧を出して throw できるよう、できるだけ長くとる
       # 段の pwsh で直接動かすと、インストーラが起こし直した Looptrack.exe のような親の終わったプロセスが段の標準出力を
-      # 握ったまま残ったときに、段の上限（10 分）でもジョブの上限でも runner が段を終えられない（ログも残らない）。
+      # 握ったまま残ったときに、段の上限でもジョブの上限でも runner が段を終えられない（ログも残らない）。
       # 締切に達したら待っていたプロセスの一覧とインストーラのログを出し、$RUNNER_TEMP/smoke-diag に写して失敗する。
-      # この形でも段が終わらずログが消えるなら、原因はパイプではなく runner か VM の側にある
-      - name: smoke test（導入 → 起動中の上書き → 無人の上書きでの起動し直し → アンインストール）
+      # 工程ごとに段を分けるのは、runner ごと応答しなくなってログが消えても、止まった工程が jobs API の steps に残るようにするため。
+      # 工程は前の工程が残した状態から始まるので、この順で並べる（installer_smoke.ps1 の $phases）
+      - name: smoke test（導入）
         shell: pwsh
-        timeout-minutes: 10
+        env:
+          SMOKE_PHASE: install
+        timeout-minutes: 6
         run: |
           $logs = @('install.log','update.log','update-fail.log') | ForEach-Object { Join-Path $env:RUNNER_TEMP $_ }
           pwsh -NoProfile -NonInteractive -File deploy/release/run_detached.ps1 `
-            -Script deploy/release/installer_smoke.ps1 -Seconds 540 -OuterSeconds 570 `
+            -Script deploy/release/installer_smoke.ps1 -Seconds 270 -OuterSeconds 300 `
             -DiagDir (Join-Path $env:RUNNER_TEMP 'smoke-diag') -Logs ($logs -join ',')
-          if ($LASTEXITCODE -ne 0) { throw "smoke test が $LASTEXITCODE で終わりました" }
+          if ($LASTEXITCODE -ne 0) { throw "smoke test（$env:SMOKE_PHASE）が $LASTEXITCODE で終わりました" }
+      - name: smoke test（起動中の上書き）
+        shell: pwsh
+        env:
+          SMOKE_PHASE: update
+        timeout-minutes: 6
+        run: |
+          $logs = @('install.log','update.log','update-fail.log') | ForEach-Object { Join-Path $env:RUNNER_TEMP $_ }
+          pwsh -NoProfile -NonInteractive -File deploy/release/run_detached.ps1 `
+            -Script deploy/release/installer_smoke.ps1 -Seconds 270 -OuterSeconds 300 `
+            -DiagDir (Join-Path $env:RUNNER_TEMP 'smoke-diag') -Logs ($logs -join ',')
+          if ($LASTEXITCODE -ne 0) { throw "smoke test（$env:SMOKE_PHASE）が $LASTEXITCODE で終わりました" }
+      - name: smoke test（無人の上書きでの起動し直し・成功と失敗の経路）
+        shell: pwsh
+        env:
+          SMOKE_PHASE: relaunch
+        timeout-minutes: 6
+        run: |
+          $logs = @('install.log','update.log','update-fail.log') | ForEach-Object { Join-Path $env:RUNNER_TEMP $_ }
+          pwsh -NoProfile -NonInteractive -File deploy/release/run_detached.ps1 `
+            -Script deploy/release/installer_smoke.ps1 -Seconds 270 -OuterSeconds 300 `
+            -DiagDir (Join-Path $env:RUNNER_TEMP 'smoke-diag') -Logs ($logs -join ',')
+          if ($LASTEXITCODE -ne 0) { throw "smoke test（$env:SMOKE_PHASE）が $LASTEXITCODE で終わりました" }
+      - name: smoke test（アンインストール）
+        shell: pwsh
+        env:
+          SMOKE_PHASE: uninstall
+        timeout-minutes: 6
+        run: |
+          $logs = @('install.log','update.log','update-fail.log') | ForEach-Object { Join-Path $env:RUNNER_TEMP $_ }
+          pwsh -NoProfile -NonInteractive -File deploy/release/run_detached.ps1 `
+            -Script deploy/release/installer_smoke.ps1 -Seconds 270 -OuterSeconds 300 `
+            -DiagDir (Join-Path $env:RUNNER_TEMP 'smoke-diag') -Logs ($logs -join ',')
+          if ($LASTEXITCODE -ne 0) { throw "smoke test（$env:SMOKE_PHASE）が $LASTEXITCODE で終わりました" }
       # 段の上限で打ち切られた段は failure、ジョブの取り消しのときは cancelled になる。どちらでもログを残す
       - name: 失敗したらインストーラのログを残す
         if: ${{ failure() || cancelled() }}

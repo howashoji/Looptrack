@@ -19,6 +19,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 Nothing yet.
 
+## [2.0.3] - 2026-12-08
+
+2.0.3 fixes how the answer to a decision request asked with the question tool is recorded. It becomes the Latest release on GitHub Releases and takes the `latest` tag on GHCR. No migrations were added after 2.0.2, so upgrading from 2.0.2 needs no extra steps.
+
+### Fixed
+
+- When the agent asks for a decision with the question tool and opens the question with the mark but not in the set form, the answer is no longer passed over in silence. A question that puts a note between the mark and the colon (`Decision #45 (p.1): …`), or lists several IDs (`Decision #48, #49 …`), now gets one line per ID in the agent's context: the answer was not recorded, and here is the opening to ask again with. Before, nothing was said, and the agent guessed and asked the same approval again. An answer to a request that is already answered or withdrawn is now refused as closed before the form of the question is checked, so the agent is not told to ask it again.
+- `looptrack decision ask` now prints the guidance on how to ask (with the opening of the question) right after its first line. Before, it came last, and an agent that cut the output short with `grep` or `head` never saw the opening.
+- An answer whose label ends with ` (Recommended)` is now recorded as the option without that mark. The question tool of Claude Code marks the recommended option this way, so the answer did not match the request's options and was dropped.
+
+---
+
+2.0.3 では質問のツールで尋ねた判断の依頼の答えを記録する扱いを直しました。GitHub Releases の Latest と GHCR の `latest` はこの版になります。マイグレーションは 2.0.2 から増えていません。2.0.2 から上げるときに追加の手順は要りません。
+
+### 修正
+
+- AI が質問のツールで判断の依頼を尋ねたとき、問いの先頭に印があっても決まった形でない問いの答えを黙って見送らなくなりました。印の後ろに注記を挟んだ問い（`判断 #45（p.1）: …`）と ID を並べた問い（`判断 #48・#49 …`）には、記録しなかったことと尋ね直す書き出しを ID ごとに 1 行ずつ AI に返します。これまでは何も出さず、AI が推し量って同じ承認を尋ね直していました。答えの済んだ依頼と取り下げた依頼への答えは、問いの形を見る前に閉じた依頼として拒みます。AI に尋ね直しを促さないためです。
+- `looptrack decision ask` は尋ね方の案内（問いの書き出しを含む）を 1 行目の直後に出します。これまでは末尾にあり、AI が出力を `grep` や `head` で絞ると書き出しが切れていました。
+- 選択肢の label の末尾に ` (Recommended)` が付いた答えを、印を外した選択肢として記録します。Claude Code の質問のツールは推奨の選択肢にこの印を付けるので、依頼の選択肢と一致せずに落ちていました。
+
 ## [2.0.2] - 2026-12-07
 
 2.0.2 changes the layout of the summary on the hub and renames the box "Your turn" to "Your work". It becomes the Latest release on GitHub Releases and takes the `latest` tag on GHCR. No migrations were added after 2.0.1, so upgrading from 2.0.1 needs no extra steps.
@@ -2298,7 +2318,8 @@ without the CLI.
 - **デスクトップ版のガイド: 「CLI なしで利用を始める」。** 初回の設定のフォームに何を入れるか。それと、トレイの接続の設定からチャットだけで AI エージェントをつなぐ方法。
 - 新しいガイド「更新」。デスクトップ版を更新するとき、何が自動で何が手作業かを説明します。
 
-[Unreleased]: https://github.com/howashoji/looptrack/compare/v2.0.2...HEAD
+[Unreleased]: https://github.com/howashoji/looptrack/compare/v2.0.3...HEAD
+[2.0.3]: https://github.com/howashoji/looptrack/compare/v2.0.2...v2.0.3
 [2.0.2]: https://github.com/howashoji/looptrack/compare/v2.0.1...v2.0.2
 [2.0.1]: https://github.com/howashoji/looptrack/compare/v2.0.0...v2.0.1
 [2.0.0]: https://github.com/howashoji/looptrack/compare/v2.0.0-rc.9...v2.0.0
