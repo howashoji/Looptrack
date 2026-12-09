@@ -36,10 +36,11 @@ var jaAllowed = []jaAllow{
 	{path: "internal/server/mcp.go", count: 2, reason: jaAIOnly, note: "MCP の instructions と prompt「review」の本文の日本語の正本（mcpInstructionsJA・reviewPromptText）。英語版は同じファイルの mcpInstructionsEN・reviewPromptTextEN で、接続の言語で選ぶ。DESIGN.md の本文と突き合わせるテストと、案内文の目印の検査（aiguide_marker_test の usageAttachGuides）が Go の定数を見るので、対訳表ではなく定数の組で持つ"},
 	{path: "internal/server/setup.go", count: 3, reason: jaAIOnly, note: "prompt「loop」（最小・/iterate）と「setup」の本文の日本語の正本（loopPromptText・loopIteratePromptText・setupPromptText）。英語版は同じファイルの …EN の定数で、接続の言語で選ぶ（promptText）。DESIGN.md の本文と突き合わせるテストが日本語の定数を見るので、対訳表ではなく定数の組で持つ。項目の並びの一致は TestPromptTextsHaveEnglishPairs が確かめる"},
 
-	// ── 生成ツール・開発用（配布物に入らない / 訳せない） ── 8 ファイル・合計 158 件
+	// ── 生成ツール・開発用（配布物に入らない / 訳せない） ── 9 ファイル・合計 179 件
 	{path: "internal/client/desktop/icon/gen/main.go", count: 2, reason: jaDevTool, note: "仮アイコンを作る開発用ツール（配布物に入らない）"},
 	{path: "internal/i18n/i18n.go", count: 1, reason: jaDevTool, note: "対訳表の埋め込みが壊れたときの panic（i18n 自身なので i18n.T を使えない）"},
-	{path: "internal/testutil/mysql.go", count: 3, reason: jaDevTool, note: "テスト用の補助（配布物に入らない）"},
+	{path: "internal/testutil/mysql.go", count: 9, reason: jaDevTool, note: "テスト用の補助（配布物に入らない）"},
+	{path: "internal/testutil/mysql_pool.go", count: 15, reason: jaDevTool, note: "テスト用の補助（配布物に入らない）"},
 	{path: "internal/tools/notice/main.go", count: 57, reason: jaDevTool, note: "NOTICE を作る開発用ツール（配布物に入らない）"},
 	{path: "internal/tools/transcriptfixture/main.go", count: 12, reason: jaDevTool, note: "会話記録から文字列の値を合成の値に置き換えたテスト材料を作る開発用ツール（配布物に入らない）"},
 	{path: "internal/tools/winversion/main.go", count: 35, reason: jaDevTool, note: "Windows の exe の版の情報を作って読み戻す、リリースのビルド用のツール（配布物に入らない）"},
@@ -54,5 +55,5 @@ var jaAllowed = []jaAllow{
 
 	// ── 未訳（i18n.T へ移す対象。ラチェットの残高。これが減っていくのが正しい方向） ── 0 ファイル・合計 0 件
 
-	// 合計 33 ファイル・319 件（うち未訳 0 件）
+	// 合計 34 ファイル・340 件（うち未訳 0 件）
 }

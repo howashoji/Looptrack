@@ -398,6 +398,7 @@ When you choose, the core hook `post-ask-decision-answer` records the answer on 
 `looptrack issue init` wires this hook into a Claude Code project even when the loop kit is not installed.
 It is recorded only from the same session that made the request, only for the answerer in person, and only when the choice matches one of the options exactly. An answer to a question that does not start that way, or to a multiple-choice question, is not recorded.
 When the question puts a note between the mark and the colon, or lists several IDs, the hook tells the agent that nothing was recorded and gives the right opening, and the agent asks again with it.
+The question is also checked before you see it. The core hook `pre-ask-decision-check` checks the question and its options against the server and stops one whose answer could not be recorded: a reworded question, an option the request does not have, or a request that is already answered. The agent fixes the question before asking, so you do not answer the same request twice.
 The blocking issue gets the same `Decision:` comment as an answer from the inbox, with one line saying it was answered in the prompt.
 The approval stage of the gates passes on this answer too.
 

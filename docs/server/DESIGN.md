@@ -724,6 +724,7 @@ setup の直後はプロジェクトが 0 件です。プロジェクトを作�
 | `POST /projects/{slug}/decisions/{id}/withdraw` | 取り下げ（`{note, machine_label}`・依頼者本人だけ・出来事があれば 409 `decision_closed`） | `decision withdraw`・MCP `decision_withdraw` |
 | `POST /projects/{slug}/decisions/{id}/answer` | 回答（`{choice, note, machine_label}`）。経路 web の回答者本人だけで、Bearer では 403 `decision_answer_web_only` | 受信箱の画面 |
 | `POST /projects/{slug}/decisions/{id}/prompt-answer` | 質問のツールで利用者が選んだ答え（`{option}`）。Bearer だけで、依頼を出したセッション・回答者本人・選択肢の文字列の一致のときだけ経路 `prompt` で記録する（§9-12「プロンプトでの回答」） | hook `post-ask-decision-answer` |
+| `POST /projects/{slug}/decisions/{id}/prompt-check` | 質問のツールの問いを利用者に見せる前に照合する（`{question, options, multi_select}`）。`prompt-answer` と同じ判定を通し、何も記録しない。`option` の欄は受けない（§9-12「プロンプトでの回答」） | hook `pre-ask-decision-check` |
 | `GET /projects/{slug}/matrix` | トレース表 + 警告 2 種 | `matrix` / `index` |
 | `GET /projects/{slug}/summary` | SessionStart 用（① 進行中・ready 上位 ② In Review と滞留 ③ 未応答のフィードバック の 3 層と、トークン情報の未付与の件数・§9-3-7） | `summary` |
 | `GET /activity?ids=&since=` | ID ごとの最終更新イベント時刻 | `activity` |
@@ -1058,6 +1059,7 @@ Claude Code に書くもの:
   - MCP の呼び出しの合鍵（PreToolUse `mcp__.*` の `issue-session-bind`・§6「セッションの見分け方」。`--no-session-bind` で外せます）
   - 会話記録の自動送信（Stop・SessionEnd の `transcript`・§9-8「hook」。2 つの鍵が切なら何もしません。`--no-transcript` で外せます）
   - 判断の依頼の答えの記録（PostToolUse `AskUserQuestion` の `post-ask-decision-answer`・§9-12「プロンプトでの回答」。loop の有無に関わらず書きます）
+  - 判断の依頼の問いを見せる前の照合（PreToolUse `AskUserQuestion` の `pre-ask-decision-check`・§9-12「プロンプトでの回答」。loop の有無に関わらず書きます）
 - コマンドのルートは `${CLAUDE_PROJECT_DIR:-$(git rev-parse --show-toplevel 2>/dev/null || pwd)}` にします。VS Code の Copilot や Copilot CLI もこの hooks を読みますが、`CLAUDE_PROJECT_DIR` を渡さないためです。hook は Claude Code 以外から起動されたと分かると何も出さずに exit 0 で終わります。
 - `permissions.allow` の `Bash(looptrack issue:*)`
 - **スクリプトは 1 つも置きません**。
@@ -4858,7 +4860,9 @@ MCP の `next`・`set_status` の添え書きも会話のセッション ID で�
 - 記録の `decision_request_events.via` は `prompt` です。止めているイシューの「判断:」のコメントには、経路を示す 1 行（`service.decision.comment.via_prompt`）が付きます。コメントとイシューの出来事の経路は要求どおり `api` で、出来事の `detail` に `decision_via: "prompt"` を残します。
 - 工程の段（§9-10）は `web` と `prompt` の回答を同じに数えます。`gates.enforce` のプロジェクトでもプロンプトの承認で承認の段が通ります。
 - hook は結果を 1 行で文脈に入れます。拒まれたときは利用者に Web の受信箱から答えてもらうよう AI に伝えます。問いの形で拒まれたとき（`decision_prompt_question`）だけは受信箱へ回さず、サーバが返した書き出しで尋ね直すよう伝えます。
-- Codex と Copilot には配線しません。`AskUserQuestion` に当たる質問のツールとその答えを受け取る PostToolUse を確かめていないからです。これらの AI では利用者が Web の受信箱から答えます。
+- 答えた後の照合だけではずれた問いに利用者が答えてから拒みます。利用者は直した問いにもう一度答えることになります。そこで core の hook `pre-ask-decision-check`（PreToolUse・matcher `AskUserQuestion`・Claude Code だけ）が、利用者に見せる前に同じ問いを照合します。選ぶ問いは `post-ask-decision-answer` と同じく先頭の印と書き出しの崩れです。送り先は `POST …/decisions/{id}/prompt-check`（`{question, options, multi_select}`）です。サーバは `prompt-answer` と同じ `service.AnswerDecision` を `CheckOnly` で通し記録の手前で返します。並べる選択肢の label は 1 つずつ `promptChoice` で照合し、依頼に無い label は 400 `decision_prompt_option` で拒みます。規則を hook に写さないのは答えた後の拒否と見せる前の拒否を食い違わせないためです。
+- `pre-ask-decision-check` が止める（`deny`）のは答えても記録できないとサーバが返したときだけです。対象は `decision_prompt_question`・`decision_prompt_option`・`decision_prompt_multi`・`decision_closed` で、理由には正しい書き出しが入ります。閉じた依頼を止めるのは尋ねても答えは記録されず利用者に答えの済んだ承認を尋ね直させるだけだからです。判定できないとき（サーバの設定が無い・届かない・経路の無い古いサーバの 404・別のセッションの依頼・依頼が無い・時間切れ）は止めません。答えた後の hook がこれまでどおり結果を知らせます。照合の経路は `option` の欄を受けません。経路の無い古いサーバへ回答の経路で送り直すこともしません。照合の要求が回答として記録される道を作らないためです。
+- Codex と Copilot にはどちらの hook も配線しません。`AskUserQuestion` に当たる質問のツールとその答えを受け取る PostToolUse を確かめていないからです。これらの AI では利用者が Web の受信箱から答えます。
 - CLI の `looptrack decision ask` は作業場所の `.claude/settings.json` と `.claude/settings.local.json` を調べます。見る場所は 2 つです。導入した作業ディレクトリと、それを含む git のルートを見ます。数えるのは PostToolUse の matcher が `AskUserQuestion` に当たるグループにある `looptrack hook post-ask-decision-answer` だけです。案内は依頼を出した 1 行目の直後に置きます。AI が出力を `grep` や `head` で絞っても書き出しが切れないようにするためです。どこにもこの hook の配線が無ければ、サーバの `prompt_howto` の代わりに i18n のキー `cli.decision.no_prompt_hook` の案内を出します。質問のツールでは尋ねず、Web の受信箱から答えてもらう案内です。サーバが受信箱の案内 `server.decision.prompt_howto_inbox` を返したときは、その文面をそのまま出します。MCP の `decision_ask` とサーバの文面は変えません。
 
 限界: hook は AI と同じアクセストークンで送ります。だから AI がトークンで `prompt-answer` を直接叩けば、利用者が答えていない回答を経路 `prompt` で作れます。

@@ -1339,13 +1339,17 @@ func TestSessionStartSlowPostKeepsInjection(t *testing.T) {
 		t.Fatalf("exit %d %s", code, msg)
 	}
 	dir := spoolDirForServer(t, a)
-	for i := 0; i < 6; i++ {
-		name := "1000-0000000" + strconv.Itoa(i) + ".json"
+	const spoolFiles = 12
+	for i := 0; i < spoolFiles; i++ {
+		name := fmt.Sprintf("1000-%08d.json", i)
 		if err := os.WriteFile(filepath.Join(dir, name), []byte(`{"op":"append","key":"s`+strconv.Itoa(i)+`","content":"## 退避`+strconv.Itoa(i)+`\n","at":"x"}`), 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
-	p.postDelay.Store(int64(1000 * time.Millisecond)) // 1 要求の待ち時間 memoryHookTimeout（1.5 秒）に余裕を残し、負荷で最初の 1 件まで打ち切られないようにする
+	// SessionStart の送信は持ち時間（3.5 秒）から最初の読み込みの時間を 2 回分引いた残りで打ち切る。
+	// 1 件 1.0 秒では、CI の全体実行の負荷で読み込みが遅いと最初の 1 件も入らなかった。1 件を短くして件数を増やし、
+	// 最初の 1 件は入りやすく、全件（12 × 0.35 = 4.2 秒）は持ち時間に必ず入らない形にする。
+	p.postDelay.Store(int64(350 * time.Millisecond))
 	s := a.sessionStart("sess-b")
 	p.postDelay.Store(0)
 	if !strings.Contains(s, "注入する本文") || !strings.Contains(s, "未送信の退避が") {
@@ -1354,7 +1358,7 @@ func TestSessionStartSlowPostKeepsInjection(t *testing.T) {
 	if m, _ := filepath.Glob(filepath.Join(dir, "*.sending")); len(m) != 0 {
 		t.Fatalf("送信中のまま残った: %v", m)
 	}
-	if m, _ := filepath.Glob(filepath.Join(dir, "*.json")); len(m) == 0 || len(m) == 6 {
+	if m, _ := filepath.Glob(filepath.Join(dir, "*.json")); len(m) == 0 || len(m) == spoolFiles {
 		t.Fatalf("残りの件数: %d", len(m))
 	}
 }
