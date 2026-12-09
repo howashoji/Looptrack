@@ -104,6 +104,9 @@ func coreWants(w wiring, o *Options) []want {
 		}
 		// 判断の依頼に質問のツール（AskUserQuestion）で答えた結果を、経路 prompt でサーバに送る。loop を入れないプロジェクトでも
 		// 答えを記録できるよう core に置く。相当する質問のツールの PostToolUse が無いので、ほかの AI には配線しない
+		// 同じ問いを利用者に見せる前に照合し、答えても記録できない問い（書き出しのずれ・依頼に無い選択肢・閉じた依頼）を止める。
+		// 答えた後の照合だけでは、利用者が同じ依頼に 2 回答えることになる
+		add("PreToolUse", "AskUserQuestion", "pre-ask-decision-check", "", 5)
 		add("PostToolUse", "AskUserQuestion", "post-ask-decision-answer", "", 5)
 	case "codex":
 		if !o.NoUsage {

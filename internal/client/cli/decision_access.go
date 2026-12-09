@@ -58,6 +58,24 @@ func (m *MemoryAccess) decisionPromptAnswer(id int64, option, question string, m
 	return err
 }
 
+// DecisionPromptPreCheck は質問のツールの問い（問いの文・並べる選択肢の label・複数選択か）を、利用者に見せる前に依頼 id と照合する。
+// サーバは経路 prompt の回答と同じ判定を通し、何も記録しない。経路の無い古いサーバでは timelineDo と同じく errTimelineUnsupported を返す
+// （照合の要求を回答の経路へ送り直すことはしない。送り直すと見せる前の問いの答えが記録されてしまう）。
+func (m *MemoryAccess) DecisionPromptPreCheck(id int64, question string, options []string, multiSelect bool) error {
+	path, err := m.ctx.ProjectPath("/decisions/" + strconv.FormatInt(id, 10) + "/prompt-check")
+	if err != nil {
+		return err
+	}
+	body := jsonorder.NewObject().Set("question", question)
+	if len(options) > 0 {
+		body.Set("options", options)
+	}
+	if multiSelect {
+		body.Set("multi_select", true)
+	}
+	return m.timelineDo(api.Request{Method: http.MethodPost, Path: path, Body: body}, nil)
+}
+
 // DecisionDeliver はこのセッションに未届の回答と期限切れを limit 件まで受け取る。サーバは届いた記録を先に付け、
 // この要求で記録できたものだけを返すので、受け取ったものは必ず文脈に入れる（2 度目は届かない）。
 // 経路の無い古いサーバでは timelineDo と同じく errTimelineUnsupported を返す（呼ぶ側は黙って飛ばす）。

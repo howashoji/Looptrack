@@ -36,9 +36,9 @@ var jaMDAllowed = []jaMDAllow{
 	{path: "kit/loop/rules/en/working-discipline.md", lines: 1, reason: jaJudge, note: "タスクモードの判定に使う語「確認して」の引用（判定はこの綴りで行う）"},
 	{path: "kit/loop/skills/session-handoff/en/SKILL.md", lines: 6, reason: jaJudge, note: "引き継ぎの本文から節を取り出す綴り（`> 要約:`・「現在地」）。訳すと日本語で書かれた引き継ぎを読めなくなる"},
 
-	// ── kit 自体の説明（//go:embed * が拾うが、kit.Names が配布から除く） ── 2 ファイル・合計 215 行
-	{path: "kit/README.ja.md", lines: 213, reason: jaDevTool, note: "kit の置き場の説明（何をどのプロジェクトへ配るか）。//go:embed * が実行ファイルに入れるが、配るのは core/ と loop/ の下だけ（kit.Names）なので導入先には出ない"},
+	// ── kit 自体の説明（//go:embed * が拾うが、kit.Names が配布から除く） ── 2 ファイル・合計 218 行
+	{path: "kit/README.ja.md", lines: 216, reason: jaDevTool, note: "kit の置き場の説明（何をどのプロジェクトへ配るか）。//go:embed * が実行ファイルに入れるが、配るのは core/ と loop/ の下だけ（kit.Names）なので導入先には出ない"},
 	{path: "kit/README.md", lines: 2, reason: jaDevTool, note: "同上。日本語版への案内の 1 行（日英 2 本立ての対の片方）と、判断の依頼の印の綴り「判断 #<ID>」の引用の 1 行（hook はこの綴りでも読む）"},
 
-	// 合計 16 ファイル・1355 行
+	// 合計 16 ファイル・1358 行
 }

@@ -308,6 +308,70 @@ func TestDecisionPromptAnswerREST(t *testing.T) {
 	}
 }
 
+// 経路 prompt の照合だけ（POST …/decisions/{id}/prompt-check）: 回答と同じ判定で問いと選択肢を照合し、何も記録しない。
+// 通す側（決まった書き出し・推奨の印の付いた label）と止める側（言い換えた問い・書き出しの崩れ・依頼に無い label・複数選択・
+// 閉じた依頼）を同じ依頼で並べる。別のセッションは回答と同じく decision_prompt_session（hook は止めずに通す）。
+func TestDecisionPromptCheckREST(t *testing.T) {
+	e := newEnv(t)
+	pr := decisionProject(t, e, "dpc", true)
+	ed := timelinePostMember(t, e, pr, "dpc-ed", "editor", "s1")
+	ed.json(http.StatusCreated, "POST", "/projects/dpc/issues", map[string]any{"title": "止められているイシュー"}, nil)
+	base := "/projects/dpc/decisions"
+	var one decisionOne
+	ed.json(http.StatusCreated, "POST", base, decisionAskBody("DPC-0001"), &one)
+	d := one.Decision
+	mark := "判断 #" + strconv.FormatInt(d.ID, 10)
+	head := mark + ": どちらの案で進めますか"
+	path := fmt.Sprintf("%s/%d/prompt-check", base, d.ID)
+	check := func(question string, options ...string) map[string]any {
+		return map[string]any{"question": question, "options": options}
+	}
+
+	var ok decisionOne
+	ed.json(http.StatusOK, "POST", path, check(head+"\n設計は docs/design/04.md です", "案 A (Recommended)", "案 B"), &ok)
+	if ok.Decision.State != "pending" || ok.Decision.Event != nil {
+		t.Errorf("照合だけで記録した: %+v", ok.Decision)
+	}
+	ed.json(http.StatusOK, "POST", path, map[string]any{"question": head}, nil) // 選択肢を送らない照合は問いの形だけを見る
+	for _, q := range []string{
+		mark + ": COM-3635 の設計を承認しますか",
+		mark + "（p.1）: どちらの案で進めますか",
+		mark + "・#999: どちらの案で進めますか",
+	} {
+		if code, _, b := ed.do("POST", path, check(q, "案 A", "案 B")); code != http.StatusBadRequest || errCode(b) != "decision_prompt_question" ||
+			!strings.Contains(string(b), head) {
+			t.Errorf("形の違う問い %q の照合: %d %s", q, code, b)
+		}
+	}
+	if code, _, b := ed.do("POST", path, check(head, "案 A", "承認する")); code != http.StatusBadRequest || errCode(b) != "decision_prompt_option" ||
+		!strings.Contains(string(b), "承認する") {
+		t.Errorf("依頼に無い label の照合: %d %s", code, b)
+	}
+	if code, _, b := ed.do("POST", path, map[string]any{"question": head, "multi_select": true}); code != http.StatusBadRequest ||
+		errCode(b) != "decision_prompt_multi" {
+		t.Errorf("複数選択の照合: %d %s", code, b)
+	}
+	other := e.apiAs(mustUser(t, e, "dpc-ed"))
+	other.header["X-Looptrack-Session"] = "s-other"
+	if code, _, b := other.do("POST", path, check(head, "案 A")); code != http.StatusForbidden || errCode(b) != "decision_prompt_session" {
+		t.Errorf("別のセッションの照合: %d %s", code, b)
+	}
+	// 回答の本文の欄（option）は照合の経路では受けない（照合の要求が回答として記録される道を作らない）
+	if code, _, b := ed.do("POST", path, map[string]any{"question": head, "option": "案 A"}); code != http.StatusBadRequest || errCode(b) != "invalid_json" {
+		t.Errorf("option の付いた照合: %d %s", code, b)
+	}
+	var still decisionOne
+	ed.json(http.StatusOK, "GET", fmt.Sprintf("%s/%d", base, d.ID), nil, &still)
+	if still.Decision.State != "pending" {
+		t.Fatalf("照合のあとの状態: %+v", still.Decision)
+	}
+
+	ed.json(http.StatusOK, "POST", fmt.Sprintf("%s/%d/prompt-answer", base, d.ID), map[string]any{"option": "案 B", "question": head}, nil)
+	if code, _, b := ed.do("POST", path, check(head, "案 A")); code != http.StatusConflict || errCode(b) != "decision_closed" {
+		t.Errorf("閉じた依頼の照合: %d %s", code, b)
+	}
+}
+
 // MCP の decision_ask で出した依頼に、hook と同じ口（REST の prompt-answer・会話のセッション ID）で答える通しの確かめ。
 // 合鍵（PreToolUse の hook が届けた会話のセッション ID）があれば依頼者のセッションが会話の ID になり、答えが記録される。
 // 合鍵が無いと依頼者のセッションは接続 ID の印つき（か空）になり、会話のセッション ID の答えは decision_prompt_session で拒まれる。

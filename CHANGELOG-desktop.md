@@ -19,6 +19,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 Nothing yet.
 
+## [2.0.4] - 2026-12-09
+
+2.0.4 checks a question that asks for a decision before your user sees it. It becomes the Latest release on GitHub Releases and takes the `latest` tag on GHCR. No migrations were added after 2.0.3, so upgrading from 2.0.3 needs no extra steps. The check works once both the server and the CLI are on this release, and each workspace gets the new hook when you run `looptrack issue init` again.
+
+### Fixed
+
+- A question that asks for a decision with the question tool is now checked before your user sees it. The new core hook `pre-ask-decision-check` (PreToolUse, Claude Code only) sends the question and its option labels to the new route `POST …/decisions/{id}/prompt-check`. The server judges them with the same rules as an answer on the `prompt` route and records nothing. A reworded question, a broken opening, an option the request does not have, a multiple-choice question, or a closed request is stopped, with the right opening as the reason. Before, the question was checked only after your user answered, so a mismatched question had to be answered twice. When the check cannot tell, for example with a server older than this release, the question is not stopped. `looptrack issue init` wires the hook; run it again in each workspace to add it.
+
+---
+
+2.0.4 では判断の依頼を尋ねる問いを利用者に見せる前に照合するようにしました。GitHub Releases の Latest と GHCR の `latest` はこの版になります。マイグレーションは 2.0.3 から増えていません。2.0.3 から上げるときに追加の手順は要りません。照合が効くのはサーバと CLI の両方をこの版にしてからです。各作業場所では `looptrack issue init` をやり直すと新しい hook が加わります。
+
+### 修正
+
+- 質問のツールで判断の依頼を尋ねる問いを利用者に見せる前に照合するようにしました。core の hook `pre-ask-decision-check`（PreToolUse・Claude Code だけ）を足しました。問いと選択肢の label を新しい経路 `POST …/decisions/{id}/prompt-check` に送ります。サーバは経路 `prompt` の回答と同じ規則で判定し何も記録しません。依頼を言い換えた問い・崩れた書き出し・依頼に無い選択肢・複数選択の問い・閉じた依頼は、正しい書き出しを理由にして止めます。これまでは利用者が答えた後にしか照合しなかったので、ずれた問いには 2 回答えることになっていました。この版より古いサーバのように判定できないときは止めません。hook は `looptrack issue init` が配線します。各作業場所でやり直すと加わります。
+
 ## [2.0.3] - 2026-12-08
 
 2.0.3 fixes how the answer to a decision request asked with the question tool is recorded. It becomes the Latest release on GitHub Releases and takes the `latest` tag on GHCR. No migrations were added after 2.0.2, so upgrading from 2.0.2 needs no extra steps.

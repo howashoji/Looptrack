@@ -26,7 +26,7 @@ var goCLIBuild struct {
 }
 
 func TestMain(m *testing.M) {
-	code := m.Run()
+	code := testutil.Run(m) // MySQL の使い捨ての DB をプロセスの中で使い回す（終わりに全部消す）
 	if goCLIBuild.dir != "" {
 		os.RemoveAll(goCLIBuild.dir)
 	}

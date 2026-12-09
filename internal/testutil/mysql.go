@@ -6,9 +6,11 @@ import (
 	"crypto/rand"
 	"database/sql"
 	"encoding/hex"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/go-sql-driver/mysql"
@@ -131,7 +133,21 @@ func sqliteDB(t testing.TB) (*sql.DB, string) {
 	return db, path
 }
 
+// migrated は使い捨ての MySQL の DB を、雛形（mysqlTemplate）の表と適用記録を写した状態で返す。
+// 全マイグレーションを毎回流すと 1 件あたり 2 秒前後かかり、DB を使うテストが数百件あるパッケージでは
+// 所要のほとんどを占める。雛形の定義から表を作れば 1 件あたり 1 秒前後になり、TestMain が Run を通した
+// パッケージでは使い終わった DB の行を消して使い回すので、さらに速い（mysql_pool.go）。
+// 雛形と Migrate の結果が同じ形であることは mysql_template_test.go が、使い回しで前のテストの行や設定が
+// 持ち越されないことは mysql_pool_test.go が確かめる。
+// Migrate そのものを確かめるテストは、この関数を通らずに自分で Migrate を呼ぶ。
 func migrated(t testing.TB) (*sql.DB, string, *mysql.Config) {
+	t.Helper()
+	return defaultPool.open(t)
+}
+
+// emptyMySQLDB は空の使い捨ての MySQL の DB を作り、接続・DB 名・その DB を指す設定を返す。
+// 後片付けは t.Cleanup で行う。
+func emptyMySQLDB(t testing.TB) (*sql.DB, string, *mysql.Config) {
 	t.Helper()
 	dsn := os.Getenv("LOOPTRACK_TEST_DSN")
 	if dsn == "" {
@@ -146,12 +162,8 @@ func migrated(t testing.TB) (*sql.DB, string, *mysql.Config) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { root.Close() })
-	b := make([]byte, 6)
-	if _, err := rand.Read(b); err != nil {
-		t.Fatal(err)
-	}
-	name := "im_test_" + hex.EncodeToString(b)
-	if _, err := root.Exec("CREATE DATABASE " + name + " CHARACTER SET utf8mb4 COLLATE utf8mb4_bin"); err != nil {
+	name, err := createMySQLDB(root, "im_test_")
+	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { root.Exec("DROP DATABASE " + name) })
@@ -162,10 +174,205 @@ func migrated(t testing.TB) (*sql.DB, string, *mysql.Config) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { db.Close() })
-	if _, err := store.Migrate(context.Background(), db, migrations.FS); err != nil {
-		t.Fatal(err)
-	}
 	return db, name, c
+}
+
+// createMySQLDB は prefix に乱数を付けた名前で空の DB を作り、その名前を返す。
+// 名前に乱数を入れるのは、同じ MySQL を使う並行するテストのプロセスどうしでぶつけないため。
+func createMySQLDB(root *sql.DB, prefix string) (string, error) {
+	b := make([]byte, 6)
+	if _, err := rand.Read(b); err != nil {
+		return "", err
+	}
+	name := prefix + hex.EncodeToString(b)
+	if _, err := root.Exec("CREATE DATABASE " + name + " CHARACTER SET utf8mb4 COLLATE utf8mb4_bin"); err != nil {
+		return "", err
+	}
+	return name, nil
+}
+
+// schemaTemplate は全マイグレーションを流した DB の表の定義と適用記録。
+type schemaTemplate struct {
+	tables        []string // SHOW CREATE TABLE の文（外部キーを含む）。CREATE TABLE … LIKE は外部キーを写さないので使わない
+	tableNames    []string
+	migrations    []migrationRow
+	shape         []string         // schemaShape から適用記録の行を除いたもの
+	autoIncrement map[string]int64 // AUTO_INCREMENT を持つ表ごとの次の値
+}
+
+// migrationsInsert は適用記録の行を target の表に入れる文と引数を返す。
+func (s *schemaTemplate) migrationsInsert(target string) (string, []any) {
+	var b strings.Builder
+	args := make([]any, 0, 3*len(s.migrations))
+	b.WriteString("INSERT INTO " + target + " (version, name, applied_at) VALUES ")
+	for i, r := range s.migrations {
+		if i > 0 {
+			b.WriteString(", ")
+		}
+		b.WriteString("(?, ?, ?)")
+		args = append(args, r.version, r.name, r.appliedAt)
+	}
+	return b.String(), args
+}
+
+type migrationRow struct {
+	version   int64
+	name      string
+	appliedAt string
+}
+
+var (
+	templateOnce sync.Once
+	templateVal  *schemaTemplate
+	templateErr  error
+)
+
+// mysqlTemplate はプロセスごとに 1 回だけ雛形を作って返す。
+// 雛形の DB は定義を読み終えたらすぐ消すので、プロセスが終わっても残らない（途中で殺されたときだけ
+// im_test_tmpl_ で始まる DB が残り、ほかの使い捨ての DB と同じ手順で消せる）。
+func mysqlTemplate(c *mysql.Config) (*schemaTemplate, error) {
+	templateOnce.Do(func() { templateVal, templateErr = buildMySQLTemplate(c) })
+	return templateVal, templateErr
+}
+
+func buildMySQLTemplate(c *mysql.Config) (_ *schemaTemplate, err error) {
+	ctx := context.Background()
+	rc := c.Clone()
+	rc.DBName = ""
+	root, err := sql.Open("mysql", rc.FormatDSN())
+	if err != nil {
+		return nil, err
+	}
+	defer root.Close()
+	name, err := createMySQLDB(root, "im_test_tmpl_")
+	if err != nil {
+		return nil, err
+	}
+	defer func() {
+		if _, derr := root.Exec("DROP DATABASE " + name); derr != nil && err == nil {
+			err = derr
+		}
+	}()
+	tc := c.Clone()
+	tc.DBName = name
+	tc.Params = map[string]string{}
+	for k, v := range c.Params {
+		tc.Params[k] = v
+	}
+	tc.Params["information_schema_stats_expiry"] = "0" // AUTO_INCREMENT をキャッシュでなく実物で読む
+	db, err := sql.Open("mysql", tc.FormatDSN())
+	if err != nil {
+		return nil, err
+	}
+	defer db.Close()
+	if _, err := store.Migrate(ctx, db, migrations.FS); err != nil {
+		return nil, fmt.Errorf("雛形の DB へのマイグレーション: %w", err)
+	}
+
+	// 表の定義しか写さないので、表のほかの物（ビュー・トリガ・ルーチン・イベント）があれば黙って欠けないように止める。
+	var others int
+	if err := db.QueryRowContext(ctx, `SELECT
+  (SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_TYPE <> 'BASE TABLE') +
+  (SELECT COUNT(*) FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA = DATABASE()) +
+  (SELECT COUNT(*) FROM information_schema.ROUTINES WHERE ROUTINE_SCHEMA = DATABASE()) +
+  (SELECT COUNT(*) FROM information_schema.EVENTS WHERE EVENT_SCHEMA = DATABASE())`).Scan(&others); err != nil {
+		return nil, err
+	}
+	if others != 0 {
+		return nil, fmt.Errorf("雛形の DB に表のほかの物（ビュー・トリガ・ルーチン・イベント）が %d 個ある。testutil の雛形はそれを写さないので、写す処理を足すこと", others)
+	}
+
+	rows, err := db.QueryContext(ctx, "SELECT TABLE_NAME FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() ORDER BY TABLE_NAME")
+	if err != nil {
+		return nil, err
+	}
+	var names []string
+	for rows.Next() {
+		var n string
+		if err := rows.Scan(&n); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		names = append(names, n)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	tmpl := &schemaTemplate{}
+	for _, n := range names {
+		var tn, stmt string
+		if err := db.QueryRowContext(ctx, "SHOW CREATE TABLE `"+n+"`").Scan(&tn, &stmt); err != nil {
+			return nil, err
+		}
+		tmpl.tables = append(tmpl.tables, stmt)
+		tmpl.tableNames = append(tmpl.tableNames, n)
+		if n == "schema_migrations" {
+			continue
+		}
+		// 写すのは適用記録の行だけなので、マイグレーションがほかの表に行を入れたら止める。
+		var has bool
+		if err := db.QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM `"+n+"`)").Scan(&has); err != nil {
+			return nil, err
+		}
+		if has {
+			return nil, fmt.Errorf("マイグレーションの後の表 %s に行がある。testutil の雛形は schema_migrations の行しか写さないので、写す処理を足すこと", n)
+		}
+	}
+	mrows, err := db.QueryContext(ctx, "SELECT version, name, CAST(applied_at AS CHAR) FROM schema_migrations ORDER BY version")
+	if err != nil {
+		return nil, err
+	}
+	defer mrows.Close()
+	for mrows.Next() {
+		var r migrationRow
+		if err := mrows.Scan(&r.version, &r.name, &r.appliedAt); err != nil {
+			return nil, err
+		}
+		tmpl.migrations = append(tmpl.migrations, r)
+	}
+	if err := mrows.Err(); err != nil {
+		return nil, err
+	}
+	if len(tmpl.migrations) == 0 {
+		return nil, fmt.Errorf("雛形の DB の schema_migrations が空")
+	}
+	shape, err := schemaShape(ctx, db, name)
+	if err != nil {
+		return nil, err
+	}
+	tmpl.shape = withoutMigrations(shape)
+	if tmpl.autoIncrement, err = autoIncrements(ctx, db, name); err != nil {
+		return nil, err
+	}
+	return tmpl, nil
+}
+
+// apply は c の指す空の DB に雛形の表を作り、適用記録の行を写す。
+// 外部キーが先に作られていない表を指すことがあるので、作る間だけ foreign_key_checks を切った専用の接続を使う
+// （接続ごとの設定なので、テストが使う接続には残らない）。
+func (s *schemaTemplate) apply(c *mysql.Config) error {
+	ac := c.Clone()
+	ac.Params = map[string]string{}
+	for k, v := range c.Params {
+		ac.Params[k] = v
+	}
+	ac.Params["foreign_key_checks"] = "0"
+	db, err := sql.Open("mysql", ac.FormatDSN())
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+	for _, stmt := range s.tables {
+		if _, err := db.Exec(stmt); err != nil {
+			return fmt.Errorf("雛形の表を作る: %w", err)
+		}
+	}
+	q, args := s.migrationsInsert("schema_migrations")
+	if _, err := db.Exec(q, args...); err != nil {
+		return fmt.Errorf("雛形の適用記録を写す: %w", err)
+	}
+	return nil
 }
 
 // SQLiteDB は使い捨ての SQLite の DB をマイグレーション済みで返す（Dialect によらない）。

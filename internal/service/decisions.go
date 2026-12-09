@@ -86,7 +86,12 @@ type DecisionAnswerInput struct {
 	// Question は経路 prompt で利用者に示した問いの文（domain.DecisionPromptQuestionOK の形のときだけ回答として扱う）
 	Question string
 	// MultiSelect は経路 prompt の問いが複数選択だったか（判断の依頼は単一の選択なので、複数選択の答えは記録しない）
-	MultiSelect  bool
+	MultiSelect bool
+	// CheckOnly は経路 prompt の問いを、利用者に見せる前に照合するだけの要求（記録しない）。Option は見ず、
+	// 代わりに Options（質問のツールに並べる選択肢の label）を 1 つずつ promptChoice で照合する。
+	// 照合は回答と同じこの関数の判定を通すので、答えた後の拒否と見せる前の拒否が食い違わない
+	CheckOnly    bool
+	Options      []string
 	Note         string
 	MachineLabel string
 }
@@ -420,12 +425,15 @@ func (s *Service) AnswerDecision(ctx context.Context, a Actor, in DecisionAnswer
 	if a.Via != "web" && !prompt {
 		return nil, errm(Forbidden, "decision_answer_web_only", i18n.M("service.err.decision.answer_web_only"))
 	}
+	if in.CheckOnly && !prompt {
+		return nil, errm(Invalid, "invalid_argument", i18n.M("service.err.decision.answer_web_only"))
+	}
 	if prompt {
 		in.Choice = 0
 		if strings.TrimSpace(a.SessionID) == "" {
 			return nil, errm(Forbidden, "decision_prompt_session", i18n.M("service.err.decision.prompt_no_session"))
 		}
-		if in.Option == "" {
+		if in.Option == "" && !in.CheckOnly {
 			return nil, errm(Invalid, "decision_prompt_option", i18n.M("service.err.decision.prompt_option_empty"))
 		}
 		// 複数選択の答えは label をカンマでつなぐので、選択肢の文字列に「A, B」があると一致しうる。単一の選択の問いだけを受ける
@@ -472,6 +480,18 @@ func (s *Service) AnswerDecision(ctx context.Context, a Actor, in DecisionAnswer
 		if !domain.DecisionPromptQuestionOK(in.Question, r.ID, r.Question) {
 			return nil, errm(Invalid, "decision_prompt_question", i18n.M("service.err.decision.prompt_question", "id", r.ID,
 				"head", domain.DecisionPromptHead(a.Lang, r.ID, r.Question)))
+		}
+		if in.CheckOnly {
+			// 並べる選択肢の label は、どれを選ばれても記録できる文字列でなければならない（質問のツールが足す「その他」の自由記述は
+			// label に入らないので見ない）
+			for _, o := range in.Options {
+				if _, ok := promptChoice(r, o); !ok {
+					return nil, errm(Invalid, "decision_prompt_option", i18n.M("service.err.decision.prompt_option_label", "id", r.ID,
+						"label", o, "options", strings.Join(r.Options, " / ")))
+				}
+			}
+			d := s.decisionOf(r)
+			return &d, nil
 		}
 		c, ok := promptChoice(r, in.Option)
 		if !ok {
