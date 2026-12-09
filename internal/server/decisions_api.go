@@ -307,6 +307,40 @@ func (s *Server) apiPromptAnswerDecision(w http.ResponseWriter, r *http.Request)
 	writeJSON(w, http.StatusOK, map[string]any{"decision": toDecisionJSON(*d)})
 }
 
+// decisionPromptCheckRequest は経路 prompt の問いを利用者に見せる前に照合する要求の本文（options は質問のツールに並べる選択肢の label）。
+type decisionPromptCheckRequest struct {
+	Question     string   `json:"question"`
+	Options      []string `json:"options,omitempty"`
+	MultiSelect  bool     `json:"multi_select,omitempty"`
+	MachineLabel string   `json:"machine_label,omitempty"`
+}
+
+// apiPromptCheckDecision は POST /projects/{slug}/decisions/{id}/prompt-check。経路 prompt の回答と同じ判定（service.AnswerDecision の
+// CheckOnly）で問いと選択肢を照合し、何も記録しない。PreToolUse の hook が、ずれた問いを利用者に見せる前に止めるために使う。
+func (s *Server) apiPromptCheckDecision(w http.ResponseWriter, r *http.Request) {
+	if p := principalFrom(r.Context()); p == nil || p.Via != "api" {
+		writeError(w, http.StatusForbidden, "decision_prompt_token_only", i18n.T(reqLang(r), "server.api.err.decision_prompt_token_only"))
+		return
+	}
+	id, ok := decisionID(w, r)
+	if !ok {
+		return
+	}
+	var req decisionPromptCheckRequest
+	if !decodeJSON(w, r, &req) {
+		return
+	}
+	a := actor(r)
+	a.Via = service.DecisionViaPrompt
+	d, err := s.svc.AnswerDecision(r.Context(), a, service.DecisionAnswerInput{Project: r.PathValue("slug"), ID: id, CheckOnly: true,
+		Options: req.Options, Question: req.Question, MultiSelect: req.MultiSelect, MachineLabel: req.MachineLabel})
+	if err != nil {
+		s.serviceError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"decision": toDecisionJSON(*d)})
+}
+
 // decisionPromptHowto は依頼を出した AI への案内。質問のツールの問いを決まった書き出し（印・コロン・依頼の問いの 1 行目）で始め、
 // 承認する中身を問いに含めて尋ねる手順（文面は lang）。プロンプトの答えを記録できない依頼（service.DecisionPromptAnswerable）には、
 // 記録できない理由と Web の受信箱から答えてもらう案内を返す。

@@ -369,6 +369,7 @@ func (s *Server) routes() {
 	api.HandleFunc("POST "+b+"/api/v1/projects/{slug}/decisions/{id}/withdraw", s.apiWithdrawDecision)
 	api.HandleFunc("POST "+b+"/api/v1/projects/{slug}/decisions/{id}/answer", s.apiAnswerDecision)
 	api.HandleFunc("POST "+b+"/api/v1/projects/{slug}/decisions/{id}/prompt-answer", s.apiPromptAnswerDecision)
+	api.HandleFunc("POST "+b+"/api/v1/projects/{slug}/decisions/{id}/prompt-check", s.apiPromptCheckDecision)
 	api.HandleFunc("GET "+b+"/api/v1/projects/{slug}/stages", s.apiProjectStages)    // In Progress のイシューの工程の段階（stages_api.go）
 	api.HandleFunc("POST "+b+"/api/v1/projects/{slug}/vcs/facts", s.apiPostVCSFacts) // PR・CI・マージの事実の取り込み（vcs_api.go）
 	// 在席（検査と判定は service の presence.go。presence_api.go）
