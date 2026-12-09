@@ -21,6 +21,9 @@
 //                         版の付かないパスは latest/ の同じパスへ転送する
 //   THIRD-PARTY-NOTICES.txt  配る JS と CSS に入った npm の包みのライセンスの全文（各版のフッタからリンクする）
 //   social-preview.png・icon.png  全版で共有する画像（site/brand/ から写す。先頭のページ・og:image・ヘッダが指す）
+//   versions.json         版の一覧と最新の版。各版の版を選ぶ欄が実行時に読む（一覧は各版に焼き込まない）
+//
+// 環境変数 SITE_REUSE_DIR に置き場を渡すと、前の run の生成物のうち入力が同じ版は作り直さずに写す（site/lib/reuse.mjs）。
 import { spawn } from 'node:child_process'
 import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
@@ -29,6 +32,7 @@ import { collectNotices, expandWithDependencies, packageRootOf, packagesBundledI
 import { VERSION_TAG_RE, loadOverrides, parseVersion, siteDir, sortNewestFirst } from './lib/versions.mjs'
 import { BRAND_FILES, DESCRIPTION, SITE_ORIGIN, brandDir, openGraphTags } from './lib/brand.mjs'
 import { redirectScript } from './lib/lang.mjs'
+import { prune, remember, reusable, toolFingerprint } from './lib/reuse.mjs'
 
 function fail(msg) {
   console.error(`build.mjs: ${msg}`)
@@ -243,6 +247,8 @@ for (const f of BRAND_FILES) {
 fs.mkdirSync(path.join(siteDir, '.work'), { recursive: true })
 const work = fs.realpathSync(fs.mkdtempSync(path.join(siteDir, '.work', 'build-')))
 const started = Date.now()
+const reuseDir = process.env.SITE_REUSE_DIR ? path.resolve(process.env.SITE_REUSE_DIR) : null
+const tool = toolFingerprint(siteDir, { siteBase })
 // 全部の版の束に入った npm の包みの置き場（site/ からの相対）。
 const packageRoots = new Set()
 // 束に入った包みの dist に、さらに束ねて入っていた包み（出どころの注記と site/bundled-inside.json から拾う）。
@@ -250,8 +256,23 @@ const bundledInside = new Set()
 try {
   fs.mkdirSync(out, { recursive: true })
   console.log(`サイトの土台: ${siteBase}  最新の版: ${latest}  版の数: ${versions.length}`)
+  if (reuseDir) {
+    fs.mkdirSync(reuseDir, { recursive: true })
+    const removed = prune(reuseDir, versions.map((e) => e.version))
+    console.log(`使い回しの置き場: ${reuseDir}  道具の指紋: ${tool.slice(0, 12)}  一覧から消えて捨てた版: ${removed.length ? removed.join('・') : 'なし'}`)
+  }
+  let reused = 0
   for (const { version, ref, overridden, resolved: r } of versions) {
     const t0 = Date.now()
+    const stamp = reusable(reuseDir, { version, sha: r.sha, tool })
+    if (stamp) {
+      fs.cpSync(path.join(reuseDir, version, 'site'), path.join(out, version), { recursive: true })
+      for (const root of stamp.packageRoots) packageRoots.add(root)
+      for (const inner of stamp.bundledInside) bundledInside.add(inner)
+      reused++
+      console.log(`== ${version}: ${r.name} (${r.kind}${overridden ? '・versions.json の上書き' : ''}) ${r.sha} の前の生成物を使い回す（${((Date.now() - t0) / 1000).toFixed(1)} 秒）`)
+      continue
+    }
     const src = path.join(work, version, 'src')
     fs.mkdirSync(src, { recursive: true })
     await extractGuide(r.sha, src)
@@ -265,22 +286,27 @@ try {
         SITE_BASE: siteBase,
         SITE_VERSION: version,
         SITE_REF: ref,
-        SITE_VERSIONS: JSON.stringify(versions.map((e) => e.version)),
         SITE_SRC: guide,
         SITE_OUT: path.join(out, version),
         SITE_CACHE: path.join(work, version, 'cache'),
         SITE_MODULES: path.join(work, version, 'modules.json'),
       },
     })
+    const roots = new Set()
+    const inside = new Set()
     for (const id of JSON.parse(fs.readFileSync(path.join(work, version, 'modules.json'), 'utf8'))) {
       const root = packageRootOf(id, { siteDir, work })
       if (!root) continue
-      packageRoots.add(root)
+      roots.add(root)
       const file = id.replace(/^\0/, '').replace(/[?#].*$/, '')
       if (file.includes('/node_modules/') && fs.existsSync(file)) {
-        for (const inner of packagesBundledInside(file, root, siteDir)) bundledInside.add(inner)
+        for (const inner of packagesBundledInside(file, root, siteDir)) inside.add(inner)
       }
     }
+    for (const root of roots) packageRoots.add(root)
+    for (const inner of inside) bundledInside.add(inner)
+    // 作った直後に置き場へ残す。後の版で止まっても、ここまでの版は次の run で使い回せる。
+    remember(reuseDir, { version, sha: r.sha, tool, outDir: path.join(out, version), packageRoots: roots, bundledInside: inside })
     console.log(`== ${version}: ${((Date.now() - t0) / 1000).toFixed(1)} 秒`)
   }
 
@@ -294,6 +320,7 @@ try {
   }
   fs.writeFileSync(path.join(out, 'index.html'), redirectPage(`${siteBase}latest/`))
   fs.writeFileSync(path.join(out, '404.html'), notFoundPage())
+  fs.writeFileSync(path.join(out, 'versions.json'), JSON.stringify({ versions: versions.map((e) => e.version), latest }) + '\n')
   for (const f of BRAND_FILES) fs.copyFileSync(path.join(brandDir, f), path.join(out, f))
   for (const inner of packagesFromBundleList(packageRoots, siteDir)) bundledInside.add(inner)
   const direct = new Set([...packageRoots, ...bundledInside])
@@ -306,7 +333,7 @@ try {
   const kinds = {}
   for (const e of notices) kinds[e.kind] = (kinds[e.kind] || 0) + 1
   console.log(`ライセンスの表示: ${notices.length} 個の包み  ${Object.entries(kinds).map(([k, n]) => `${k} ${n}`).join('・')}`)
-  console.log(`全体: ${((Date.now() - started) / 1000).toFixed(1)} 秒  出力先: ${out}`)
+  console.log(`全体: ${((Date.now() - started) / 1000).toFixed(1)} 秒  作った版: ${versions.length - reused}  使い回した版: ${reused}  出力先: ${out}`)
 } finally {
   fs.rmSync(work, { recursive: true, force: true })
 }
