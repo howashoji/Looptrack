@@ -508,6 +508,10 @@ While you are working on an issue whose flow type requires an approval stage, th
 It reads `gate_pending` on the items of `in_progress` in the summary. Once the approval is in, the hook fetches a copy older than 30 seconds again before letting the edit through.
 The hook is an early warning; the final word is the server's gate on Done.
 
+With two or more issues in progress, the hook judges only by the issues whose ID appears in the branch name of the worktree that holds the file.
+When you hand work to an AI agent in a worktree, put the issue ID in the branch name (e.g. `fix/ABC-0123-...`).
+If the branch name narrows nothing, the edit is stopped when all of them wait for approval, and you are asked to confirm when only some do.
+
 Some forms are not stopped. These are the ones known:
 
 - writes through Bash (redirection, `sed -i`, `cp` and the like)

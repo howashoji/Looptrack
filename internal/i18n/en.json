@@ -932,6 +932,7 @@
   "domain.rules.gate_step.commit": "{stage}: commit from the session that put {id} In Progress (the loop kit's hook sends it to the timeline)",
   "domain.rules.gate_step.green": "{stage}: attach the evidence to a passing record ({command})",
   "domain.rules.gate_step.vcs": "{stage}: read the PR, CI and merge facts again and send them ({command})",
+  "loop.gate.ask.ambiguous": "[change scope] The branch name of the worktree does not tell which issue {path} is edited for. Of the issues in progress ({ids}), {pending} wait for a human approval. If this edit is for an issue that waits for approval, do not allow it; get the approval through a decision request first. If it is for another issue, allow it. Put the issue ID in the branch name (e.g. fix/ABC-0123-...) and the guard judges by that issue alone.",
   "loop.gate.deny.approval": "{id} is gated by flow type {flow} and needs a human approval for the stage {stage}; edits before the approval are stopped ({path}). Get the approval through a decision request, then edit: looptrack decision ask {id} \"...\" --kind approval --stage {stage} --approve-choice 1 --option \"Approve\" --option \"Send back\" --recommended 1 --on-timeout wait",
   "domain.rules.verify_required_on_close.create": "You cannot create an issue that has verify commands with status \"{status}\" (there is no verify record). Create it as Todo, run {command}, then close it.",
   "domain.rules.verify_required_on_close.failed": "{failed} of the commands failed in the last verify of {id}. Fix them, run this, then close it: {command}",

@@ -3,7 +3,10 @@ package loop
 // pre-tool-scope-guard の変更範囲の確認: このセッションが着手中のイシューの本文の「## 変更範囲」節（next と summary の
 // change_scope）を手元の写し（hookstate）で読み、範囲の外のファイルを Edit・Write で編集する前に利用者に確認する（ask）。
 //
-//   - 着手中のどれか 1 件の「触らない」に当たれば確認する（別のイシューの「触る」に当たっていても確認する）
+//   - 判定の対象は着手中のイシューのうち、ファイルが入っている作業ツリーのブランチ名に ID があるもの（scopeCandidates）。
+//     ブランチ名に着手中の ID が無ければ着手中の全件を対象にする。サブエージェントの hook はセッション ID が親と同じで、
+//     写しには親の着手中のイシューが並ぶので、worktree の担当をブランチのイシューだけで判定するため
+//   - 対象のどれか 1 件の「触らない」に当たれば確認する（別のイシューの「触る」に当たっていても確認する）
 //   - それ以外は、どれかの「触る」に当たるか、「触る」が空のイシューがあれば通す。どれにも当たらなければ確認する
 //   - 着手中が 0 件か、節の無いイシューが 1 件でもあれば何も確認しない（範囲を決めていない作業を止めない）
 //   - 写しが古い（無い・着手中のものか本文が変わった印より古い・書いてから hookstate.ScopeMaxAge より経った）ときは summary を取り直す。取り直しに失敗したら時刻を残し、
@@ -60,10 +63,14 @@ func changeScopeVerdict(ctx context.Context, ev hookio.Event, e *Env, r, p strin
 	if !have || len(sc.Issues) == 0 {
 		return hookio.Result{}, false
 	}
-	if res, ok := gateVerdict(ctx, ev, e, vars, r, sid, sc, top, p); ok {
+	// ブランチは照合の基準の作業ツリー（top）から読む。プロジェクトの下に置いた別の clone（共通の git ディレクトリが違う）の
+	// ブランチ名では絞らない（changeScopeBase はその clone を基準にせずルートに戻す）
+	branch := gitBranch(top)
+	if res, ok := gateVerdict(ctx, ev, e, vars, r, sid, sc, branch, top, p); ok {
 		return res, true
 	}
-	for _, it := range sc.Issues {
+	cands, _ := scopeCandidates(sc.Issues, branch)
+	for _, it := range cands {
 		if it.ChangeScope == nil {
 			return hookio.Result{}, false // 範囲を決めていない着手中のイシューがある
 		}
@@ -71,7 +78,7 @@ func changeScopeVerdict(ctx context.Context, ev hookio.Event, e *Env, r, p strin
 	rel := relpath(p, top)
 	fold := runtime.GOOS == "darwin" || runtime.GOOS == "windows"
 	lang := e.lang()
-	for _, it := range sc.Issues {
+	for _, it := range cands {
 		for _, pat := range it.ChangeScope.Avoid {
 			if domain.MatchScope(pat, rel, fold) {
 				return hookio.Result{Ask: i18n.T(lang, "loop.changescope.ask.avoid", "path", rel, "id", it.ID, "pattern", pat),
@@ -80,7 +87,7 @@ func changeScopeVerdict(ctx context.Context, ev hookio.Event, e *Env, r, p strin
 		}
 	}
 	var ranges []string
-	for _, it := range sc.Issues {
+	for _, it := range cands {
 		if len(it.ChangeScope.Touch) == 0 {
 			return hookio.Result{}, false // 触らないものだけを決めたイシュー（触ってよい範囲は決めていない）
 		}
@@ -194,29 +201,87 @@ func changeScopeCopy(ctx context.Context, ev hookio.Event, e *Env, vars clienten
 // 止め続けないよう、これより古い写しで止める前に summary を取り直す。
 var gateRecheckAge = 30 * time.Second
 
-// gateVerdict は工程の型ごとのゲートの承認の前の編集を止める（deny）。着手中のどれか 1 件に承認を待つ印
+// gateVerdict は工程の型ごとのゲートの承認の前の編集を止める（deny）。判定の対象（scopeCandidates）のどれかに承認を待つ印
 // （summary の gate_pending）があれば止める。変更範囲の節の有無には関わらない。印のある写しが gateRecheckAge より
 // 古ければ取り直してから判定する（取り直せなければ写しのまま止める。最後の判定は Done の遷移のゲートが行う）。
-func gateVerdict(ctx context.Context, ev hookio.Event, e *Env, vars clientenv.Env, r, sid string, sc hookstate.Scope, top, p string) (hookio.Result, bool) {
-	pending := func(sc hookstate.Scope) *hookstate.ScopeIssue {
-		for i := range sc.Issues {
-			if sc.Issues[i].GatePending != nil {
-				return &sc.Issues[i]
+//
+// ブランチ名で絞れず、対象が 2 件以上でその一部だけが承認を待つときは、止めずに確認する（ask）。どのイシューの編集かを
+// hook は決められないので、承認を待たない別のイシューの編集を止めないため。対象の全件が承認を待つなら、どれの編集でも
+// 承認の前なので止める。
+func gateVerdict(ctx context.Context, ev hookio.Event, e *Env, vars clientenv.Env, r, sid string, sc hookstate.Scope, branch, top, p string) (hookio.Result, bool) {
+	judge := func(sc hookstate.Scope) (cands, pending []hookstate.ScopeIssue, narrowed bool) {
+		cands, narrowed = scopeCandidates(sc.Issues, branch)
+		for _, it := range cands {
+			if it.GatePending != nil {
+				pending = append(pending, it)
 			}
 		}
-		return nil
+		return cands, pending, narrowed
 	}
-	it := pending(sc)
-	if it == nil {
+	cands, pending, narrowed := judge(sc)
+	if len(pending) == 0 {
 		return hookio.Result{}, false
 	}
 	if time.Since(sc.FetchedAt) > gateRecheckAge {
 		if fresh, ok := changeScopeCopy(ctx, ev, e, vars, r, sid, true); ok {
-			if it = pending(fresh); it == nil {
+			if cands, pending, narrowed = judge(fresh); len(pending) == 0 {
 				return hookio.Result{}, false
 			}
 		}
 	}
-	return hookio.Result{Deny: i18n.T(e.lang(), "loop.gate.deny.approval", "id", it.ID, "flow", it.GatePending.Flow,
-		"stage", it.GatePending.Stage, "path", relpath(p, top)), Kind: "change-scope: gate"}, true
+	lang := e.lang()
+	rel := relpath(p, top)
+	if !narrowed && len(pending) < len(cands) {
+		ids := make([]string, 0, len(cands))
+		for _, it := range cands {
+			ids = append(ids, it.ID)
+		}
+		waits := make([]string, 0, len(pending))
+		for _, it := range pending {
+			waits = append(waits, it.ID+" ("+it.GatePending.Flow+" / "+it.GatePending.Stage+")")
+		}
+		return hookio.Result{Ask: i18n.T(lang, "loop.gate.ask.ambiguous", "path", rel, "ids", strings.Join(ids, ", "),
+			"pending", strings.Join(waits, ", ")), Kind: "change-scope: gate-ambiguous"}, true
+	}
+	it := pending[0]
+	return hookio.Result{Deny: i18n.T(lang, "loop.gate.deny.approval", "id", it.ID, "flow", it.GatePending.Flow,
+		"stage", it.GatePending.Stage, "path", rel), Kind: "change-scope: gate"}, true
+}
+
+// scopeCandidates は判定の対象にする着手中のイシュー。ブランチ名に ID が現れるもの（大小を問わない。前が英数字でなく、
+// 後ろが数字でない）があればそれだけを返し、narrowed を true にする。無ければ着手中の全件を返す。
+// ブランチ名に着手中でないイシューの ID があっても絞らない（ブランチの名前だけで着手中のイシューの判定を外さないため。
+// 外したいなら、そのイシューを In Progress にする）。
+func scopeCandidates(issues []hookstate.ScopeIssue, branch string) ([]hookstate.ScopeIssue, bool) {
+	if branch == "" {
+		return issues, false
+	}
+	lb := strings.ToLower(branch)
+	var out []hookstate.ScopeIssue
+	for _, it := range issues {
+		if it.ID != "" && branchHasID(lb, strings.ToLower(it.ID)) {
+			out = append(out, it)
+		}
+	}
+	if len(out) == 0 {
+		return issues, false
+	}
+	return out, true
+}
+
+// branchHasID は小文字にしたブランチ名 b に、小文字にした ID が語として現れるか。
+func branchHasID(b, id string) bool {
+	alnum := func(c byte) bool { return c >= '0' && c <= '9' || c >= 'a' && c <= 'z' }
+	for i := 0; ; {
+		j := strings.Index(b[i:], id)
+		if j < 0 {
+			return false
+		}
+		j += i
+		end := j + len(id)
+		if (j == 0 || !alnum(b[j-1])) && (end == len(b) || !(b[end] >= '0' && b[end] <= '9')) {
+			return true
+		}
+		i = j + 1
+	}
 }
