@@ -35,10 +35,13 @@ import (
 // 自分以外は出したセッションのほかの全員。だから置いた後でその作業に入ったセッションにも届き、名乗り替えたセッションからは外れる。
 // 読める範囲は project 宛てと同じ参加者全員（誰に当たるかは読む時点まで決まらないため）。
 
-// 期限の既定と上限。待機は期限を必ず持ち、省くと既定になる。知らせと依頼は省けば期限を持たない。
+// 期限の既定と上限。待機と依頼は期限を必ず持ち、省くと既定になる。知らせは省けば期限を持たない。
+// 依頼の既定を上限と同じ 7 日にするのは、了解がセッションごとで、期限の無い依頼が新しいセッションのたびに未了解に戻り続けるため。
+// 期限を持たずに保存された旧い依頼は、読む時点で最新の版の時刻から既定の期限を持つものとして扱う（timelinePostView）。
 const (
-	DefaultTimelinePostHoldTTL = 2 * time.Hour
-	MaxTimelinePostTTL         = 7 * 24 * time.Hour
+	DefaultTimelinePostHoldTTL    = 2 * time.Hour
+	DefaultTimelinePostRequestTTL = 7 * 24 * time.Hour
+	MaxTimelinePostTTL            = 7 * 24 * time.Hour
 )
 
 // maxTimelinePostReason は取り下げの理由の上限（文字数。表の列と同じ）。
@@ -78,9 +81,9 @@ type TimelinePostInput struct {
 	ToBranch  string
 	ToMachine string
 	Body      string
-	// TTLSeconds は期限の長さ（秒）。0 なら、待機は既定の 2 時間、知らせと依頼は期限なし
+	// TTLSeconds は期限の長さ（秒）。0 なら、待機は既定の 2 時間、依頼は既定の 7 日、知らせは期限なし
 	TTLSeconds int64
-	// Issue は添えるイシューの ID（任意）。添えるとそのイシューに「タイムライン:」で始まるコメントも残す
+	// Issue は添えるイシューの ID（任意）。添えるとそのイシューに「タイムライン:」で始まるコメントも残す。依頼はそのイシューが Done か Canceled になると効力を失う
 	Issue string
 	// ReleaseIssue は解除の条件のイシュー（待機だけ。そのイシューが Done か Canceled になると効力を失う）
 	ReleaseIssue string
@@ -95,7 +98,7 @@ type TimelinePostReviseInput struct {
 	Project string
 	ID      int64
 	Body    string
-	// TTLSeconds は今からの期限の長さ（秒）。0 なら前の版の期限のまま
+	// TTLSeconds は今からの期限の長さ（秒）。0 なら前の版の期限のまま（期限を持たない旧い依頼は今から既定の 7 日）
 	TTLSeconds   int64
 	MachineLabel string
 }
@@ -280,8 +283,13 @@ func (s *Service) PostTimelinePost(ctx context.Context, a Actor, in TimelinePost
 	if err != nil {
 		return nil, err
 	}
-	if kind == store.TimelinePostHold && ttl == 0 {
-		ttl = DefaultTimelinePostHoldTTL
+	if ttl == 0 {
+		switch kind {
+		case store.TimelinePostHold:
+			ttl = DefaultTimelinePostHoldTTL
+		case store.TimelinePostRequest:
+			ttl = DefaultTimelinePostRequestTTL
+		}
 	}
 	releaseIssue, releaseLease := strings.TrimSpace(in.ReleaseIssue), strings.TrimSpace(in.ReleaseLease)
 	if kind != store.TimelinePostHold && (releaseIssue != "" || releaseLease != "") {
@@ -439,6 +447,9 @@ func (s *Service) ReviseTimelinePost(ctx context.Context, a Actor, in TimelinePo
 			ExpiresAt: content.ExpiresAt, ActorUserID: u.ID, ActorMachine: label, ActorSession: a.SessionID, TokenID: a.TokenID, Via: timelinePostVia(a)}
 		if body != "" {
 			e.Body = body
+		}
+		if ttl == 0 && cur.Kind == store.TimelinePostRequest && e.ExpiresAt.IsZero() {
+			ttl = DefaultTimelinePostRequestTTL // 期限を持たずに保存された旧い依頼は、改訂で既定の期限を持たせる
 		}
 		if ttl > 0 {
 			e.ExpiresAt = s.Now().Add(ttl)

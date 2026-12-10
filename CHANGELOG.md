@@ -19,6 +19,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 Nothing yet.
 
+## [2.0.5] - 2026-12-10
+
+2.0.5 stops old timeline requests from piling up as unacknowledged items in every new session. It becomes the Latest release on GitHub Releases and takes the `latest` tag on GHCR. No migrations were added after 2.0.4, so upgrading from 2.0.4 needs no extra steps. The fix is on the server: a request stored before this release expires 7 days after its latest version once the server runs 2.0.5, and the CLI needs no update for it.
+
+### Fixed
+
+- A timeline request no longer stays in force forever. A request posted without an expiry now expires 7 days after it is posted, whichever way it is posted (REST, MCP or the CLI). A request with an attached issue (`--issue`) stops applying once that issue is Done or Canceled, and leaves the unacknowledged items, the summary count and the turn-end check. A request saved earlier without an expiry is treated as expiring 7 days after its latest version; the stored rows are not rewritten. Before, a request sent to the project or to the others came back as unacknowledged in every new session and kept the turn from ending. Holds, notes and updates keep their expiry rules.
+
+---
+
+2.0.5 では古いタイムラインの依頼が新しいセッションのたびに未了解として溜まる不具合を直しました。GitHub Releases の Latest と GHCR の `latest` はこの版になります。マイグレーションは 2.0.4 から増えていません。2.0.4 から上げるときに追加の手順は要りません。直したのはサーバの側です。サーバを 2.0.5 にすると、この版より前に保存した依頼も最新の版の時刻から 7 日で切れます。CLI を上げなくても効きます。
+
+### 修正
+
+- タイムラインの依頼が効き続けたままにならないようにしました。期限を省いた依頼は出した時点から 7 日で切れます。REST・MCP・CLI のどの経路で出しても同じです。イシューを添えた依頼（`--issue`）はそのイシューが Done か Canceled になると効力を失い、未了解・summary の件数・ターンの終わりの確認から外れます。期限を持たずに保存済みの依頼は最新の版の時刻から 7 日で切れるものとして扱います。保存した行は書き換えません。これまではプロジェクト宛てや自分以外宛ての依頼が新しいセッションのたびに未了解に戻り、ターンの終わりで止め続けていました。待機・知らせ・近況の期限の扱いは変えていません。
+
 ## [2.0.4] - 2026-12-09
 
 2.0.4 checks a question that asks for a decision before your user sees it. It becomes the Latest release on GitHub Releases and takes the `latest` tag on GHCR. No migrations were added after 2.0.3, so upgrading from 2.0.3 needs no extra steps. The check works once both the server and the CLI are on this release, and each workspace gets the new hook when you run `looptrack issue init` again.

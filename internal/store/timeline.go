@@ -65,6 +65,8 @@ type TimelinePost struct {
 	SenderSession string
 	IssueID       int64 // 添えていなければ 0
 	IssueDisplay  string
+	// IssueStatus は添えたイシューの読んだ時点の状態（添えていなければ空。依頼はそのイシューがクローズすると効力を失う）
+	IssueStatus string
 	// ReleaseIssueID は解除の条件のイシュー（無ければ 0）。ReleaseIssueStatus は読んだ時点のその状態
 	ReleaseIssueID      int64
 	ReleaseIssueDisplay string
@@ -121,7 +123,7 @@ type TimelinePostMarks struct {
 
 const timelinePostSelect = `SELECT b.id, b.project_id, b.kind, b.to_kind, COALESCE(b.to_user_id, 0), COALESCE(t.login, ''), b.to_session,
   COALESCE(b.to_issue_id, 0), COALESCE(ti.display_id, ''), b.to_label,
-  b.sender_user_id, COALESCE(s.login, ''), b.sender_machine, b.sender_session, COALESCE(b.issue_id, 0), COALESCE(i.display_id, ''),
+  b.sender_user_id, COALESCE(s.login, ''), b.sender_machine, b.sender_session, COALESCE(b.issue_id, 0), COALESCE(i.display_id, ''), COALESCE(i.status, ''),
   COALESCE(b.release_issue_id, 0), COALESCE(ri.display_id, ''), COALESCE(ri.status, ''), b.release_lease, b.release_lease_acquired_at,
   COALESCE(l.holder_user_id, 0), l.acquired_at, l.expires_at, COALESCE(b.token_id, 0), b.via, b.created_at
 FROM timeline_posts b
@@ -137,7 +139,7 @@ func scanTimelinePost(row interface{ Scan(...any) error }) (TimelinePost, error)
 	var relAcq, leaseAcq, leaseExp sql.NullTime
 	err := row.Scan(&b.ID, &b.ProjectID, &b.Kind, &b.ToKind, &b.ToUserID, &b.ToLogin, &b.ToSession, &b.ToIssueID, &b.ToIssueDisplay, &b.ToLabel,
 		&b.SenderUserID, &b.SenderLogin,
-		&b.SenderMachine, &b.SenderSession, &b.IssueID, &b.IssueDisplay, &b.ReleaseIssueID, &b.ReleaseIssueDisplay, &b.ReleaseIssueStatus,
+		&b.SenderMachine, &b.SenderSession, &b.IssueID, &b.IssueDisplay, &b.IssueStatus, &b.ReleaseIssueID, &b.ReleaseIssueDisplay, &b.ReleaseIssueStatus,
 		&b.ReleaseLease, &relAcq, &b.LeaseHolderUserID, &leaseAcq, &leaseExp, &b.TokenID, &b.Via, &b.CreatedAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return b, ErrNotFound
@@ -149,7 +151,9 @@ func scanTimelinePost(row interface{ Scan(...any) error }) (TimelinePost, error)
 // timelinePostReadable は読める条件（プロジェクトの中で、プロジェクト宛てか読む時点で解決する宛先か、自分が宛先の利用者か、自分が出したもの）。
 // since がゼロ値でなければ、最後の出来事がそれより古い書き込みを外す（保持期間）。ただし最後の出来事が期限を持ち、
 // その期限が now より後なら外さない。保持期間を期限の上限（7 日）より短くしても、有効な待機が期限の前に消えないようにするため。
-// 最後の出来事が取り下げなら期限を持たないので、取り下げ済みは保持期間で切る。期限を持たない知らせと依頼も保持期間で切る。
+// 最後の出来事が取り下げなら期限を持たないので、取り下げ済みは保持期間で切る。期限を持たない知らせも保持期間で切る。
+// 期限を持たずに保存された旧い依頼の期限は service が読む時点で決める（最新の版の時刻から 7 日）ので、ここでは期限を持たないものとして保持期間で切る。
+// 保持期間が 7 日より短いと、その期限より先に読めなくなる。読めなくなるのも効き目が無くなるのと同じなので、食い違いにはならない。
 func timelinePostReadable(projectID, userID int64, since, now time.Time) (string, []any) {
 	cond := "b.project_id = ? AND (b.to_kind IN ('" + MessageToProject + "', '" + strings.Join(TimelineResolvedTargets, "', '") +
 		"') OR b.to_user_id = ? OR b.sender_user_id = ?)"

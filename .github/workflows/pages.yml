@@ -9,6 +9,10 @@
 # 中身: リリースの形のタグ（v<数>.<数>.<数> と -rc.<数>）を全部版として拾い、その docs/guide から作る。
 # site/versions.json の overrides に書いた版だけは、そこの ref（guide/v<版> のブランチなど）から作る。
 # どの ref のどのコミットから作ったかは build の段のログに版ごとに出る。
+#
+# 前の run の版ごとの生成物を actions/cache で持ち越し、ref の SHA と道具の指紋が同じ版は作り直さずに写す（site/lib/reuse.mjs）。
+# 1 版に約 30 秒かかり、版はリリースのたびに増えるので、全部を毎回作ると持ち時間を越える（v2.0.4 の公開で 20 分を越えた）。
+# 置き場は run ごとに新しい鍵で保存し、復元は鍵の前置きで最新のものを取る。道具を変えた run は全部の版を作り直す。
 name: pages
 
 on:
@@ -32,7 +36,8 @@ jobs:
   build:
     name: 利用者ガイドのサイトを作る
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    # 置き場が空のとき（初回・道具を変えた後・置き場が消えた後）は全部の版を作り直すので、その分を見込む。
+    timeout-minutes: 60
     # リポジトリは URL で比べる（式の == は大文字と小文字を区別しない）。
     if: format('{0}/{1}', github.server_url, github.repository) == 'https://github.com/howashoji/looptrack'
     steps:
@@ -50,10 +55,25 @@ jobs:
       - name: npm ci
         working-directory: site
         run: npm ci --no-audit --no-fund
-      - name: 言語の振り分けの検査
-        run: node --test site/lib/lang.test.mjs
+      - name: 言語の振り分けと使い回しの検査
+        run: node --test site/lib/lang.test.mjs site/lib/reuse.test.mjs
+      - name: 前の run の生成物を取る
+        uses: actions/cache/restore@v6
+        with:
+          path: ${{ runner.temp }}/guide-reuse
+          key: guide-site-${{ github.run_id }}
+          restore-keys: guide-site-
       - name: build
+        env:
+          SITE_REUSE_DIR: ${{ runner.temp }}/guide-reuse
         run: node site/build.mjs . "$RUNNER_TEMP/site"
+      - name: 生成物を次の run に残す
+        # build が途中で止まっても、作り終えた版は残す（次の run はその続きから作る）。
+        if: ${{ !cancelled() }}
+        uses: actions/cache/save@v6
+        with:
+          path: ${{ runner.temp }}/guide-reuse
+          key: guide-site-${{ github.run_id }}
       - uses: actions/upload-pages-artifact@v5
         with:
           path: ${{ runner.temp }}/site
