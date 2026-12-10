@@ -409,6 +409,15 @@ Starting the script by an absolute path, through `../` or as `deploy/./deploy.sh
 
 The "## Change scope" section of an issue is checked only for tools of the Edit and Write kinds. A write through Bash (a redirection, `sed -i`, `cp`) is not confirmed even outside the scope.
 
+### Judging with two or more issues in progress (`pre-tool-scope-guard`)
+
+The change scope and the pending approval are judged only by the issues in progress whose ID appears in the branch name of the worktree that holds the file.
+A subagent's hook carries the same session ID as its parent, so every issue the parent has in progress shows up as a candidate.
+When you hand work to an agent in a worktree, put the issue ID in the branch name (e.g. `fix/ABC-0123-...`). Its edits are then judged by that issue alone.
+An ID in the branch name that is not in progress narrows nothing. Move the agent's issue to In Progress before you hand it over.
+If the branch name narrows nothing and two or more issues are in progress, the edit is stopped (`deny`) when all of them wait for approval, and confirmed (`ask`) when only some do, because the hook cannot tell which issue the edit is for.
+In bypass permissions mode the confirmation passes without a question. Keep work on an issue that waits for approval apart by putting its ID in the branch name.
+
 The hook catches nothing but slips, and is no substitute for the discipline.
 
 ---

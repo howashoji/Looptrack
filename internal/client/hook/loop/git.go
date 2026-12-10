@@ -126,3 +126,29 @@ func mainWorktreeRoot(d string) string {
 
 // MainWorktreeRoot は mainWorktreeRoot をほかのパッケージから使う口（同じ規則を 2 か所に写さないため）。
 func MainWorktreeRoot(d string) string { return mainWorktreeRoot(d) }
+
+// gitBranch は d を含む作業ツリーのブランチ名（HEAD の refs/heads/ の後ろ）。git を起動しない。
+// ブランチから外れている（detached）・git でない・読めないときは ""。
+func gitBranch(d string) string {
+	d = existingDir(d)
+	if d == "" {
+		return ""
+	}
+	_, g := gitDirOf(d)
+	if g == "" {
+		return ""
+	}
+	b, err := os.ReadFile(filepath.Join(g, "HEAD"))
+	if err != nil {
+		return ""
+	}
+	ref, ok := strings.CutPrefix(strings.TrimSpace(string(b)), "ref:")
+	if !ok {
+		return ""
+	}
+	name, ok := strings.CutPrefix(strings.TrimSpace(ref), "refs/heads/")
+	if !ok {
+		return ""
+	}
+	return name
+}

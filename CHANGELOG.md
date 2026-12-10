@@ -19,6 +19,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 Nothing yet.
 
+## [2.0.6] - 2026-12-10
+
+2.0.6 stops the change-scope hook from blocking an agent in a worktree because of another issue in progress that waits for approval. It becomes the Latest release on GitHub Releases and takes the `latest` tag on GHCR. No migrations were added after 2.0.5, so upgrading from 2.0.5 needs no extra steps. The fix is in the CLI's hook: update the CLI with `looptrack self-update`, and run `looptrack issue init` again in each workspace to get the updated working-discipline rules.
+
+### Fixed
+
+- The hook `pre-tool-scope-guard` no longer stops an agent in a worktree because a different issue in progress waits for approval. With two or more issues in progress, the change scope and the pending approval are judged only by the issues whose ID appears in the branch name of the worktree that holds the file (e.g. `fix/ABC-0123-...`). If the branch name narrows nothing, the edit is stopped when all of them wait for approval and confirmed when only some do. Before, a subagent, whose hook carries its parent's session ID, was stopped by the approval of any issue its parent had in progress. The fix is in the CLI; run `looptrack issue init` again to get the updated working-discipline rules.
+
+---
+
+2.0.6 では着手中の別のイシューの承認待ちで変更範囲の hook が worktree の担当を止める不具合を直しました。GitHub Releases の Latest と GHCR の `latest` はこの版になります。マイグレーションは 2.0.5 から増えていません。2.0.5 から上げるときに追加の手順は要りません。直したのは CLI の hook です。CLI を `looptrack self-update` で上げ、各作業場所で `looptrack issue init` をやり直すと作業規律の rules の追記も入ります。
+
+### 修正
+
+- hook `pre-tool-scope-guard` が着手中の別のイシューの承認待ちで worktree の担当を止めないようにしました。着手中が 2 件以上なら、編集するファイルの作業ツリーのブランチ名に ID があるイシューだけで変更範囲と承認待ちを判定します（例 `fix/ABC-0123-…`）。ブランチ名で絞れないときは全件が承認待ちなら止め、一部だけなら確認します。これまではサブエージェントの hook が親のセッション ID を持つので、親が着手中のどれか 1 件が承認待ちなら止めていました。直したのは CLI です。作業規律の rules の追記は `looptrack issue init` をやり直すと入ります。
+
 ## [2.0.5] - 2026-12-10
 
 2.0.5 stops old timeline requests from piling up as unacknowledged items in every new session. It becomes the Latest release on GitHub Releases and takes the `latest` tag on GHCR. No migrations were added after 2.0.4, so upgrading from 2.0.4 needs no extra steps. The fix is on the server: a request stored before this release expires 7 days after its latest version once the server runs 2.0.5, and the CLI needs no update for it.

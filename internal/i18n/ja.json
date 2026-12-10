@@ -932,6 +932,7 @@
   "domain.rules.gate_step.commit": "{stage}: {id} を In Progress にしたセッションでコミットする（ループ kit の hook がタイムラインに送ります）",
   "domain.rules.gate_step.green": "{stage}: 成功の記録にエビデンスを付ける（{command}）",
   "domain.rules.gate_step.vcs": "{stage}: PR・CI・マージの事実を読み直して送る（{command}）",
+  "loop.gate.ask.ambiguous": "[変更範囲] {path} がどのイシューの編集かを、作業ツリーのブランチ名から決められません。着手中の {ids} のうち {pending} が人の承認を待っています。承認を待つイシューの編集なら許可せず、判断の依頼で承認をもらってから編集してください。別のイシューの編集なら許可してください。ブランチ名にイシューの ID（例 fix/ABC-0123-…）を入れると、そのイシューだけで判定します。",
   "loop.gate.deny.approval": "{id} は工程の型 {flow} のゲートで、段 {stage} の人の承認が要ります。承認の前の編集は止めます（{path}）。判断の依頼で承認をもらってから編集してください: looptrack decision ask {id} \"…\" --kind approval --stage {stage} --approve-choice 1 --option \"承認する\" --option \"差し戻す\" --recommended 1 --on-timeout wait",
   "domain.rules.verify_required_on_close.create": "検証コマンドを持つイシューを「{status}」で起票することはできません（verify の記録がありません）。Todo で起票し、{command} を実行してから閉じてください",
   "domain.rules.verify_required_on_close.failed": "{id} の最後の verify で {failed} 件が失敗しています。直して次を実行してから閉じてください: {command}",
