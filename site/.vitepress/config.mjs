@@ -19,7 +19,9 @@ const version = required('SITE_VERSION')
 const ref = required('SITE_REF')
 const srcDir = required('SITE_SRC')
 const outDir = required('SITE_OUT')
-const versions = JSON.parse(required('SITE_VERSIONS'))
+// 版を選ぶ欄の一覧は焼き込まない。焼き込むと版が増えるたびに全部の版の出力が変わり、前の生成物を使い回せないため。
+// 欄は実行時にサイトの直下の versions.json を読む（VersionSelect.vue）。読めるまでは今の版だけを並べる。
+const versions = [version]
 
 // README.md を各ディレクトリの先頭のページ（index）にする。
 const toIndex = (p) => p.replace(/(^|\/)README\.md$/, '$1index.md')

@@ -148,8 +148,13 @@ func (s *Service) timelineReaderOf(ctx context.Context, a Actor, p store.Project
 	return w, nil
 }
 
-// timelinePostReleased は解除の条件を満たしたか（添えたイシューが Done か Canceled・添えた占有が返ったか切れたか取り直されたか）。
+// timelinePostReleased は解除の条件を満たしたか（待機の解除の条件のイシューが Done か Canceled・添えた占有が返ったか切れたか取り直されたか、
+// 依頼に添えたイシューが Done か Canceled）。依頼に添えるイシューは頼んだ作業そのものなので、それが閉じれば依頼も役目を終える。
+// 待機と知らせに添えたイシューはコメントを残す先にすぎないので、解除の条件にしない。
 func timelinePostReleased(b store.TimelinePost, now time.Time) bool {
+	if b.Kind == store.TimelinePostRequest && b.IssueID != 0 && slices.Contains(domain.ClosedStatuses, b.IssueStatus) {
+		return true
+	}
 	if b.ReleaseIssueID != 0 && slices.Contains(domain.ClosedStatuses, b.ReleaseIssueStatus) {
 		return true
 	}
@@ -164,6 +169,7 @@ func timelinePostView(b store.TimelinePost, events []store.TimelinePostEvent, sl
 	v := TimelinePostView{TimelinePost: b, ProjectSlug: slug, SameUser: b.SenderUserID == w.UserID, AppliesToMe: timelinePostApplies(b, w),
 		Received: marks.Received, Acked: marks.Acked}
 	withdrawn := false
+	var contentAt time.Time
 	for _, e := range events {
 		v.LastVersion, v.LastSeq, v.UpdatedAt = e.Version, e.Seq, e.CreatedAt
 		if e.Action == store.TimelinePostActionWithdraw {
@@ -171,6 +177,11 @@ func timelinePostView(b store.TimelinePost, events []store.TimelinePostEvent, sl
 			continue
 		}
 		v.Version, v.Body, v.ExpiresAt, v.Author = e.Version, e.Body, e.ExpiresAt, e.ActorLogin
+		contentAt = e.CreatedAt
+	}
+	if b.Kind == store.TimelinePostRequest && v.ExpiresAt.IsZero() && !contentAt.IsZero() {
+		// 期限を持たずに保存された旧い依頼は、最新の版の時刻から既定の期限を持つものとして扱う（行は書き換えない）
+		v.ExpiresAt = contentAt.Add(DefaultTimelinePostRequestTTL)
 	}
 	switch {
 	case withdrawn:
